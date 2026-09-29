@@ -112,6 +112,11 @@ Catálogo → fila até 250 → até 12 trabalhadores → base GTIN → fabrican
 
 ## Publicação e pendências externas
 
-Repositório main conferido pelo Edge em 28/09: ainda em 1d9912d4eb2a290b3da6530cd56554abdd386037. Esta continuação ainda NÃO foi publicada. Não foi feito push por Git local.
+Publicação concluída pelo Edge diretamente no branch `main` em 29/09, sem push por Git local:
+
+- `fc56927486c2cf95615ff331b0f715a4e7d79062` — Corrige isolamento de sessões, importações concorrentes e cancelamento de operações.
+- `e09043513c08c8a4d180640bd18ea3341e873f5a` — Completa publicação do módulo de imagens e dos testes SQL da auditoria.
+
+Após o primeiro commit, uma comparação da cópia publicada com o conjunto validado encontrou quatro divergências de transferência. O segundo commit acrescentou `buscar-imagem.functions.ts` e os dois testes SQL ausentes e removeu `confianca-google.ts`, comprovadamente obsoleto. O commit foi conferido no GitHub com esses quatro arquivos.
 
 Pendências: retorno dos testes Google/recuperação; validação com segunda conta/token expirado real; build Nitro em ambiente com acesso filesystem apropriado ou CI. Não declarar auditoria integral/E2E completo nem implantação bem-sucedida sem essas evidências.
