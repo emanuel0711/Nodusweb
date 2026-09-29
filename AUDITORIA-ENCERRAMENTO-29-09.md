@@ -152,3 +152,4 @@ O código está tecnicamente validado pelos testes, TypeScript, lint, build clie
 
 A prontidão deve ser descrita como **PRONTA COM BLOQUEIO DE BUILD LOCAL AMBIENTAL DOCUMENTADO**. Para uma liberação formal totalmente reproduzível, o build normal ainda deve passar em CI adequado e os fluxos externos de OAuth/recuperação devem ser confirmados pelo usuário.
 
+Relatório conferido após a publicação.
