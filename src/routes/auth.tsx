@@ -1,5 +1,13 @@
+import {
+  VERSAO_TERMOS,
+  iniciarAceiteOAuth,
+  concluirAceiteOAuth,
+  limparAceiteOAuth,
+} from "@/shared/aceite-oauth";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ehRecuperacaoDeSenha, erroCallbackAuth } from "@/shared/callback-auth";
+import { criarFinalizadorLogin } from "@/shared/finalizar-login";
 import { z } from "zod";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
@@ -22,8 +30,7 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const TERMS_VERSION = "2026-09-04";
-const LEGAL_ACCEPTANCE_KEY = `nodus:legal-accepted:${TERMS_VERSION}`;
+const TERMS_VERSION = VERSAO_TERMOS;
 
 const credentialsSchema = z.object({
   email: z.string().trim().email({ message: "Informe um e-mail válido" }).max(255),
@@ -57,17 +64,15 @@ function AuthPage() {
   const [newPassword, setNewPassword] = useState("");
   const [forgotMode, setForgotMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
-  const [acceptedLegal, setAcceptedLegal] = useState(
-    () =>
-      typeof window !== "undefined" && localStorage.getItem(LEGAL_ACCEPTANCE_KEY) === "accepted",
-  );
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   useEffect(() => {
     let active = true;
-
-    if (localStorage.getItem(LEGAL_ACCEPTANCE_KEY) === "accepted") {
-      setAcceptedLegal(true);
-    }
+    const controller = new AbortController();
+    const erroCallback = erroCallbackAuth(window.location.search, window.location.hash);
+    let recuperando =
+      !erroCallback && ehRecuperacaoDeSenha(window.location.search, window.location.hash);
+    const timers = new Set<ReturnType<typeof setTimeout>>();
 
     const sincronizarAceiteDaConta = (
       user: { user_metadata?: Record<string, unknown> } | null | undefined,
@@ -78,34 +83,67 @@ function AuthPage() {
       const termosAtuais = metadata["terms_version"] === TERMS_VERSION;
       const privacidadeAtual = metadata["privacy_version"] === TERMS_VERSION;
       if (termosAtuais && privacidadeAtual) {
-        localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "accepted");
         if (active) setAcceptedLegal(true);
       }
     };
 
-    const registrarAceitePendente = async () => {
-      if (localStorage.getItem(LEGAL_ACCEPTANCE_KEY) !== "pending") return;
-      const acceptedAt = new Date().toISOString();
-      const { data, error } = await supabase.auth.updateUser({
-        data: {
-          terms_accepted_at: acceptedAt,
-          terms_version: TERMS_VERSION,
-          privacy_accepted_at: acceptedAt,
-          privacy_version: TERMS_VERSION,
-        },
+    const registrarAceitePendente = async (token: string) => {
+      await concluirAceiteOAuth(sessionStorage, window.location.search, async () => {
+        controller.signal.throwIfAborted();
+        const acceptedAt = new Date().toISOString();
+        const url =
+          import.meta.env["VITE_SUPABASE_URL"] || "https://amcfgvgyaqwkoxmoncwo.supabase.co";
+        const response = await fetch(url + "/auth/v1/user", {
+          method: "PUT",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
+            Authorization: "Bearer " + token,
+          },
+          body: JSON.stringify({
+            data: {
+              terms_accepted_at: acceptedAt,
+              terms_version: TERMS_VERSION,
+              privacy_accepted_at: acceptedAt,
+              privacy_version: TERMS_VERSION,
+            },
+          }),
+        });
+        if (!response.ok)
+          throw new Error("Não foi possível registrar o aceite. Tente entrar novamente.");
       });
-      if (!error) {
-        localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "accepted");
-        sincronizarAceiteDaConta(data.user);
-      }
     };
+
+    const finalizador = criarFinalizadorLogin(async (usuarioId, vigente) => {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (!vigente() || recuperando || data.session?.user.id !== usuarioId) return;
+      sincronizarAceiteDaConta(data.session.user);
+      await registrarAceitePendente(data.session.access_token);
+      if (!vigente() || recuperando) return;
+      const atual = await supabase.auth.getSession();
+      if (atual.error) throw atual.error;
+      if (!vigente() || recuperando || atual.data.session?.user.id !== usuarioId) return;
+      window.history.replaceState(
+        {},
+        document.title,
+        `${window.location.pathname}${window.location.search}`,
+      );
+      await navigate({ to: "/painel", replace: true });
+    });
 
     const finishOAuthRedirect = async () => {
       try {
         const hash = window.location.hash;
         const search = window.location.search;
         const hasOAuthTokens = hash.includes("access_token=") || hash.includes("refresh_token=");
-        const isRecovery = search.includes("reset=1") || hash.includes("type=recovery");
+        if (erroCallback) {
+          limparAceiteOAuth(sessionStorage);
+          window.history.replaceState({}, document.title, window.location.pathname);
+          throw new Error(erroCallback);
+        }
+        const isRecovery = ehRecuperacaoDeSenha(search, hash);
         if (isRecovery) setRecoveryMode(true);
 
         const { data, error } = await supabase.auth.getSession();
@@ -121,14 +159,7 @@ function AuthPage() {
         if (active && session) {
           sincronizarAceiteDaConta(session.user);
           if (isRecovery) return;
-          await registrarAceitePendente();
-          if (hasOAuthTokens)
-            window.history.replaceState(
-              {},
-              document.title,
-              `${window.location.pathname}${window.location.search}`,
-            );
-          await navigate({ to: "/painel", replace: true });
+          await finalizador.finalizar(session.user.id);
         }
       } catch (error) {
         console.error("[Auth] Falha ao finalizar sessão OAuth:", error);
@@ -141,30 +172,38 @@ function AuthPage() {
     void finishOAuthRedirect();
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        finalizador.invalidar();
+        controller.abort();
+        setAcceptedLegal(false);
+        return;
+      }
       if (event === "PASSWORD_RECOVERY") {
+        recuperando = true;
         setRecoveryMode(true);
         setForgotMode(false);
         return;
       }
-      if (session && active && event === "SIGNED_IN") {
+      if (session && active && !erroCallback && event === "SIGNED_IN") {
         sincronizarAceiteDaConta(session.user);
-        const isRecovery =
-          window.location.search.includes("reset=1") ||
-          window.location.hash.includes("type=recovery");
+        const isRecovery = ehRecuperacaoDeSenha(window.location.search, window.location.hash);
         if (isRecovery) return;
-        void registrarAceitePendente().finally(() => {
-          window.history.replaceState(
-            {},
-            document.title,
-            `${window.location.pathname}${window.location.search}`,
-          );
-          void navigate({ to: "/painel", replace: true });
-        });
+        // Não chamar APIs Supabase dentro do lock do evento de autenticação.
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          void finalizador.finalizar(session.user.id).catch((error: unknown) => {
+            if (active) toast.error(getAuthErrorMessage(error));
+          });
+        }, 0);
+        timers.add(timer);
       }
     });
 
     return () => {
       active = false;
+      controller.abort();
+      finalizador.cancelar();
+      timers.forEach(clearTimeout);
       listener.subscription.unsubscribe();
     };
   }, [navigate]);
@@ -186,7 +225,6 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword(parsed.data);
         if (error) throw error;
         toast.success("Bem-vindo de volta!");
-        await navigate({ to: "/painel", replace: true });
       } else {
         const acceptedAt = new Date().toISOString();
         const { data, error } = await supabase.auth.signUp({
@@ -202,11 +240,9 @@ function AuthPage() {
           },
         });
         if (error) throw error;
-        localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "accepted");
         setAcceptedLegal(true);
         if (data.session) {
           toast.success("Conta criada com sucesso!");
-          await navigate({ to: "/painel", replace: true });
         } else {
           toast.success("Conta criada! Confirme seu e-mail para entrar.");
         }
@@ -229,13 +265,12 @@ function AuthPage() {
 
     setLoading(true);
     try {
-      if (localStorage.getItem(LEGAL_ACCEPTANCE_KEY) !== "accepted") {
-        localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "pending");
-      }
+      const nonce = crypto.randomUUID();
+      iniciarAceiteOAuth(sessionStorage, nonce);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth`,
+          redirectTo: `${window.location.origin}/auth?aceite=${encodeURIComponent(nonce)}`,
           queryParams: { prompt: "select_account" },
         },
       });
@@ -243,9 +278,7 @@ function AuthPage() {
       if (!data.url) throw new Error("O serviço de autenticação não retornou a URL do Google.");
       window.location.assign(data.url);
     } catch (error) {
-      if (localStorage.getItem(LEGAL_ACCEPTANCE_KEY) === "pending") {
-        localStorage.removeItem(LEGAL_ACCEPTANCE_KEY);
-      }
+      limparAceiteOAuth(sessionStorage);
       console.error("[Auth] Erro no Google OAuth:", error);
       toast.error(getAuthErrorMessage(error));
       setLoading(false);

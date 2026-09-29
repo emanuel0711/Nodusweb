@@ -124,46 +124,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const router = useRouter();
   useEffect(() => {
-    let cancelled = false;
-    const handleOAuthCallback = async () => {
-      const hash = window.location.hash;
-      const hasOAuthTokens =
-        /(?:^|#|&)access_token=/.test(hash) || /(?:^|#|&)refresh_token=/.test(hash);
-      if (!hasOAuthTokens) return;
-      try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-        if (!data.session) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
-          const retry = await supabase.auth.getSession();
-          if (retry.error) throw retry.error;
-          if (!retry.data.session)
-            throw new Error("O login do Google retornou os tokens, mas a sessão não foi criada.");
-        }
-        if (cancelled) return;
-        window.history.replaceState(
-          {},
-          document.title,
-          `${window.location.pathname}${window.location.search}`,
-        );
-        await router.navigate({ to: "/painel", replace: true });
-      } catch (error) {
-        console.error("[Auth] Falha ao processar callback OAuth:", error);
-        if (!cancelled)
-          window.history.replaceState(
-            {},
-            document.title,
-            `${window.location.pathname}${window.location.search}`,
-          );
-      }
-    };
-    void handleOAuthCallback();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+    if (window.location.pathname === "/auth") return;
+    const hash = window.location.hash;
+    if (/(?:^|#|&)access_token=|(?:^|#|&)refresh_token=/.test(hash)) {
+      // Um único responsável pelo callback, incluindo links antigos de recuperação.
+      window.location.replace("/auth" + window.location.search + hash);
+    }
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />

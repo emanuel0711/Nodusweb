@@ -1,7 +1,7 @@
 import { lerPreco, normalizarTexto } from "@/shared/texto";
 import { limparCodigo } from "@/shared/codigos";
 import type { Produto } from "@/modules/catalogo/catalogo";
-import { valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/planilha";
+import { valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
 import { aplicarRegras, ehPorQuilo, type RegraOferta } from "./regras-oferta";
 import {
   selecionarCodigosOferta,
@@ -197,15 +197,31 @@ export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
   }
   return [...grupos.values()];
 }
+function processarLinha(linha: LinhaPlanilha, catalogo: Produto[]): Oferta[] {
+  const nome = String(valorDoCampo(linha, NOMES) || "").trim();
+  return separarVariantesOferta(nome)
+    .map((n) => cruzarOferta(linha, catalogo, n))
+    .filter((o): o is Oferta => o !== null);
+}
+
 export function processarLinhasOfertas(linhas: LinhaPlanilha[], catalogo: Produto[]): Oferta[] {
-  return agruparOfertasIrmas(
-    linhas.flatMap((linha) => {
-      const nome = String(valorDoCampo(linha, NOMES) || "").trim();
-      return separarVariantesOferta(nome)
-        .map((n) => cruzarOferta(linha, catalogo, n))
-        .filter((o): o is Oferta => o !== null);
-    }),
-  );
+  return agruparOfertasIrmas(linhas.flatMap((linha) => processarLinha(linha, catalogo)));
+}
+
+/** Preserva o contrato síncrono e cede a thread entre linhas na importação da UI. */
+export async function processarLinhasOfertasEmLotes(
+  linhas: LinhaPlanilha[],
+  catalogo: Produto[],
+  signal?: AbortSignal,
+): Promise<Oferta[]> {
+  const ofertas: Oferta[] = [];
+  for (const linha of linhas) {
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    signal?.throwIfAborted();
+    ofertas.push(...processarLinha(linha, catalogo));
+  }
+  return agruparOfertasIrmas(ofertas);
 }
 export function validarCodigosNoCatalogo(oferta: Oferta, catalogo: Produto[]): boolean {
   const permitidos = new Set(

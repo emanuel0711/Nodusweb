@@ -1,3 +1,4 @@
+import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,7 @@ export interface ResumoImportacao {
 
 export function useHistoricoImportacoes() {
   const queryClient = useQueryClient();
+  const { iniciar } = useOperacoesConta();
   const historico = useQuery({
     queryKey: ["catalog-imports"],
     queryFn: async () => {
@@ -37,12 +39,16 @@ export function useHistoricoImportacoes() {
   });
 
   async function desfazerImportacao(id: string) {
-    const { error } = await supabase.rpc("undo_catalog_import", { p_import_id: id });
+    const { cliente, signal } = await iniciar();
+    const { error } = await cliente.rpc("undo_catalog_import", { p_import_id: id });
+    signal.throwIfAborted();
     if (error) throw error;
     invalidarCacheCatalogo();
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["catalog-imports"] }),
       queryClient.invalidateQueries({ queryKey: ["products"] }),
+      queryClient.invalidateQueries({ queryKey: ["catalog-conflicts"] }),
+      queryClient.invalidateQueries({ queryKey: ["image-candidates"] }),
       queryClient.invalidateQueries({ queryKey: ["product-categories"] }),
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] }),
       queryClient.invalidateQueries({ queryKey: ["image-summary"] }),

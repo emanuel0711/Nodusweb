@@ -161,8 +161,7 @@ test("variedades ligadas por e ao leite permanecem na mesma oferta", () => {
     p("CHOCOLATE MARCA 100,8G BIS OREO", "7890000000513"),
   ];
   assert.deepEqual(
-    selecionarCodigosOferta("CHOCOLATE MARCA 100,8G BIS LAKA E AO LEITE", itens, false)
-      .codigos,
+    selecionarCodigosOferta("CHOCOLATE MARCA 100,8G BIS LAKA E AO LEITE", itens, false).codigos,
     ["7890000000511", "7890000000512"],
   );
 });

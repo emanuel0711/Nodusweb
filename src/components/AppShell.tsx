@@ -1,5 +1,5 @@
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { Link, useRouteContext } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   LayoutDashboard,
   Package,
@@ -50,13 +50,17 @@ export function AppShell({
   subtitle?: string;
   children: ReactNode;
 }) {
-  const navigate = useNavigate();
-  const router = useRouter();
-  const queryClient = useQueryClient();
+  const { user } = useRouteContext({ from: "/_authenticated" });
+  const [saindo, setSaindo] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [userEmail, setUserEmail] = useState("");
-  const [userName, setUserName] = useState("Usuário");
+  const userEmail = user.email ?? "";
+  const userName = String(
+    user.user_metadata?.["full_name"] ||
+      user.user_metadata?.["name"] ||
+      userEmail.split("@")[0] ||
+      "Usuário",
+  );
 
   useEffect(() => {
     const salvo = localStorage.getItem(THEME_STORAGE_KEY);
@@ -65,22 +69,6 @@ export function AppShell({
       (salvo === null && window.matchMedia("(prefers-color-scheme: dark)").matches);
     setDarkMode(preferencia);
     document.documentElement.classList.toggle("dark", preferencia);
-
-    let mounted = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (!mounted || !data.user) return;
-      const metadata = data.user.user_metadata;
-      const nome =
-        metadata?.["full_name"] ||
-        metadata?.["name"] ||
-        data.user.email?.split("@")[0] ||
-        "Usuário";
-      setUserName(String(nome));
-      setUserEmail(data.user.email ?? "");
-    });
-    return () => {
-      mounted = false;
-    };
   }, []);
 
   function alternarTema() {
@@ -93,11 +81,16 @@ export function AppShell({
   }
 
   async function handleSignOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    await router.invalidate();
-    navigate({ to: "/", replace: true });
+    if (saindo) return;
+    setSaindo(true);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      // O layout autenticado limpa os caches e navega uma única vez no SIGNED_OUT.
+    } catch {
+      toast.error("Não foi possível sair. Tente novamente.");
+      setSaindo(false);
+    }
   }
 
   return (
@@ -152,7 +145,7 @@ export function AppShell({
               {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
               <span>{darkMode ? "Tema claro" : "Tema escuro"}</span>
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+            <Button variant="ghost" size="sm" disabled={saindo} onClick={handleSignOut}>
               <LogOut className="size-4" />
               <span>Sair</span>
             </Button>
@@ -273,7 +266,12 @@ export function AppShell({
                   {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
                   {darkMode ? "Usar tema claro" : "Usar tema escuro"}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => void handleSignOut()}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={saindo}
+                  onClick={() => void handleSignOut()}
+                >
                   <LogOut className="size-4" />
                   Sair
                 </Button>

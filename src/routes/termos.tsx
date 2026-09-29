@@ -16,10 +16,7 @@ function TermsPage() {
   return (
     <main className="nodus-public nodus-legal-page">
       <article className="nodus-legal">
-        <Link
-          to="/"
-          className="nodus-legal__back"
-        >
+        <Link to="/" className="nodus-legal__back">
           <ArrowLeft className="size-4" /> Voltar ao Nódus
         </Link>
 

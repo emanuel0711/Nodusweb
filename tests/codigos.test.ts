@@ -86,10 +86,9 @@ test("estoque desempata marcas quando a oferta não informa a marca", () => {
     produto("31", "AIPIM HORT PLENZ 1KG CONG", { stock_quantity: 268 }),
     produto("32", "AIPIM RAIZES DO SUL 1KG CONG", { stock_quantity: 0 }),
   ];
-  assert.deepEqual(
-    codigosDaFamiliaOferta("AIPIM CONGELADO PACOTE 1KG", undefined, itens, false),
-    [itens[0]!.ean],
-  );
+  assert.deepEqual(codigosDaFamiliaOferta("AIPIM CONGELADO PACOTE 1KG", undefined, itens, false), [
+    itens[0]!.ean,
+  ]);
 });
 
 test("com osso aceita cadastro comum e rejeita desossado", () => {
@@ -98,10 +97,9 @@ test("com osso aceita cadastro comum e rejeita desossado", () => {
     produto("42", "C BOV PALETA DESOSSADA KG", { internal_code: "126", ean: null, unit: "KG" }),
     produto("43", "PALETA SETE BOV C/ OSSO", { internal_code: "170", ean: null, unit: "KG" }),
   ];
-  assert.deepEqual(
-    codigosDaFamiliaOferta("PALETA BOV COM OSSO KG", undefined, itens, true),
-    ["123"],
-  );
+  assert.deepEqual(codigosDaFamiliaOferta("PALETA BOV COM OSSO KG", undefined, itens, true), [
+    "123",
+  ]);
 });
 
 test("variedades explícitas de fruta reúnem somente as pedidas", () => {

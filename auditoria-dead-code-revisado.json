@@ -1,0 +1,217 @@
+[
+  {
+    "file": "src/components/ui/accordion.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/alert-dialog.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/alert.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/aspect-ratio.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/avatar.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/badge.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/breadcrumb.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/calendar.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/card.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/chart.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/checkbox.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/collapsible.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/command.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/context-menu.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/drawer.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/dropdown-menu.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/form.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/hover-card.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/input-otp.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/menubar.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/navigation-menu.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/pagination.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/popover.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/progress.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/radio-group.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/resizable.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/scroll-area.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/separator.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/sheet.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/sidebar.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/slider.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/switch.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/textarea.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/toggle-group.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/toggle.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/components/ui/tooltip.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/hooks/use-mobile.tsx",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/integrations/supabase/client.server.ts",
+    "classification": "B",
+    "reason": "Cliente reservado à integração Supabase no servidor; contrato de integração preservado."
+  },
+  {
+    "file": "src/lib/google-imagens.functions.ts",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/lib/imagens.ts",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/lib/regras-oferta.ts",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/modules/imagens/busca-imagens.ts",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  },
+  {
+    "file": "src/modules/imagens/confianca-google.ts",
+    "classification": "D",
+    "reason": "Sem alcance por imports/reexports/dynamic imports de rotas ou testes. Segunda revisão de scripts/configurações e leituras de fonte sem contrato. Aplicação privada, sem API de pacote."
+  }
+]

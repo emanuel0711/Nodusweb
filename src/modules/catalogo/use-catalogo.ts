@@ -1,9 +1,11 @@
+import type { ResumoImportacao } from "./use-historico-importacoes";
+import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
-import { lerPlanilha, categoriaPeloNomeDoArquivo } from "@/lib/planilha";
+import { categoriaPeloNomeDoArquivo } from "@/modules/planilhas/campos";
 import { lerPreco } from "@/lib/comparar-textos";
 import { normalizarTexto } from "@/lib/comparar-textos";
 import {
@@ -16,9 +18,9 @@ import {
   invalidarCacheCatalogo,
   limparCodigo,
   limparEan,
-  linhaParaProduto,
   linhaParaProdutos,
   prepararItensImportacao,
+  serializarItensImportacao,
   type Produto,
 } from "@/lib/catalogo";
 
@@ -39,20 +41,6 @@ export const FORMULARIO_VAZIO = {
   image_url: "",
 };
 export type FormularioProduto = typeof FORMULARIO_VAZIO;
-interface ResumoImportacao {
-  id: string;
-  file_name: string;
-  category: string;
-  inserted_count: number;
-  updated_count: number;
-  ignored_count: number;
-  error_count: number;
-  stock_updated_at: string | null;
-  stock_covered_count: number;
-  product_count: number;
-  created_at: string;
-  undone_at: string | null;
-}
 
 export interface ConflitoCatalogo {
   chave: string;
@@ -72,6 +60,7 @@ export function useConflitosCatalogo(ativo: boolean) {
           .from("products")
           .select(COLUNAS_PRODUTO)
           .order("description")
+          .order("id")
           .range(inicio, inicio + 999);
         if (error) throw error;
         const pagina = (data ?? []) as unknown as Produto[];
@@ -81,7 +70,9 @@ export function useConflitosCatalogo(ativo: boolean) {
       const grupos = new Map<string, Produto[]>();
       for (const produto of todos) {
         const chave = `${produto.category ?? ""}\u0000${normalizarTexto(produto.description)}`;
-        grupos.set(chave, [...(grupos.get(chave) ?? []), produto]);
+        const grupo = grupos.get(chave);
+        if (grupo) grupo.push(produto);
+        else grupos.set(chave, [produto]);
       }
       return [...grupos.entries()]
         .filter(([, produtos]) => {
@@ -132,6 +123,8 @@ async function carregarCategorias(): Promise<string[]> {
 }
 
 export function useCatalogo() {
+  const { iniciar, ativa } = useOperacoesConta();
+  const importacaoEmAndamento = useRef(false);
   const queryClient = useQueryClient();
   const campoArquivo = useRef<HTMLInputElement>(null);
   const [busca, setBuscaAtual] = useState("");
@@ -160,8 +153,10 @@ export function useCatalogo() {
   }
 
   const atualizarListas = () => {
+    if (!ativa()) return;
     invalidarCacheCatalogo();
     queryClient.invalidateQueries({ queryKey: ["products"] });
+    queryClient.invalidateQueries({ queryKey: ["catalog-conflicts"] });
     queryClient.invalidateQueries({ queryKey: ["product-categories"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
     queryClient.invalidateQueries({ queryKey: ["image-summary"] });
@@ -221,8 +216,7 @@ export function useCatalogo() {
   const salvar = useMutation({
     mutationFn: async () => {
       if (!formulario.description.trim()) throw new Error("Informe a descrição do produto.");
-      const { data: sessao } = await supabase.auth.getUser();
-      if (!sessao.user) throw new Error("Sessão expirada. Entre novamente.");
+      const { cliente, signal, usuarioId } = await iniciar();
       const dados = {
         description: formulario.description.trim(),
         internal_code: formulario.internal_code.trim() || null,
@@ -238,24 +232,42 @@ export function useCatalogo() {
         unit_price: lerPreco(formulario.unit_price),
         cost: lerPreco(formulario.cost),
       };
+      signal.throwIfAborted();
+      if (editando && !editando.updated_at) throw new Error("Reabra o produto antes de editar.");
       const resultado = editando
-        ? await supabase.from("products").update(dados).eq("id", editando.id)
-        : await supabase.from("products").insert({ ...dados, user_id: sessao.user.id });
+        ? await cliente
+            .from("products")
+            .update(dados)
+            .eq("id", editando.id)
+            .eq("updated_at", editando.updated_at!)
+            .select("id")
+        : await cliente
+            .from("products")
+            .insert({ ...dados, user_id: usuarioId })
+            .select("id");
       if (resultado.error) throw resultado.error;
+      if (!resultado.data?.length)
+        throw new Error(
+          "O produto foi alterado por outra operação. Reabra o cadastro para revisar os dados atuais.",
+        );
     },
     onSuccess: () => {
+      if (!ativa()) return;
       toast.success(editando ? "Produto atualizado" : "Produto cadastrado");
       setDialogoAberto(false);
       setEditando(null);
       setFormulario(FORMULARIO_VAZIO);
       atualizarListas();
     },
-    onError: (erro: Error) => toast.error(erro.message),
+    onError: (erro: Error) => {
+      if (ativa()) toast.error(erro.message);
+    },
   });
 
   const excluir = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("products").delete().eq("id", id);
+      const { cliente } = await iniciar();
+      const { error } = await cliente.from("products").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -275,31 +287,36 @@ export function useCatalogo() {
     )
       return;
     try {
+      const { cliente, signal } = await iniciar();
       for (const grupo of selecionadas) {
-        const consulta = supabase.from("products").delete();
+        signal.throwIfAborted();
+        const consulta = cliente.from("products").delete();
         const resultado =
           grupo === SEM_CATEGORIA
             ? await consulta.is("category", null)
             : await consulta.eq("category", grupo);
         if (resultado.error) throw resultado.error;
       }
+      signal.throwIfAborted();
       setSelecionadas([]);
       setCategoria(TODAS);
       setPagina(0);
       toast.success("Importações excluídas");
       atualizarListas();
     } catch (erro) {
+      if (!ativa()) return;
       toast.error(erro instanceof Error ? erro.message : "Não foi possível excluir");
     }
   }
 
   async function importar(arquivos: FileList | null) {
-    if (!arquivos?.length) return;
+    if (!arquivos?.length || importacaoEmAndamento.current) return;
+    importacaoEmAndamento.current = true;
     setImportando(true);
     const inicio = performance.now();
+    let cargasConfirmadas = 0;
     try {
-      const { data: sessao } = await supabase.auth.getUser();
-      if (!sessao.user) throw new Error("Sessão expirada. Entre novamente.");
+      const { cliente, signal } = await iniciar();
 
       let importados = 0;
       let atualizados = 0;
@@ -308,50 +325,41 @@ export function useCatalogo() {
       let codigosSecundarios = 0;
 
       for (const arquivo of Array.from(arquivos)) {
+        signal.throwIfAborted();
+        const { lerPlanilha } = await import("@/lib/planilha");
+        signal.throwIfAborted();
         const linhas = await lerPlanilha(arquivo);
         const categoriaArquivo = categoriaPeloNomeDoArquivo(arquivo.name);
         const atualizadoEm = new Date().toISOString();
+        signal.throwIfAborted();
         const existentes = await carregarTodosProdutos();
-        const convertidos = linhas.flatMap((linha) =>
-          linhaParaProdutos(linha, categoriaArquivo, atualizadoEm),
-        );
+        signal.throwIfAborted();
+        let errosArquivo = 0;
+        const convertidos = linhas.flatMap((linha) => {
+          const produtos = linhaParaProdutos(linha, categoriaArquivo, atualizadoEm);
+          if (!produtos.length) errosArquivo++;
+          return produtos;
+        });
         codigosSecundarios += convertidos.reduce(
           (total, produto) => total + produto.additional_eans.length,
           0,
         );
-        const errosArquivo = linhas.filter(
-          (linha) => !linhaParaProduto(linha, categoriaArquivo, atualizadoEm),
-        ).length;
         const erroCategoria = erroCategoriaDaImportacao(categoriaArquivo, convertidos, existentes);
         if (erroCategoria)
           throw new Error(`O arquivo ${arquivo.name} foi bloqueado: ${erroCategoria}`);
 
         const preparados = prepararItensImportacao(convertidos, existentes);
-        const { data, error } = await supabase.rpc("import_catalog", {
+        const { data, error } = await cliente.rpc("import_catalog", {
           p_file_name: arquivo.name,
           p_category: categoriaArquivo,
-          p_products: preparados.itens as unknown as Json,
+          p_products: serializarItensImportacao(preparados.itens) as unknown as Json,
           p_ignored_count: preparados.duplicados,
           p_error_count: errosArquivo,
         });
         if (error) throw error;
+        cargasConfirmadas++;
+        invalidarCacheCatalogo();
         const carga = data as unknown as ResumoImportacao;
-
-        // A RPC continua responsável pela carga atômica e pelo histórico. Após
-        // ela confirmar o cadastro principal, associa os EANs alternativos da
-        // mesma linha sem criar novos produtos visuais.
-        for (const produto of convertidos.filter((item) => item.additional_eans.length)) {
-          let atualizacao = supabase
-            .from("products")
-            .update({ additional_eans: produto.additional_eans })
-            .eq("category", categoriaArquivo);
-          if (produto.ean) atualizacao = atualizacao.eq("ean", produto.ean);
-          else if (produto.internal_code)
-            atualizacao = atualizacao.eq("internal_code", produto.internal_code);
-          else atualizacao = atualizacao.eq("description", produto.description);
-          const { error: erroCodigos } = await atualizacao;
-          if (erroCodigos) throw erroCodigos;
-        }
 
         importados += carga.inserted_count;
         atualizados += carga.updated_count;
@@ -359,6 +367,7 @@ export function useCatalogo() {
         erros += carga.error_count;
       }
 
+      signal.throwIfAborted();
       const segundos = ((performance.now() - inicio) / 1000).toFixed(1);
       if (!importados && !atualizados)
         toast.warning(
@@ -368,8 +377,6 @@ export function useCatalogo() {
         toast.success(
           `${importados} produto(s) importado(s) e ${atualizados} atualizado(s) em ${segundos}s. ${codigosSecundarios} código(s) secundário(s) lido(s). Imagens ficam na fila do Catálogo.`,
         );
-      atualizarListas();
-      queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
     } catch (erro) {
       const falha =
         typeof erro === "object" && erro !== null
@@ -386,11 +393,23 @@ export function useCatalogo() {
         .map(String)
         .join(" · ");
       toast.error(mensagem, {
-        description: detalhes || "Nenhum produto foi alterado. Revise o arquivo e tente novamente.",
+        description: [
+          detalhes,
+          cargasConfirmadas
+            ? `${cargasConfirmadas} carga(s) já confirmada(s). Confira o catálogo e o histórico antes de repetir a importação.`
+            : "Não foi possível concluir a importação. Confira o histórico antes de tentar novamente.",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         duration: 15_000,
       });
     } finally {
-      setImportando(false);
+      if (cargasConfirmadas) {
+        atualizarListas();
+        queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
+      }
+      importacaoEmAndamento.current = false;
+      if (ativa()) setImportando(false);
       if (campoArquivo.current) campoArquivo.current.value = "";
     }
   }

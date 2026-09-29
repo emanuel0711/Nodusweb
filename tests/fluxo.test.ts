@@ -196,7 +196,8 @@ test("reimportação preserva imagem ao desdobrar um produto em vários códigos
   assert.equal(preparados.itens.length, 2);
   assert.equal(preparados.itens.filter((item) => item.existing_id === existente.id).length, 1);
   assert.equal(preparados.itens.filter((item) => item.existing_id == null).length, 1);
-  assert.ok(preparados.itens.every((item) => item.image_url === existente.image_url));
+  assert.equal(preparados.itens[0]!.image_url, null); // Banco preserva a imagem atual, não o snapshot antigo.
+  assert.ok(preparados.itens.slice(1).every((item) => item.image_url === existente.image_url));
 });
 test("arquivo renomeado que corresponde a outra categoria é bloqueado", () => {
   const existentes = Array.from({ length: 6 }, (_, indice) =>
@@ -469,10 +470,10 @@ test("um cadastro com Código 2 entrega todos os EANs ao motor de ofertas", () =
   });
   const catalogoExpandido = expandirCodigosDoProduto(cadastro);
   assert.equal(catalogoExpandido.length, 2);
-  assert.deepEqual(
-    selecionarCodigosOferta("PRODUTO TESTE 1L", catalogoExpandido, false).codigos,
-    ["7890000000101", "7890000000102"],
-  );
+  assert.deepEqual(selecionarCodigosOferta("PRODUTO TESTE 1L", catalogoExpandido, false).codigos, [
+    "7890000000101",
+    "7890000000102",
+  ]);
 });
 test("descrição exata por quilo não exige gramatura para uma família com sabores", () => {
   const pizza = produto("pizza-padaria", "PIZZA PADARIA BRASIL KG", {

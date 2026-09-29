@@ -1,12 +1,14 @@
 /** Domínio do catálogo: tipos, normalização de códigos e importação. */
 import { supabase } from "@/integrations/supabase/client";
+import { criarCacheAssincrono } from "@/shared/cache-assincrono";
 import { normalizarTexto, lerPreco } from "@/shared/texto";
 import { ehPorQuilo } from "@/modules/ofertas/regras-oferta";
 import { limparEan, limparCodigo } from "@/shared/codigos";
 export { limparEan, limparCodigo } from "@/shared/codigos";
-import { valorDaColuna, valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/planilha";
+import { valorDaColuna, valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
 
 export interface Produto {
+  updated_at?: string;
   id: string;
   internal_code: string | null;
   promotion_code: string | null;
@@ -34,7 +36,7 @@ export function codigoExatoDaBusca(valor: string): string {
 }
 
 export const COLUNAS_PRODUTO_BASE =
-  "id, internal_code, promotion_code, ean, additional_eans, description, unit, unit_price, category, image_url";
+  "id, updated_at, internal_code, promotion_code, ean, additional_eans, description, unit, unit_price, category, image_url";
 export const COLUNAS_PRODUTO = `${COLUNAS_PRODUTO_BASE}, cost, stock_quantity, stock_updated_at`;
 const COLUNAS_PRODUTO_SEM_ESTOQUE = `${COLUNAS_PRODUTO_BASE}, cost`;
 
@@ -90,8 +92,8 @@ export function expandirCodigosDoProduto(produto: Produto): Produto[] {
   if (unidadeEhKg(normalizado.unit, normalizado.description)) return [normalizado];
   const codigos = [
     ...new Set(
-      [normalizado.ean, ...(normalizado.additional_eans ?? [])].filter(
-        (codigo): codigo is string => Boolean(codigo),
+      [normalizado.ean, ...(normalizado.additional_eans ?? [])].filter((codigo): codigo is string =>
+        Boolean(codigo),
       ),
     ),
   ];
@@ -105,12 +107,17 @@ export function expandirCodigosDoProduto(produto: Produto): Produto[] {
 }
 
 const DURACAO_CACHE_CATALOGO_MS = 60_000;
-let cacheCatalogo: { produtos: Produto[]; carregadoEm: number } | null = null;
-let carregamentoCatalogo: Promise<Produto[]> | null = null;
+let usuarioDoCache: string | null = null;
+export function definirUsuarioDoCatalogo(usuarioId: string | null): boolean {
+  if (usuarioDoCache === usuarioId) return false;
+  usuarioDoCache = usuarioId;
+  invalidarCacheCatalogo();
+  return true;
+}
+const cacheCatalogo = criarCacheAssincrono(buscarTodosProdutos, DURACAO_CACHE_CATALOGO_MS);
 
 export function invalidarCacheCatalogo() {
-  cacheCatalogo = null;
-  carregamentoCatalogo = null;
+  cacheCatalogo.invalidar();
 }
 
 async function buscarTodosProdutos(): Promise<Produto[]> {
@@ -161,11 +168,12 @@ async function buscarTodosProdutos(): Promise<Produto[]> {
 
     // O catálogo mantém um cadastro. Para o motor de ofertas, cada EAN da
     // família vira apenas uma visão virtual do mesmo produto.
-    const pagina = ((data ?? []) as unknown as Produto[]).flatMap((produto) =>
+    const registros = (data ?? []) as unknown as Produto[];
+    const pagina = registros.flatMap((produto) =>
       expandirCodigosDoProduto({ ...produto, cost: produto.cost ?? null }),
     );
     todos.push(...pagina);
-    if (pagina.length < 1000) return todos;
+    if (registros.length < 1000) return todos;
   }
 }
 
@@ -175,18 +183,7 @@ async function buscarTodosProdutos(): Promise<Produto[]> {
  * alterações feitas em outro computador apareçam sem manter dados antigos.
  */
 export async function carregarTodosProdutos(): Promise<Produto[]> {
-  if (cacheCatalogo && Date.now() - cacheCatalogo.carregadoEm < DURACAO_CACHE_CATALOGO_MS)
-    return cacheCatalogo.produtos;
-  if (carregamentoCatalogo) return carregamentoCatalogo;
-  carregamentoCatalogo = buscarTodosProdutos()
-    .then((produtos) => {
-      cacheCatalogo = { produtos, carregadoEm: Date.now() };
-      return produtos;
-    })
-    .finally(() => {
-      carregamentoCatalogo = null;
-    });
-  return carregamentoCatalogo;
+  return cacheCatalogo.carregar();
 }
 
 export interface ProdutoImportado {
@@ -194,6 +191,7 @@ export interface ProdutoImportado {
   promotion_code: string | null;
   ean: string | null;
   additional_eans: string[];
+  additional_eans_informados?: boolean;
   description: string;
   unit: string | null;
   unit_price: number | null;
@@ -270,7 +268,7 @@ export function prepararItensImportacao(
     if (existente) idsVinculados.add(existente.id);
     itens.push({
       ...produto,
-      image_url: produto.image_url ?? encontrado?.image_url ?? null,
+      image_url: produto.image_url ?? (existente ? null : (encontrado?.image_url ?? null)),
       match_key: matchKey,
       existing_id: existente?.id ?? null,
     });
@@ -417,18 +415,20 @@ export function linhaParaProdutos(
   if (!produto) return [];
   if (unidadeEhKg(produto.unit, produto.description)) return [produto];
 
-  const codigosSecundarios = String(
-    valorDoCampo(linha, [
-      "Código 2",
-      "Codigo 2",
-      "Cód. 2",
-      "Cod. 2",
-      "EAN 2",
-      "Código de barras 2",
-      "Codigo de barras 2",
-      "GTIN 2",
-    ]) ?? "",
-  )
+  const nomesColunaSecundaria = [
+    "Código 2",
+    "Codigo 2",
+    "Cód. 2",
+    "Cod. 2",
+    "EAN 2",
+    "Código de barras 2",
+    "Codigo de barras 2",
+    "GTIN 2",
+  ];
+  const chaveColuna = (valor: string) => normalizarTexto(valor).replace(/[^a-z0-9]/g, "");
+  const aliases = new Set(nomesColunaSecundaria.map(chaveColuna));
+  const campoSecundario = Object.entries(linha).find(([chave]) => aliases.has(chaveColuna(chave)));
+  const codigosSecundarios = String(campoSecundario?.[1] ?? "")
     .split(/[;,|\n]+/)
     .map(limparEan)
     .filter(pareceEan);
@@ -438,8 +438,16 @@ export function linhaParaProdutos(
       ...produto,
       ean: eans[0] ?? produto.ean,
       additional_eans: eans.slice(1),
+      additional_eans_informados: Boolean(campoSecundario),
     },
   ];
+}
+
+/** Campo omitido preserva o cadastro; coluna presente vazia limpa os códigos. */
+export function serializarItensImportacao(produtos: ProdutoImportado[]) {
+  return produtos.map(({ additional_eans_informados, additional_eans, ...produto }) =>
+    additional_eans_informados === false ? produto : { ...produto, additional_eans },
+  );
 }
 
 export function chaveDoProduto(produto: {

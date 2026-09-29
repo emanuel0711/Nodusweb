@@ -1,7 +1,10 @@
+import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
+import type { ClienteOperacao } from "@/integrations/supabase/cliente-operacao";
 import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { invalidarCacheCatalogo } from "@/lib/catalogo";
 import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
@@ -9,7 +12,6 @@ import {
 import type { Json } from "@/integrations/supabase/types";
 
 const CONCORRENCIA = 12;
-const CONCORRENCIA_APROVACAO = 10;
 const LIMITE_POR_EXECUCAO = 250;
 const RETENTATIVA_APOS_MS = 15 * 60 * 1000;
 const VERSAO_BUSCA = 4;
@@ -72,9 +74,12 @@ async function contarProdutos(categoria: string, filtro: FiltroContagem): Promis
   if (filtro === "fila") {
     const limite = new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString();
     query = query
-      .eq("image_status", "pending")
+      .in("image_status", ["pending", "processing"])
       .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`);
-  } else if (filtro === "processando") query = query.eq("image_status", "processing");
+  } else if (filtro === "processando")
+    query = query
+      .eq("image_status", "processing")
+      .gte("image_last_checked_at", new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString());
   else if (filtro === "revisao") query = query.eq("image_status", "pending_approval");
   else if (filtro === "sem_resultado") query = query.eq("image_status", "not_found");
   const { count, error } = await query;
@@ -112,7 +117,7 @@ async function carregarFila(categoria: string): Promise<ProdutoImagem[]> {
     .from("products")
     .select(COLUNAS_IMAGEM)
     .is("image_url", null)
-    .eq("image_status", "pending")
+    .in("image_status", ["pending", "processing"])
     .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`)
     .order("description")
     .limit(LIMITE_POR_EXECUCAO);
@@ -169,12 +174,23 @@ async function atualizarProduto(
       "image_url" | "image_status" | "image_last_checked_at" | "image_search_version"
     >
   >,
+  cliente: ClienteOperacao | typeof supabase = supabase,
+  inicioBusca?: string,
 ) {
-  const { error } = await supabase.from("products").update(dados).eq("id", id);
+  let query = cliente.from("products").update(dados).eq("id", id);
+  if (inicioBusca)
+    query = query.eq("image_status", "processing").eq("image_last_checked_at", inicioBusca);
+  const { data, error } = await query.select("id");
   if (error) throw error;
+  if (!data?.length)
+    throw new Error("O produto foi alterado durante a operação. Atualize o catálogo.");
 }
 
-async function persistirCandidatos(produto: ProdutoImagem, candidatos: CandidatoImagemServidor[]) {
+async function persistirCandidatos(
+  produto: ProdutoImagem,
+  candidatos: CandidatoImagemServidor[],
+  cliente: ClienteOperacao | typeof supabase = supabase,
+) {
   if (!candidatos.length) return;
 
   const linhas = candidatos.map((candidato) => ({
@@ -190,7 +206,7 @@ async function persistirCandidatos(produto: ProdutoImagem, candidatos: Candidato
     status: "pending",
   }));
 
-  const { error } = await supabase
+  const { error } = await cliente
     .from("image_candidates")
     .upsert(linhas, { onConflict: "product_id,url", ignoreDuplicates: true });
 
@@ -203,8 +219,8 @@ function candidatoAprovavel(candidato: { score: number }): boolean {
 
 export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
   const queryClient = useQueryClient();
+  const { iniciar, ativa } = useOperacoesConta();
   const [rodando, setRodando] = useState(false);
-  const [aprovandoTodos, setAprovandoTodos] = useState(false);
   const [processados, setProcessados] = useState(0);
   const [encontrados, setEncontrados] = useState(0);
   const [semResultadoExecucao, setSemResultadoExecucao] = useState(0);
@@ -255,17 +271,9 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
       .filter((grupo) => Boolean(grupo.produto));
   }, [candidatos, produtosRevisao]);
 
-  const candidatosParaAprovacaoEmMassa = useMemo(
-    () =>
-      gruposRevisao
-        .map((grupo) => grupo.candidatos[0])
-        .filter((candidato): candidato is CandidatoPersistido =>
-          Boolean(candidato && candidatoAprovavel(candidato)),
-        ),
-    [gruposRevisao],
-  );
-
   const invalidar = useCallback(async () => {
+    if (!ativa()) return;
+    invalidarCacheCatalogo();
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["image-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["image-queue"] }),
@@ -274,7 +282,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] }),
     ]);
-  }, [queryClient]);
+  }, [queryClient, ativa]);
 
   const completar = useCallback(async () => {
     if (rodando || !fila.length) return;
@@ -288,28 +296,33 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
     setSemResultadoExecucao(0);
 
     try {
-      const { error: erroFila } = await supabase
-        .from("products")
-        .update({
-          image_status: "processing",
-          image_last_checked_at: agora,
-          image_search_version: VERSAO_BUSCA,
-        })
-        .in(
-          "id",
-          lote.map((produto) => produto.id),
-        );
-
-      if (erroFila) throw erroFila;
-
+      const { cliente, signal } = await iniciar();
       let indice = 0;
 
       const trabalhador = async () => {
-        while (indice < lote.length) {
+        while (indice < lote.length && !signal.aborted) {
           const produto = lote[indice++]!;
 
           try {
+            let claim = cliente
+              .from("products")
+              .update({
+                image_status: "processing",
+                image_last_checked_at: agora,
+                image_search_version: VERSAO_BUSCA,
+              })
+              .eq("id", produto.id)
+              .eq("image_status", produto.image_status)
+              .is("image_url", null);
+            claim = produto.image_last_checked_at
+              ? claim.eq("image_last_checked_at", produto.image_last_checked_at)
+              : claim.is("image_last_checked_at", null);
+            const claimed = await claim.select("id");
+            if (claimed.error) throw claimed.error;
+            if (!claimed.data?.length) continue;
+            signal.throwIfAborted();
             const { candidatos: achados } = await buscarCandidatosImagem({
+              signal,
               data: {
                 ean: produto.ean ?? "",
                 descricao: produto.description,
@@ -317,18 +330,24 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
               },
             });
 
+            signal.throwIfAborted();
             const melhor = achados[0];
 
             if (melhor && candidatoAprovavel(melhor)) {
-              await persistirCandidatos(produto, achados);
-              await atualizarProduto(produto.id, {
-                image_url: melhor.url,
-                image_status: "found",
-                image_last_checked_at: new Date().toISOString(),
-                image_search_version: VERSAO_BUSCA,
-              });
+              await persistirCandidatos(produto, achados, cliente);
+              await atualizarProduto(
+                produto.id,
+                {
+                  image_url: melhor.url,
+                  image_status: "found",
+                  image_last_checked_at: new Date().toISOString(),
+                  image_search_version: VERSAO_BUSCA,
+                },
+                cliente,
+                agora,
+              );
 
-              const { error: erroAprovacao } = await supabase
+              const { error: erroAprovacao } = await cliente
                 .from("image_candidates")
                 .update({
                   status: "approved",
@@ -340,68 +359,96 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
               if (erroAprovacao) throw erroAprovacao;
               setEncontrados((valor) => valor + 1);
             } else if (achados.length) {
-              await persistirCandidatos(produto, achados);
-              await atualizarProduto(produto.id, {
-                image_status: "pending_approval",
-                image_last_checked_at: new Date().toISOString(),
-                image_search_version: VERSAO_BUSCA,
-              });
+              await persistirCandidatos(produto, achados, cliente);
+              await atualizarProduto(
+                produto.id,
+                {
+                  image_status: "pending_approval",
+                  image_last_checked_at: new Date().toISOString(),
+                  image_search_version: VERSAO_BUSCA,
+                },
+                cliente,
+                agora,
+              );
             } else {
-              await atualizarProduto(produto.id, {
-                image_status: "not_found",
-                image_last_checked_at: new Date().toISOString(),
-                image_search_version: VERSAO_BUSCA,
-              });
+              await atualizarProduto(
+                produto.id,
+                {
+                  image_status: "not_found",
+                  image_last_checked_at: new Date().toISOString(),
+                  image_search_version: VERSAO_BUSCA,
+                },
+                cliente,
+                agora,
+              );
               setSemResultadoExecucao((valor) => valor + 1);
             }
           } catch (erro) {
+            if (!ativa()) return;
+            if (signal.aborted) return;
             console.error("Falha transitória ao pesquisar imagem", produto.id, erro);
 
             // Falha técnica não é o mesmo que "nenhuma imagem encontrada".
             // O item volta para pending e respeita um cooldown antes de nova tentativa.
-            await atualizarProduto(produto.id, {
-              image_status: "pending",
-              image_last_checked_at: new Date().toISOString(),
-              image_search_version: VERSAO_BUSCA,
-            });
+            await atualizarProduto(
+              produto.id,
+              {
+                image_status: "pending",
+                image_last_checked_at: new Date().toISOString(),
+                image_search_version: VERSAO_BUSCA,
+              },
+              cliente,
+              agora,
+            );
           } finally {
-            setProcessados((valor) => valor + 1);
+            if (!signal.aborted) setProcessados((valor) => valor + 1);
           }
         }
       };
 
-      await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, lote.length) }, trabalhador));
+      const resultados = await Promise.allSettled(
+        Array.from({ length: Math.min(CONCORRENCIA, lote.length) }, trabalhador),
+      );
+      const falha = resultados.find((resultado) => resultado.status === "rejected");
+      if (falha?.status === "rejected") throw falha.reason;
 
+      signal.throwIfAborted();
       await invalidar();
       toast.success(`Lote concluído: ${lote.length} produto(s) processado(s).`);
     } catch (erro) {
+      if (!ativa()) return;
       toast.error(
         erro instanceof Error ? erro.message : "Não foi possível iniciar a fila de imagens.",
       );
       await invalidar();
     } finally {
-      setRodando(false);
+      if (ativa()) setRodando(false);
     }
-  }, [fila, invalidar, rodando]);
+  }, [fila, invalidar, rodando, iniciar, ativa]);
 
   const aprovarCandidato = useCallback(
-    async (candidato: CandidatoPersistido, invalidarDepois = true) => {
+    async (candidato: CandidatoPersistido) => {
+      const { cliente } = await iniciar();
       const agora = new Date().toISOString();
 
-      await atualizarProduto(candidato.product_id, {
-        image_url: candidato.url,
-        image_status: "found",
-        image_last_checked_at: agora,
-        image_search_version: VERSAO_BUSCA,
-      });
+      await atualizarProduto(
+        candidato.product_id,
+        {
+          image_url: candidato.url,
+          image_status: "found",
+          image_last_checked_at: agora,
+          image_search_version: VERSAO_BUSCA,
+        },
+        cliente,
+      );
 
-      const { error: erroAprovado } = await supabase
+      const { error: erroAprovado } = await cliente
         .from("image_candidates")
         .update({ status: "approved", reviewed_at: agora })
         .eq("id", candidato.id);
       if (erroAprovado) throw erroAprovado;
 
-      const { error: erroOutros } = await supabase
+      const { error: erroOutros } = await cliente
         .from("image_candidates")
         .update({ status: "rejected", reviewed_at: agora })
         .eq("product_id", candidato.product_id)
@@ -409,9 +456,9 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
         .neq("id", candidato.id);
       if (erroOutros) throw erroOutros;
 
-      if (invalidarDepois) await invalidar();
+      await invalidar();
     },
-    [invalidar],
+    [invalidar, iniciar],
   );
 
   const aprovar = useCallback(
@@ -420,54 +467,18 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
         await aprovarCandidato(candidato);
         toast.success("Imagem aprovada e vinculada ao produto.");
       } catch (erro) {
+        if (!ativa()) return;
         toast.error(erro instanceof Error ? erro.message : "Não foi possível aprovar a imagem.");
       }
     },
-    [aprovarCandidato],
+    [aprovarCandidato, ativa],
   );
-
-  const aprovarTodos = useCallback(async () => {
-    if (aprovandoTodos || !candidatosParaAprovacaoEmMassa.length) return;
-
-    setAprovandoTodos(true);
-    let aprovados = 0;
-    let indice = 0;
-
-    try {
-      const trabalhadores = Array.from(
-        {
-          length: Math.min(CONCORRENCIA_APROVACAO, candidatosParaAprovacaoEmMassa.length),
-        },
-        async () => {
-          while (indice < candidatosParaAprovacaoEmMassa.length) {
-            const candidato = candidatosParaAprovacaoEmMassa[indice++]!;
-            await aprovarCandidato(candidato, false);
-            aprovados += 1;
-          }
-        },
-      );
-
-      await Promise.all(trabalhadores);
-      await invalidar();
-      toast.success(
-        `${aprovados} produto(s) aprovados em massa com score mínimo ${PONTUACAO_MINIMA_APROVACAO}.`,
-      );
-    } catch (erro) {
-      await invalidar();
-      toast.error(
-        erro instanceof Error
-          ? `Aprovação em massa interrompida após ${aprovados} item(ns): ${erro.message}`
-          : `Aprovação em massa interrompida após ${aprovados} item(ns).`,
-      );
-    } finally {
-      setAprovandoTodos(false);
-    }
-  }, [aprovandoTodos, aprovarCandidato, candidatosParaAprovacaoEmMassa, invalidar]);
 
   const rejeitar = useCallback(
     async (candidato: CandidatoPersistido) => {
       try {
-        const { error } = await supabase
+        const { cliente } = await iniciar();
+        const { error } = await cliente
           .from("image_candidates")
           .update({
             status: "rejected",
@@ -476,7 +487,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
           .eq("id", candidato.id);
         if (error) throw error;
 
-        const { count, error: erroContagem } = await supabase
+        const { count, error: erroContagem } = await cliente
           .from("image_candidates")
           .select("id", { count: "exact", head: true })
           .eq("product_id", candidato.product_id)
@@ -484,26 +495,32 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
         if (erroContagem) throw erroContagem;
 
         if (!count) {
-          await atualizarProduto(candidato.product_id, {
-            image_status: "not_found",
-            image_last_checked_at: new Date().toISOString(),
-            image_search_version: VERSAO_BUSCA,
-          });
+          await atualizarProduto(
+            candidato.product_id,
+            {
+              image_status: "not_found",
+              image_last_checked_at: new Date().toISOString(),
+              image_search_version: VERSAO_BUSCA,
+            },
+            cliente,
+          );
         }
 
         await invalidar();
         toast.success("Candidato rejeitado.");
       } catch (erro) {
+        if (!ativa()) return;
         toast.error(erro instanceof Error ? erro.message : "Não foi possível rejeitar a imagem.");
       }
     },
-    [invalidar],
+    [invalidar, iniciar, ativa],
   );
 
   const pesquisarNovamente = useCallback(
     async (productId?: string) => {
       try {
-        let query = supabase
+        const { cliente } = await iniciar();
+        let query = cliente
           .from("products")
           .update({
             image_status: "pending",
@@ -519,7 +536,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
         if (error) throw error;
 
         if (productId) {
-          const { error: erroCandidatos } = await supabase
+          const { error: erroCandidatos } = await cliente
             .from("image_candidates")
             .delete()
             .eq("product_id", productId)
@@ -534,12 +551,13 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
             : "Produtos sem resultado foram devolvidos para a fila.",
         );
       } catch (erro) {
+        if (!ativa()) return;
         toast.error(
           erro instanceof Error ? erro.message : "Não foi possível reenfileirar os produtos.",
         );
       }
     },
-    [invalidar],
+    [invalidar, iniciar, ativa],
   );
 
   return {
@@ -549,13 +567,10 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
       revisaoQuery.isLoading ||
       candidatosQuery.isLoading,
     rodando,
-    aprovandoTodos,
     processados,
     encontrados,
     semResultadoExecucao,
     limitePorExecucao: LIMITE_POR_EXECUCAO,
-    pontuacaoMinimaAprovacao: PONTUACAO_MINIMA_APROVACAO,
-    totalAprovaveisEmMassa: candidatosParaAprovacaoEmMassa.length,
     totalSemImagem: resumo?.semImagem ?? 0,
     totalNaFila: resumo?.naFila ?? 0,
     totalProcessando: resumo?.processando ?? 0,
@@ -567,7 +582,6 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
     completar,
     pesquisarNovamente,
     aprovar,
-    aprovarTodos,
     rejeitar,
   };
 }

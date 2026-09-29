@@ -1,11 +1,17 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { definirUsuarioDoCatalogo } from "@/lib/catalogo";
 import { supabase } from "@/integrations/supabase/client";
 import { PageLoading } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ context }) => {
     const { data, error } = await supabase.auth.getUser();
+    if (definirUsuarioDoCatalogo(data.user?.id ?? null)) {
+      await context.queryClient.cancelQueries();
+      context.queryClient.clear();
+    }
     if (error || !data.user) throw redirect({ to: "/auth" });
     return { user: data.user };
   },
@@ -15,5 +21,43 @@ export const Route = createFileRoute("/_authenticated")({
       description="Validando seu acesso e carregando o ambiente."
     />
   ),
-  component: () => <Outlet />,
+  component: AreaAutenticada,
 });
+
+function AreaAutenticada() {
+  const { user, queryClient } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const [sessaoValida, setSessaoValida] = useState(true);
+  useEffect(() => {
+    setSessaoValida(true);
+    let ativo = true;
+    let expiracao: ReturnType<typeof setTimeout> | undefined;
+    const encerrar = () => {
+      if (!ativo) return;
+      setSessaoValida(false);
+      definirUsuarioDoCatalogo(null);
+      // Não retorna uma promise ao listener de autenticação.
+      void queryClient.cancelQueries().then(() => {
+        if (!ativo) return;
+        queryClient.clear();
+        void navigate({ to: "/auth", replace: true });
+      });
+    };
+    const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => {
+      clearTimeout(expiracao);
+      if (sessao?.user.id !== user.id) {
+        encerrar();
+        return;
+      }
+      if (sessao.expires_at !== undefined) {
+        expiracao = setTimeout(encerrar, Math.max(0, sessao.expires_at * 1000 - Date.now()));
+      }
+    });
+    return () => {
+      ativo = false;
+      clearTimeout(expiracao);
+      data.subscription.unsubscribe();
+    };
+  }, [user.id, queryClient, navigate]);
+  return sessaoValida ? <Outlet key={user.id} /> : <PageLoading title="Verificando sessão" />;
+}

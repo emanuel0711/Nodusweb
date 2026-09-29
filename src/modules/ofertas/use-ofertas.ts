@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { lerEntradaLegada } from "@/shared/recuperar-ofertas";
+import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
+import {
+  criarEscopoOfertas,
+  tokenDoUsuario,
+  type EscopoOfertas,
+} from "@/shared/armazenamento-ofertas";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { exportarModeloDoClube, lerPlanilha, type OfertaParaExportar } from "@/lib/planilha";
+import type { OfertaParaExportar } from "@/lib/planilha";
 import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
 
 import {
-  processarLinhasOfertas,
+  processarLinhasOfertasEmLotes,
   cruzarOferta,
   validarCodigosNoCatalogo,
   type Oferta,
@@ -25,10 +32,10 @@ export const CARROSSEIS = [
   "6434 - Cashback",
 ] as const;
 
-const STORAGE_KEY = "ofertaflow:rascunho-ofertas";
-const MEMORY_KEY = "ofertaflow:memoria-eans";
-const MEMORY_IMAGES_KEY = "ofertaflow:memoria-imagens";
-const MEMORY_REVIEWS_KEY = "ofertaflow:memoria-revisoes";
+const STORAGE_KEY = "nodus:rascunho-ofertas";
+const MEMORY_KEY = "nodus:memoria-eans";
+const MEMORY_IMAGES_KEY = "nodus:memoria-imagens";
+const MEMORY_REVIEWS_KEY = "nodus:memoria-revisoes";
 
 export interface ItemMemoriaEans {
   codigos: string[];
@@ -42,17 +49,17 @@ export interface ItemMemoriaEans {
 type MemoriaEans = Record<string, ItemMemoriaEans>;
 type MemoriaImagens = Record<string, string>;
 
-function lerMemoriaRevisoes(): Set<string> {
+function lerMemoriaRevisoes(escopo: EscopoOfertas): Set<string> {
   try {
-    const salva = JSON.parse(localStorage.getItem(MEMORY_REVIEWS_KEY) ?? "[]") as unknown;
+    const salva = JSON.parse(escopo.local.getItem(MEMORY_REVIEWS_KEY) ?? "[]") as unknown;
     return new Set(Array.isArray(salva) ? salva.map(String) : []);
   } catch {
     return new Set();
   }
 }
 
-function aplicarMemoriaRevisoes(ofertas: Oferta[]): Oferta[] {
-  const memoria = lerMemoriaRevisoes();
+function aplicarMemoriaRevisoes(escopo: EscopoOfertas, ofertas: Oferta[]): Oferta[] {
+  const memoria = lerMemoriaRevisoes(escopo);
   return ofertas.map((oferta) =>
     memoria.has(chaveBaseOferta(oferta.nome)) && !oferta.motivoRevisao
       ? { ...oferta, revisadoManualmente: true }
@@ -60,9 +67,9 @@ function aplicarMemoriaRevisoes(ofertas: Oferta[]): Oferta[] {
   );
 }
 
-function lerMemoriaImagens(): MemoriaImagens {
+function lerMemoriaImagens(escopo: EscopoOfertas): MemoriaImagens {
   try {
-    const salva = JSON.parse(localStorage.getItem(MEMORY_IMAGES_KEY) ?? "{}") as Record<
+    const salva = JSON.parse(escopo.local.getItem(MEMORY_IMAGES_KEY) ?? "{}") as Record<
       string,
       unknown
     >;
@@ -74,8 +81,8 @@ function lerMemoriaImagens(): MemoriaImagens {
   }
 }
 
-function aplicarMemoriaImagens(ofertas: Oferta[]): Oferta[] {
-  const memoria = lerMemoriaImagens();
+function aplicarMemoriaImagens(escopo: EscopoOfertas, ofertas: Oferta[]): Oferta[] {
+  const memoria = lerMemoriaImagens(escopo);
   return ofertas.map((oferta) => {
     const imagem = memoria[chaveBaseOferta(oferta.nome)];
     return imagem
@@ -107,9 +114,9 @@ function normalizarItemMemoria(valor: unknown): ItemMemoriaEans | null {
   };
 }
 
-function lerMemoria(): MemoriaEans {
+function lerMemoria(escopo: EscopoOfertas): MemoriaEans {
   try {
-    const salva = JSON.parse(localStorage.getItem(MEMORY_KEY) ?? "{}") as Record<string, unknown>;
+    const salva = JSON.parse(escopo.local.getItem(MEMORY_KEY) ?? "{}") as Record<string, unknown>;
     return Object.fromEntries(
       Object.entries(salva)
         .map(([chave, valor]) => [chave, normalizarItemMemoria(valor)] as const)
@@ -126,8 +133,8 @@ function mesmosCodigos(a: string[], b: string[]): boolean {
   return esquerda.length === direita.length && esquerda.every((codigo, i) => codigo === direita[i]);
 }
 
-function aplicarMemoria(ofertas: Oferta[], catalogo: Produto[]): Oferta[] {
-  const memoria = lerMemoria();
+function aplicarMemoria(escopo: EscopoOfertas, ofertas: Oferta[], catalogo: Produto[]): Oferta[] {
+  const memoria = lerMemoria(escopo);
   const indices = new Map<
     boolean,
     { permitidos: Set<string>; produtosPorCodigo: Map<string, Produto> }
@@ -212,15 +219,16 @@ function aplicarMemoria(ofertas: Oferta[], catalogo: Produto[]): Oferta[] {
   });
 }
 
-async function sincronizarMemoriaDoServidor() {
-  const { data: sessao } = await supabase.auth.getUser();
-  if (!sessao.user) return;
+async function sincronizarMemoriaDoServidor(escopo: EscopoOfertas) {
+  const { data: sessao } = await supabase.auth.getSession();
+  const token = tokenDoUsuario(escopo.usuarioId, sessao.session);
   const { data, error } = await supabase
     .from("offer_match_memory")
-    .select("offer_key, codes, candidate_codes, updated_at");
+    .select("offer_key, codes, candidate_codes, updated_at")
+    .setHeader("Authorization", `Bearer ${token}`);
   if (error) return;
   const remotos = new Map((data ?? []).map((item) => [item.offer_key, item]));
-  const memoria = lerMemoria();
+  const memoria = lerMemoria(escopo);
   let encontrouConflito = false;
 
   // Primeiro compara a versão conhecida por este navegador com o servidor.
@@ -240,6 +248,7 @@ async function sincronizarMemoriaDoServidor() {
     }
     try {
       const atualizadoEm = await salvarMemoriaNoServidor(
+        escopo,
         chave,
         item.codigos,
         item.candidatos,
@@ -274,7 +283,7 @@ async function sincronizarMemoriaDoServidor() {
       conflito: false,
     };
   }
-  localStorage.setItem(MEMORY_KEY, JSON.stringify(memoria));
+  escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
   if (encontrouConflito)
     toast.warning(
       "Há uma correção mais recente em outro computador. O item foi marcado para revisão.",
@@ -282,12 +291,13 @@ async function sincronizarMemoriaDoServidor() {
 }
 
 function confirmarMemoriaSincronizada(
+  escopo: EscopoOfertas,
   chave: string,
   codigosEnviados: string[],
   candidatosEnviados: string[],
   atualizadoEm: string,
 ) {
-  const memoria = lerMemoria();
+  const memoria = lerMemoria(escopo);
   const atual = memoria[chave];
   if (!atual) return;
 
@@ -302,23 +312,26 @@ function confirmarMemoriaSincronizada(
       conflito: false,
     };
   }
-  localStorage.setItem(MEMORY_KEY, JSON.stringify(memoria));
+  escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
 }
 
 async function salvarMemoriaNoServidor(
+  escopo: EscopoOfertas,
   chave: string,
   codigos: string[],
   candidatos: string[],
   atualizadoEm: string | null,
 ): Promise<string | null> {
-  const { data: sessao } = await supabase.auth.getUser();
-  if (!sessao.user) throw new Error("Sessão expirada");
-  const { data, error } = await supabase.rpc("save_offer_match_memory", {
-    p_offer_key: chave,
-    p_codes: codigos,
-    p_candidate_codes: candidatos,
-    p_updated_at: atualizadoEm,
-  });
+  const { data: sessao } = await supabase.auth.getSession();
+  const token = tokenDoUsuario(escopo.usuarioId, sessao.session);
+  const { data, error } = await supabase
+    .rpc("save_offer_match_memory", {
+      p_offer_key: chave,
+      p_codes: codigos,
+      p_candidate_codes: candidatos,
+      p_updated_at: atualizadoEm,
+    })
+    .setHeader("Authorization", `Bearer ${token}`);
   if (error) throw error;
   return typeof data === "string" && data ? data : null;
 }
@@ -343,9 +356,9 @@ function compactarOfertaParaRascunho(oferta: Oferta): Oferta {
   return compacta;
 }
 
-function lerRascunho(): Rascunho | null {
+function lerRascunho(escopo: EscopoOfertas): Rascunho | null {
   try {
-    const salvo = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
+    const salvo = escopo.local.getItem(STORAGE_KEY) ?? escopo.sessao.getItem(STORAGE_KEY);
     return salvo ? (JSON.parse(salvo) as Rascunho) : null;
   } catch {
     return null;
@@ -370,7 +383,7 @@ function dataParaClube(valor: string): string {
   return `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()} ${p(data.getHours())}:${p(data.getMinutes())}:00`;
 }
 
-function atualizarComCatalogo(oferta: Oferta, catalogo: Produto[]): Oferta {
+function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: Produto[]): Oferta {
   const atualizada = cruzarOferta(
     {
       ...oferta.linhaOrigem,
@@ -385,21 +398,39 @@ function atualizarComCatalogo(oferta: Oferta, catalogo: Produto[]): Oferta {
   );
   if (!atualizada) return oferta;
   const conferida = { ...atualizada, imagem: oferta.imagem || atualizada.imagem };
-  return oferta.codigosEditados ? aplicarMemoria([conferida], catalogo)[0]! : conferida;
+  return oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida;
 }
 
-export function useOfertas() {
+export function useOfertas(usuarioId: string) {
+  const escopo = useMemo(
+    () => criarEscopoOfertas(usuarioId, window.localStorage, window.sessionStorage),
+    [usuarioId],
+  );
   const queryClient = useQueryClient();
+  const { iniciar } = useOperacoesConta();
+  const processamentoEmCurso = useRef(false);
+  const montado = useRef(true);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
+  const [entradaLegada, setEntradaLegada] = useState(() =>
+    lerEntradaLegada(
+      window.localStorage.getItem(STORAGE_KEY) ?? window.sessionStorage.getItem(STORAGE_KEY),
+    ),
+  );
   const campoArquivo = useRef<HTMLInputElement>(null);
   // Ler e analisar o rascunho pode envolver um JSON grande. Faça isso somente
   // na montagem; reler em cada renderização travava a digitação da tabela.
-  const [rascunho] = useState<Rascunho | null>(() => lerRascunho());
+  const [rascunho] = useState<Rascunho | null>(() => lerRascunho(escopo));
   const tinhaRascunho = useRef(Boolean(rascunho?.ofertas.length));
   const temporizadoresMemoria = useRef(new Map<string, number>());
   const [processando, setProcessando] = useState(false);
   const [nomeArquivo, setNomeArquivo] = useState(rascunho?.nomeArquivo ?? "");
-  const [ofertas, setOfertas] = useState<Oferta[]>(
-    aplicarMemoriaRevisoes(aplicarMemoriaImagens(rascunho?.ofertas ?? [])),
+  const [ofertas, setOfertas] = useState<Oferta[]>(() =>
+    aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, rascunho?.ofertas ?? [])),
   );
   const [notaMinima, setNotaMinima] = useState(rascunho?.notaMinima ?? 0.55);
   const [modalAberto, setModalAberto] = useState(false);
@@ -410,17 +441,17 @@ export function useOfertas() {
   const [inativarEm, setInativarEm] = useState(rascunho?.inativarEm ?? "");
 
   useEffect(() => {
-    void sincronizarMemoriaDoServidor().catch(() => undefined);
-  }, []);
+    void sincronizarMemoriaDoServidor(escopo).catch(() => undefined);
+  }, [escopo]);
 
   useEffect(() => {
     if (!ofertas.length && !nomeArquivo) {
-      localStorage.removeItem(STORAGE_KEY);
-      sessionStorage.removeItem(STORAGE_KEY);
+      escopo.local.removeItem(STORAGE_KEY);
+      escopo.sessao.removeItem(STORAGE_KEY);
       return;
     }
     const temporizador = window.setTimeout(() => {
-      localStorage.setItem(
+      escopo.local.setItem(
         STORAGE_KEY,
         JSON.stringify({
           ofertas: ofertas.map(compactarOfertaParaRascunho),
@@ -433,7 +464,7 @@ export function useOfertas() {
       );
     }, 450);
     return () => window.clearTimeout(temporizador);
-  }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, notaMinima]);
+  }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, notaMinima, escopo]);
 
   useEffect(
     () => () => {
@@ -449,13 +480,15 @@ export function useOfertas() {
     carregarTodosProdutos()
       .then((catalogo) => {
         if (ativo)
-          setOfertas((atuais) => atuais.map((oferta) => atualizarComCatalogo(oferta, catalogo)));
+          setOfertas((atuais) =>
+            atuais.map((oferta) => atualizarComCatalogo(escopo, oferta, catalogo)),
+          );
       })
       .catch(() => undefined);
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [escopo]);
 
   function alterar(indice: number, mudanca: Partial<Oferta>) {
     const atual = ofertas[indice];
@@ -466,7 +499,7 @@ export function useOfertas() {
     const confirmouCodigosAgora =
       atual && mudanca.codigoRevisadoManualmente === true && !atual.codigoRevisadoManualmente;
     if (atual && Object.hasOwn(mudanca, "codigos") && (codigosMudaram || confirmouCodigosAgora)) {
-      const memoria = lerMemoria();
+      const memoria = lerMemoria(escopo);
       const codigos = mudanca.codigos ?? [];
       const candidatos = Object.keys(atual.decisoesPorCodigo ?? atual.nomesPorCodigo ?? {});
       const chave = chaveBaseOferta(atual.nome);
@@ -478,16 +511,17 @@ export function useOfertas() {
         pendente: true,
         conflito: false,
       };
-      localStorage.setItem(MEMORY_KEY, JSON.stringify(memoria));
+      escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
       const anterior = temporizadoresMemoria.current.get(chave);
       if (anterior) window.clearTimeout(anterior);
       temporizadoresMemoria.current.set(
         chave,
         window.setTimeout(() => {
           temporizadoresMemoria.current.delete(chave);
-          const maisRecente = lerMemoria()[chave];
+          const maisRecente = lerMemoria(escopo)[chave];
           if (!maisRecente?.pendente) return;
           void salvarMemoriaNoServidor(
+            escopo,
             chave,
             maisRecente.codigos,
             maisRecente.candidatos,
@@ -496,12 +530,13 @@ export function useOfertas() {
             .then((confirmadoEm) => {
               if (confirmadoEm)
                 confirmarMemoriaSincronizada(
+                  escopo,
                   chave,
                   maisRecente.codigos,
                   maisRecente.candidatos,
                   confirmadoEm,
                 );
-              else void sincronizarMemoriaDoServidor();
+              else void sincronizarMemoriaDoServidor(escopo);
             })
             .catch(() =>
               toast.warning(
@@ -516,19 +551,19 @@ export function useOfertas() {
       Object.hasOwn(mudanca, "imagem") &&
       String(mudanca.imagem ?? "").trim() !== atual.imagem.trim()
     ) {
-      const imagens = lerMemoriaImagens();
+      const imagens = lerMemoriaImagens(escopo);
       const chave = chaveBaseOferta(atual.nome);
       const imagem = String(mudanca.imagem ?? "").trim();
       if (imagem) imagens[chave] = imagem;
       else delete imagens[chave];
-      localStorage.setItem(MEMORY_IMAGES_KEY, JSON.stringify(imagens));
+      escopo.local.setItem(MEMORY_IMAGES_KEY, JSON.stringify(imagens));
     }
     if (atual && Object.hasOwn(mudanca, "revisadoManualmente")) {
-      const revisoes = lerMemoriaRevisoes();
+      const revisoes = lerMemoriaRevisoes(escopo);
       const chave = chaveBaseOferta(atual.nome);
       if (mudanca.revisadoManualmente) revisoes.add(chave);
       else revisoes.delete(chave);
-      localStorage.setItem(MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
+      escopo.local.setItem(MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
     }
     setOfertas((atual) =>
       atual.map((oferta, i) => {
@@ -551,20 +586,28 @@ export function useOfertas() {
   }
 
   async function processar(arquivo: File) {
+    if (processamentoEmCurso.current) return;
+    processamentoEmCurso.current = true;
     setProcessando(true);
     try {
+      const { cliente, signal, usuarioId } = await iniciar();
       const [linhas, catalogo] = await Promise.all([
-        lerPlanilha(arquivo, { preservarColunaA: true }),
+        import("@/lib/planilha").then(({ lerPlanilha }) => {
+          signal.throwIfAborted();
+          return lerPlanilha(arquivo, { preservarColunaA: true });
+        }),
         carregarTodosProdutos(),
-        sincronizarMemoriaDoServidor(),
+        sincronizarMemoriaDoServidor(escopo),
       ]);
       if (!linhas.length)
         throw new Error("A planilha não possui linhas de produtos reconhecíveis.");
-      const cruzadas = processarLinhasOfertas(linhas, catalogo);
+      const cruzadas = await processarLinhasOfertasEmLotes(linhas, catalogo, signal);
+      if (!montado.current) return;
       if (!cruzadas.length)
         throw new Error("Não encontrei uma coluna com o nome do produto na planilha.");
       const finais = aplicarMemoriaRevisoes(
-        aplicarMemoriaImagens(aplicarMemoria(cruzadas, catalogo)),
+        escopo,
+        aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, cruzadas, catalogo)),
       );
 
       setOfertas(finais);
@@ -572,23 +615,27 @@ export function useOfertas() {
       const correspondidas = finais.filter(
         (item) => item.nota >= notaMinima && item.codigos.length > 0,
       ).length;
-      const { data } = await supabase.auth.getUser();
-      if (data.user) {
-        await supabase.from("offer_runs").insert({
-          user_id: data.user.id,
+      signal.throwIfAborted();
+      if (montado.current) {
+        const { error } = await cliente.from("offer_runs").insert({
+          user_id: usuarioId,
           file_name: arquivo.name,
           total_items: finais.length,
           matched_items: correspondidas,
         });
+        if (error) throw error;
+        signal.throwIfAborted();
         queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       }
       toast.success(
         `${finais.length} oferta(s) processada(s) — ${correspondidas} com código encontrado.`,
       );
     } catch (erro) {
-      toast.error(erro instanceof Error ? erro.message : "Falha ao processar a planilha");
+      if (montado.current)
+        toast.error(erro instanceof Error ? erro.message : "Falha ao processar a planilha");
     } finally {
-      setProcessando(false);
+      processamentoEmCurso.current = false;
+      if (montado.current) setProcessando(false);
       if (campoArquivo.current) campoArquivo.current.value = "";
     }
   }
@@ -632,6 +679,9 @@ export function useOfertas() {
       codeType: oferta.porQuilo ? "Interno" : "EAN",
       unidade: oferta.unidade,
     }));
+    if (!montado.current) return;
+    const { exportarModeloDoClube } = await import("@/lib/planilha");
+    if (!montado.current) return;
     exportarModeloDoClube(linhas, {
       carrossel,
       ativarEm: dataParaClube(ativarEm),
@@ -641,7 +691,37 @@ export function useOfertas() {
     toast.success("Planilha do Clube gerada.");
   }
 
+  async function recuperarEntradaLegada() {
+    if (!entradaLegada || ofertas.length || processamentoEmCurso.current) return;
+    processamentoEmCurso.current = true;
+    setProcessando(true);
+    try {
+      const { signal } = await iniciar();
+      const catalogo = await carregarTodosProdutos();
+      signal.throwIfAborted();
+      const recuperadas = await processarLinhasOfertasEmLotes(
+        entradaLegada.linhas,
+        catalogo,
+        signal,
+      );
+      signal.throwIfAborted();
+      setOfertas(recuperadas);
+      setNomeArquivo(entradaLegada.nomeArquivo);
+      setEntradaLegada(null);
+      toast.success("Entrada recuperada. Confira os códigos e imagens calculados para esta conta.");
+    } catch (error) {
+      if (montado.current)
+        toast.error(
+          error instanceof Error ? error.message : "Não foi possível recuperar o rascunho.",
+        );
+    } finally {
+      processamentoEmCurso.current = false;
+      if (montado.current) setProcessando(false);
+    }
+  }
   return {
+    temEntradaLegada: Boolean(entradaLegada) && !ofertas.length,
+    recuperarEntradaLegada,
     campoArquivo,
     processando,
     ofertas,

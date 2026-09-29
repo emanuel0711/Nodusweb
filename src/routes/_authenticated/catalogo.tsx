@@ -139,23 +139,34 @@ function TabelaConflitos({
         </TableHeader>
         <TableBody>
           {!conflitos.length ? (
-            <TableRow><TableCell colSpan={4} className="h-24 text-center">Nenhum conflito encontrado.</TableCell></TableRow>
-          ) : conflitos.map((grupo) => (
-            <TableRow key={grupo.chave}>
-              <TableCell className="font-medium">{grupo.description}</TableCell>
-              <TableCell>{grupo.category || "Sem categoria"}</TableCell>
-              <TableCell>{grupo.produtos.length}</TableCell>
-              <TableCell>
-                <div className="flex flex-wrap gap-2">
-                  {grupo.produtos.map((produto) => (
-                    <Button key={produto.id} variant="outline" size="sm" onClick={() => onVisualizar(produto)}>
-                      {produto.ean || produto.internal_code || "Sem código"}
-                    </Button>
-                  ))}
-                </div>
+            <TableRow>
+              <TableCell colSpan={4} className="h-24 text-center">
+                Nenhum conflito encontrado.
               </TableCell>
             </TableRow>
-          ))}
+          ) : (
+            conflitos.map((grupo) => (
+              <TableRow key={grupo.chave}>
+                <TableCell className="font-medium">{grupo.description}</TableCell>
+                <TableCell>{grupo.category || "Sem categoria"}</TableCell>
+                <TableCell>{grupo.produtos.length}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-2">
+                    {grupo.produtos.map((produto) => (
+                      <Button
+                        key={produto.id}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onVisualizar(produto)}
+                      >
+                        {produto.ean || produto.internal_code || "Sem código"}
+                      </Button>
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))
+          )}
         </TableBody>
       </Table>
     </div>
@@ -389,7 +400,8 @@ function TabelaCatalogo({
                 </TableCell>
                 <TableCell className="font-medium">{produto.description}</TableCell>
                 <TableCell>
-                  {[produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") || "—"}
+                  {[produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") ||
+                    "—"}
                 </TableCell>
                 <TableCell>{produto.internal_code || "—"}</TableCell>
                 <TableCell>{produto.unit || "—"}</TableCell>
@@ -558,7 +570,8 @@ function DialogVisualizacao({
               <Info
                 label="EANs"
                 value={
-                  [produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") || "—"
+                  [produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") ||
+                  "—"
                 }
               />
               <Info label="Código interno" value={produto.internal_code || "—"} />

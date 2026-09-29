@@ -1,8 +1,5 @@
 import { normalizarTexto } from "@/shared/texto";
-import type {
-  CandidatoImagemServidor,
-  TipoProdutoImagem,
-} from "./busca-imagens.functions";
+import type { CandidatoImagemServidor, TipoProdutoImagem } from "./busca-imagens.functions";
 
 const PALAVRAS_IGNORADAS = new Set([
   "de",
@@ -28,18 +25,13 @@ const PALAVRAS_IGNORADAS = new Set([
 const PESO = /(\d+[.,]?\d*)\s?(kg|g|gr|ml|l|lt|litro|litros)\b/gi;
 const CODIGO_INTERNO_SOLTO = /^\d{3,6}$/;
 
-function palavrasRelevantes(
-  descricao: string,
-  tipo: TipoProdutoImagem,
-): string[] {
+function palavrasRelevantes(descricao: string, tipo: TipoProdutoImagem): string[] {
   return normalizarTexto(descricao)
     .split(/\s+/)
     .filter(Boolean)
     .filter((palavra) => palavra.length >= 3)
     .filter((palavra) => !PALAVRAS_IGNORADAS.has(palavra))
-    .filter(
-      (palavra) => tipo !== "variavel" || !CODIGO_INTERNO_SOLTO.test(palavra),
-    );
+    .filter((palavra) => tipo !== "variavel" || !CODIGO_INTERNO_SOLTO.test(palavra));
 }
 
 function alvoCandidato(candidato: CandidatoImagemServidor): string {
@@ -72,14 +64,8 @@ function pontosFonte(candidato: CandidatoImagemServidor): number {
 
 function pontosQualidade(candidato: CandidatoImagemServidor) {
   const menorDimensao = Math.min(candidato.width ?? 0, candidato.height ?? 0);
-  const resolucao = Math.max(
-    0,
-    Math.min(10, Math.round((menorDimensao / 900) * 10)),
-  );
-  const fundo = Math.max(
-    0,
-    Math.min(15, Math.round((candidato.backgroundScore ?? 0) * 15)),
-  );
+  const resolucao = Math.max(0, Math.min(10, Math.round((menorDimensao / 900) * 10)));
+  const fundo = Math.max(0, Math.min(15, Math.round((candidato.backgroundScore ?? 0) * 15)));
 
   return {
     total: resolucao + fundo,
@@ -96,9 +82,7 @@ function pesoCompativel(descricao: string, alvo: string): boolean {
   );
   const alvoCompacto = alvo.replace(/\s/g, "");
 
-  return medidas.some((medida) =>
-    alvoCompacto.includes(medida.replace(/\s/g, "")),
-  );
+  return medidas.some((medida) => alvoCompacto.includes(medida.replace(/\s/g, "")));
 }
 
 export function recalcularScoreImagem(
@@ -134,10 +118,7 @@ export function recalcularScoreImagem(
   } else {
     const descricao = Math.round(cobertura * 55);
     const peso =
-      tipoProduto === "industrializado" &&
-      pesoCompativel(descricaoProduto, alvo)
-        ? 5
-        : 0;
+      tipoProduto === "industrializado" && pesoCompativel(descricaoProduto, alvo) ? 5 : 0;
     correspondencia = Math.min(60, descricao + peso);
 
     detalhes.push({
@@ -183,8 +164,7 @@ export function recalcularScoreImagem(
     ...candidato,
     score: total,
     scoreDetails: detalhes.filter(
-      (item) =>
-        item.pontos !== 0 || item.rotulo.startsWith("Proteção"),
+      (item) => item.pontos !== 0 || item.rotulo.startsWith("Proteção"),
     ),
   };
 }

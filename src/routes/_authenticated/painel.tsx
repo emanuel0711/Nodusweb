@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { resumirPainel } from "@/modules/catalogo/resumo-painel";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -29,7 +30,7 @@ function weekStart() {
 }
 
 function DashboardPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["dashboard-stats"],
     queryFn: async () => {
       const [products, withImage, runs, recent] = await Promise.all([
@@ -44,14 +45,22 @@ function DashboardPage() {
           .gte("created_at", weekStart()),
         supabase.from("offer_runs").select("*").order("created_at", { ascending: false }).limit(5),
       ]);
-      return {
-        totalProducts: products.count ?? 0,
-        withImage: withImage.count ?? 0,
-        runsThisWeek: runs.count ?? 0,
-        recent: recent.data ?? [],
-      };
+      return resumirPainel(products, withImage, runs, recent);
     },
   });
+
+  if (isError) {
+    return (
+      <AppShell title="Painel" subtitle="Visão rápida do catálogo e das automações de oferta.">
+        <div className="surface p-5" role="alert">
+          <p>Não foi possível carregar os dados do painel.</p>
+          <Button className="mt-3" disabled={isFetching} onClick={() => void refetch()}>
+            {isFetching ? "Carregando…" : "Tentar novamente"}
+          </Button>
+        </div>
+      </AppShell>
+    );
+  }
 
   const cards = [
     { label: "Produtos no catálogo", value: data?.totalProducts ?? 0, icon: Package },

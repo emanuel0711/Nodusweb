@@ -1,4 +1,7 @@
+import { getRequest } from "@tanstack/react-start/server";
+import { baixarRespostaLimitada } from "./download-limitado";
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import sharp from "sharp";
 import { z } from "zod";
 import { normalizarTexto } from "@/shared/texto";
@@ -30,11 +33,7 @@ const FONTES_INDUSTRIALIZADAS = [
   "magazineluiza.com.br",
 ];
 
-const FONTES_VARIAVEIS = [
-  "zaffari.com.br",
-  "carrefour.com.br",
-  "paodeacucar.com",
-];
+const FONTES_VARIAVEIS = ["zaffari.com.br", "carrefour.com.br", "paodeacucar.com"];
 
 const CATEGORIAS_VARIAVEIS = [
   "acougue",
@@ -86,8 +85,7 @@ const VENDIDO_POR_PESO = /\b(kg|quilo|quilos)\b/i;
 const EAN13_USO_INTERNO = /^2\d{12}$/;
 const UNIDADES_VARIAVEIS =
   /\b(?:kg|quilo|quilos|un|und|unidade|unidades|pct|pacote|cx|caixa|bandeja)\b/gi;
-const MEDIDA_VARIAVEL =
-  /\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|ml|l|lt|litro|litros|un|und)\b/gi;
+const MEDIDA_VARIAVEL = /\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|ml|l|lt|litro|litros|un|und)\b/gi;
 const CODIGO_INTERNO_SOLTO = /\b\d{3,6}\b/g;
 
 export type TipoProdutoImagem = "industrializado" | "variavel";
@@ -131,8 +129,7 @@ type AnaliseImagem = {
 };
 
 type ResultadoAnalise =
-  | { analise: AnaliseImagem; motivo: null }
-  | { analise: null; motivo: string };
+  { analise: AnaliseImagem; motivo: null } | { analise: null; motivo: string };
 
 type ProdutoBuscaImagem = {
   ean: string;
@@ -176,18 +173,14 @@ function eanPublicoValido(ean: string): boolean {
   return true;
 }
 
-export function classificarProdutoImagem(
-  produto: ProdutoBuscaImagem,
-): TipoProdutoImagem {
+export function classificarProdutoImagem(produto: ProdutoBuscaImagem): TipoProdutoImagem {
   const categoria = normalizarTexto(produto.categoria ?? "");
   const descricao = normalizarTexto(produto.descricao);
   const temEanPublico = eanPublicoValido(produto.ean);
 
   if (temEanPublico) return "industrializado";
 
-  const categoriaVariavel = CATEGORIAS_VARIAVEIS.some((termo) =>
-    categoria.includes(termo),
-  );
+  const categoriaVariavel = CATEGORIAS_VARIAVEIS.some((termo) => categoria.includes(termo));
   const codigoInternoDePeso = EAN13_USO_INTERNO.test(produto.ean);
   const vendidoPorPeso = VENDIDO_POR_PESO.test(descricao);
 
@@ -247,9 +240,7 @@ function montarPlanoBuscaTexto(
   }
 
   const termoBase = limparDescricaoIndustrializada(produto.descricao);
-  const consultaComEan = eanPublicoValido(produto.ean)
-    ? `${termoBase} ${produto.ean}`
-    : "";
+  const consultaComEan = eanPublicoValido(produto.ean) ? `${termoBase} ${produto.ean}` : "";
 
   return {
     termoBase,
@@ -258,31 +249,16 @@ function montarPlanoBuscaTexto(
       consultaComEan,
       `${termoBase} produto embalagem fundo branco`,
       `${termoBase} produto`,
-      ...FONTES_INDUSTRIALIZADAS.map(
-        (dominio) => `${termoBase} site:${dominio}`,
-      ),
+      ...FONTES_INDUSTRIALIZADAS.map((dominio) => `${termoBase} site:${dominio}`),
     ]),
   };
 }
 
-async function fetchComTimeout(
-  url: string,
-  init?: RequestInit,
-): Promise<Response | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-      redirect: "follow",
-    });
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
+  return baixarRespostaLimitada(url, TIMEOUT_MS, MAX_BYTES, {
+    ...init,
+    signal: getRequest().signal,
+  });
 }
 
 async function executarComConcorrencia<T, R>(
@@ -302,12 +278,7 @@ async function executarComConcorrencia<T, R>(
     }
   }
 
-  await Promise.all(
-    Array.from(
-      { length: Math.min(concorrencia, itens.length) },
-      trabalhador,
-    ),
-  );
+  await Promise.all(Array.from({ length: Math.min(concorrencia, itens.length) }, trabalhador));
 
   return resultados;
 }
@@ -320,9 +291,7 @@ function limparUrlGoogle(valor: string | undefined): string {
     .replace(/&amp;/gi, "&");
 }
 
-function extrairGoogle(
-  html: string,
-): Array<{ url: string; titulo: string }> {
+function extrairGoogle(html: string): Array<{ url: string; titulo: string }> {
   const encontrados = new Map<string, string>();
   const urls = html.match(/https?:\\?\/\\?\/[^"'<>\\s\\]+/gi) ?? [];
 
@@ -330,10 +299,7 @@ function extrairGoogle(
     const url = limparUrlGoogle(bruto).replace(/[\\]$/, "");
     if (IGNORAR_GOOGLE.test(url) || encontrados.has(url)) continue;
 
-    if (
-      EXTENSAO_IMAGEM.test(url) ||
-      /\/image|\/images|\/produto|cdn|media/i.test(url)
-    ) {
+    if (EXTENSAO_IMAGEM.test(url) || /\/image|\/images|\/produto|cdn|media/i.test(url)) {
       encontrados.set(url, "");
     }
   }
@@ -347,22 +313,17 @@ function extrairGoogle(
     }
   }
 
-  const titulos = [...html.matchAll(/"(?:pt|2003)":"([^"]{6,200})"/g)].map(
-    ([, texto]) =>
-      (texto ?? "").replace(/\\u[\dA-Fa-f]{4}/g, " ").trim(),
+  const titulos = [...html.matchAll(/"(?:pt|2003)":"([^"]{6,200})"/g)].map(([, texto]) =>
+    (texto ?? "").replace(/\\u[\dA-Fa-f]{4}/g, " ").trim(),
   );
 
-  return [...encontrados.keys()]
-    .slice(0, MAX_RESULTADOS_GOOGLE)
-    .map((url, indice) => ({
-      url,
-      titulo: titulos[indice] ?? "",
-    }));
+  return [...encontrados.keys()].slice(0, MAX_RESULTADOS_GOOGLE).map((url, indice) => ({
+    url,
+    titulo: titulos[indice] ?? "",
+  }));
 }
 
-async function buscarGoogle(
-  termo: string,
-): Promise<Array<{ url: string; titulo: string }>> {
+async function buscarGoogle(termo: string): Promise<Array<{ url: string; titulo: string }>> {
   const resposta = await fetchComTimeout(
     `https://www.google.com/search?tbm=isch&hl=pt-BR&q=${encodeURIComponent(termo)}`,
     {
@@ -536,10 +497,7 @@ async function analisarImagem(url: string): Promise<ResultadoAnalise> {
     for (let y = 0; y < info.height; y += 1) {
       for (let x = 0; x < info.width; x += 1) {
         const naBorda =
-          x < margem ||
-          x >= info.width - margem ||
-          y < margem ||
-          y >= info.height - margem;
+          x < margem || x >= info.width - margem || y < margem || y >= info.height - margem;
 
         if (!naBorda) continue;
 
@@ -549,12 +507,7 @@ async function analisarImagem(url: string): Promise<ResultadoAnalise> {
         const g = data[offset + 1] ?? 0;
         const b = data[offset + 2] ?? 0;
 
-        if (
-          r >= 238 &&
-          g >= 238 &&
-          b >= 238 &&
-          Math.max(r, g, b) - Math.min(r, g, b) <= 12
-        ) {
+        if (r >= 238 && g >= 238 && b >= 238 && Math.max(r, g, b) - Math.min(r, g, b) <= 12) {
           brancos += 1;
         }
       }
@@ -564,9 +517,7 @@ async function analisarImagem(url: string): Promise<ResultadoAnalise> {
       analise: {
         width,
         height,
-        backgroundScore: borda
-          ? Number((brancos / borda).toFixed(4))
-          : 0,
+        backgroundScore: borda ? Number((brancos / borda).toFixed(4)) : 0,
       },
       motivo: null,
     };
@@ -578,10 +529,7 @@ async function analisarImagem(url: string): Promise<ResultadoAnalise> {
 function palavras(texto: string): string[] {
   return normalizarTexto(texto)
     .split(/\s+/)
-    .filter(
-      (palavra) =>
-        palavra.length >= 3 && !PALAVRAS_IGNORADAS.has(palavra),
-    );
+    .filter((palavra) => palavra.length >= 3 && !PALAVRAS_IGNORADAS.has(palavra));
 }
 
 function decodificarUrlSeguro(url: string): string {
@@ -597,9 +545,7 @@ function pontuar(
   produto: ProdutoBuscaImagem,
   analise: AnaliseImagem,
 ): { total: number; detalhes: Array<{ rotulo: string; pontos: number }> } {
-  const alvo = normalizarTexto(
-    `${candidato.titulo} ${decodificarUrlSeguro(candidato.url)}`,
-  );
+  const alvo = normalizarTexto(`${candidato.titulo} ${decodificarUrlSeguro(candidato.url)}`);
   const termos = palavras(produto.descricao);
   const detalhes: Array<{ rotulo: string; pontos: number }> = [];
 
@@ -627,23 +573,15 @@ function pontuar(
     pontos: Math.round(cobertura * 24),
   });
 
-  const pesos = [...produto.descricao.matchAll(PESO)].map(
-    ([, numero, medida]) =>
-      normalizarTexto(`${numero}${medida}`).replace(",", "."),
+  const pesos = [...produto.descricao.matchAll(PESO)].map(([, numero, medida]) =>
+    normalizarTexto(`${numero}${medida}`).replace(",", "."),
   );
 
-  if (
-    pesos.some((peso) =>
-      alvo.replace(/\s/g, "").includes(peso.replace(/\s/g, "")),
-    )
-  ) {
+  if (pesos.some((peso) => alvo.replace(/\s/g, "").includes(peso.replace(/\s/g, "")))) {
     detalhes.push({ rotulo: "Peso/volume compatível", pontos: 8 });
   }
 
-  const resolucao = Math.min(
-    8,
-    Math.round((Math.min(analise.width, analise.height) / 800) * 8),
-  );
+  const resolucao = Math.min(8, Math.round((Math.min(analise.width, analise.height) / 800) * 8));
   detalhes.push({
     rotulo: `Resolução ${analise.width}×${analise.height}`,
     pontos: resolucao,
@@ -656,7 +594,10 @@ function pontuar(
 
   const total = Math.max(
     0,
-    Math.min(100, detalhes.reduce((soma, item) => soma + item.pontos, 0)),
+    Math.min(
+      100,
+      detalhes.reduce((soma, item) => soma + item.pontos, 0),
+    ),
   );
 
   return {
@@ -744,6 +685,7 @@ function unicos(lista: CandidatoBruto[]): CandidatoBruto[] {
 }
 
 export const buscarCandidatosImagem = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((dados: unknown) => entrada.parse(dados))
   .handler(async ({ data }) => {
     const ean = somenteNumeros(data.ean);
@@ -754,23 +696,16 @@ export const buscarCandidatosImagem = createServerFn({ method: "POST" })
     };
 
     const tipoProduto = classificarProdutoImagem(produto);
-    const usarBuscaPorEan =
-      tipoProduto === "industrializado" && eanPublicoValido(ean);
+    const usarBuscaPorEan = tipoProduto === "industrializado" && eanPublicoValido(ean);
 
     const candidatosEan = usarBuscaPorEan
-      ? unicos(await candidatosPorEan(ean)).slice(
-          0,
-          MAX_CANDIDATOS_ANALISADOS,
-        )
+      ? unicos(await candidatosPorEan(ean)).slice(0, MAX_CANDIDATOS_ANALISADOS)
       : [];
 
     if (candidatosEan.length) {
       const resultadoEan = await analisarCandidatos(candidatosEan, produto);
 
-      if (
-        (resultadoEan.candidatos[0]?.score ?? 0) >=
-        SCORE_SUFICIENTE_POR_EAN
-      ) {
+      if ((resultadoEan.candidatos[0]?.score ?? 0) >= SCORE_SUFICIENTE_POR_EAN) {
         console.info("[Nodus image search]", {
           ean,
           descricao: data.descricao,

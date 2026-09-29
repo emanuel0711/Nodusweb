@@ -1044,10 +1044,6 @@ export function selecionarCodigosOferta(
     tamanhos = medidas(nome),
     tokens = tokensIdentidade(nome, sabores);
   if (!tokens.length) return pendente("Informe a identidade do produto.");
-  if (sabores && !tamanhos.length && !expansaoSemMedidaPermitida(nome))
-    return pendente("Informe a gramatura para reunir os sabores.");
-  if (FAMILIAS.some((f) => f.filter((v) => variantesDoTexto(nome).has(v)).length > 1))
-    return pendente("Separe as variantes da oferta.");
   const indice = catalogo.length >= 300 ? indiceDoCatalogo(catalogo) : null;
   const exatos = (indice?.exatos.get(normalizarTexto(nome)) ?? catalogo).filter(
     (item) =>
@@ -1055,6 +1051,13 @@ export function selecionarCodigosOferta(
       codigoProduto(item, porQuilo) &&
       !excluido(item, excecoes),
   );
+  // Uma descrição idêntica à do catálogo já identifica o cadastro com
+  // precisão, mesmo quando o nome não informa uma gramatura. A exigência de
+  // medida permanece apenas quando é necessário expandir sabores da família.
+  if (sabores && !tamanhos.length && !expansaoSemMedidaPermitida(nome) && !exatos.length)
+    return pendente("Informe a gramatura para reunir os sabores.");
+  if (FAMILIAS.some((f) => f.filter((v) => variantesDoTexto(nome).has(v)).length > 1))
+    return pendente("Separe as variantes da oferta.");
   const candidatosCatalogo = candidatosComTodosTokens(catalogo, tokens, sabores).filter((item) => {
     if (exatos.includes(item)) return true;
     if (

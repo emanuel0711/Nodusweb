@@ -45,7 +45,13 @@ export const Route = createFileRoute("/_authenticated/ofertas")({
 });
 
 function PaginaOfertas() {
-  const oferta = useOfertas();
+  const { user } = Route.useRouteContext();
+  return <OfertasDoUsuario key={user.id} usuarioId={user.id} />;
+}
+
+function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
+  const oferta = useOfertas(usuarioId);
+  const [confirmarRecuperacao, setConfirmarRecuperacao] = useState(false);
   const [filtroPendencia, setFiltroPendencia] = useState<FiltroPendencia>("todas");
   return (
     <AppShell
@@ -53,6 +59,36 @@ function PaginaOfertas() {
       subtitle="Envie a planilha da semana, confira o cruzamento com o catálogo e baixe o arquivo aceito pelo Clube."
     >
       <BarraAcao {...oferta} />
+      {oferta.temEntradaLegada && !oferta.processando && (
+        <Button className="mt-4" variant="outline" onClick={() => setConfirmarRecuperacao(true)}>
+          Recuperar entrada da versão anterior
+        </Button>
+      )}
+      <Dialog open={confirmarRecuperacao} onOpenChange={setConfirmarRecuperacao}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Recuperar ofertas antigas?</DialogTitle>
+            <DialogDescription>
+              Existe um rascunho antigo neste navegador sem identificação da conta. Confirme somente
+              se ele pertence a você. Os produtos, preços e limites serão recuperados; códigos e
+              imagens serão conferidos novamente no seu catálogo. O original será preservado.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmarRecuperacao(false)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmarRecuperacao(false);
+                void oferta.recuperarEntradaLegada();
+              }}
+            >
+              O rascunho é meu, recuperar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {oferta.processando ? (
         <LoadingState
           className="surface mt-4"
@@ -531,9 +567,10 @@ function CampoDataHora({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const data = value ? new Date(value) : null;
-  const texto = data && !Number.isNaN(data.getTime())
-    ? data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-    : "Selecione a data e a hora";
+  const texto =
+    data && !Number.isNaN(data.getTime())
+      ? data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+      : "Selecione a data e a hora";
   return (
     <label className="block text-sm font-medium">
       {rotulo}

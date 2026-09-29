@@ -1,4 +1,7 @@
+import { getRequest } from "@tanstack/react-start/server";
+import { baixarRespostaLimitada } from "./download-limitado";
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import sharp from "sharp";
 import { z } from "zod";
 import { normalizarTexto } from "@/shared/texto";
@@ -59,21 +62,11 @@ function limparDescricao(descricao: string): string {
     .trim();
 }
 
-async function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-      redirect: "follow",
-    });
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
+  return baixarRespostaLimitada(url, TIMEOUT_MS, MAX_BYTES, {
+    ...init,
+    signal: getRequest().signal,
+  });
 }
 
 function palavras(texto: string): string[] {
@@ -90,10 +83,7 @@ function coberturaTitulo(termo: string, titulo: string): number {
   return acertos / termos.length;
 }
 
-async function consultarVtex(
-  baseUrl: string,
-  termo: string,
-): Promise<ProdutoVtex[]> {
+async function consultarVtex(baseUrl: string, termo: string): Promise<ProdutoVtex[]> {
   const consultas = [
     `${baseUrl}/api/catalog_system/pub/products/search/${encodeURIComponent(termo)}`,
     `${baseUrl}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(termo)}`,
@@ -128,8 +118,7 @@ async function buscarCatalogos(termo: string): Promise<CandidatoCatalogo[]> {
       const candidatos: CandidatoCatalogo[] = [];
 
       for (const produto of produtos) {
-        const titulo =
-          produto.productName ?? produto.productTitle ?? produto.linkText ?? "";
+        const titulo = produto.productName ?? produto.productTitle ?? produto.linkText ?? "";
 
         // Catálogo de supermercado só entra se o nome real do produto tiver
         // relação mínima com a descrição pesquisada. Isso evita imagens aleatórias.
@@ -197,10 +186,7 @@ async function analisarImagem(url: string) {
     for (let y = 0; y < info.height; y += 1) {
       for (let x = 0; x < info.width; x += 1) {
         const naBorda =
-          x < margem ||
-          x >= info.width - margem ||
-          y < margem ||
-          y >= info.height - margem;
+          x < margem || x >= info.width - margem || y < margem || y >= info.height - margem;
         if (!naBorda) continue;
 
         borda += 1;
@@ -250,16 +236,14 @@ async function analisarComConcorrencia(
   }
 
   await Promise.all(
-    Array.from(
-      { length: Math.min(CONCORRENCIA_ANALISE, candidatos.length) },
-      trabalhador,
-    ),
+    Array.from({ length: Math.min(CONCORRENCIA_ANALISE, candidatos.length) }, trabalhador),
   );
 
   return resultados.slice(0, MAX_VALIDOS);
 }
 
 export const buscarCandidatosWeb = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((dados: unknown) => entrada.parse(dados))
   .handler(async ({ data }) => {
     const termoBase = limparDescricao(data.descricao);
