@@ -9,4 +9,4 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 
 “Sabores” só expande uma família compatível e exige gramatura. Ambiguidades não escolhem o primeiro candidato. Produtos equivalentes retornam todos os códigos únicos. As variantes tradicional/zero e branco/parboilizado permanecem distintas.
 
-Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja `VALIDACAO-EANS.md` na raiz para evidências e limitações.
+Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja [`docs/validacoes/VALIDACAO-EANS.md`](../../../docs/validacoes/VALIDACAO-EANS.md) para evidências e limitações.

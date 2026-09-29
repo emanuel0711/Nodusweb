@@ -142,7 +142,7 @@ Nenhuma falha funcional de código reproduzível permaneceu nesta execução. O 
 
 ## Arquivos modificados nesta execução
 
-- `AUDITORIA-ENCERRAMENTO-29-09.md` — criado como relatório final.
+- `docs/auditorias/AUDITORIA-ENCERRAMENTO-29-09.md` — relatório final preservado na área de auditorias.
 
 Os logs locais de diagnóstico e validação foram produzidos para evidência, mas não alteram a aplicação. Não houve arquivo de código modificado.
 
@@ -151,5 +151,3 @@ Os logs locais de diagnóstico e validação foram produzidos para evidência, m
 O código está tecnicamente validado pelos testes, TypeScript, lint, build cliente/SSR e pela contraprova integral do Nitro. A aplicação de produção existente também permaneceu acessível durante a auditoria.
 
 A prontidão deve ser descrita como **PRONTA COM BLOQUEIO DE BUILD LOCAL AMBIENTAL DOCUMENTADO**. Para uma liberação formal totalmente reproduzível, o build normal ainda deve passar em CI adequado e os fluxos externos de OAuth/recuperação devem ser confirmados pelo usuário.
-
-Relatório conferido após a publicação.

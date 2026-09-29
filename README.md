@@ -46,6 +46,11 @@ bun run lint
 bun run build
 ```
 
+## Documentação
+
+- [Auditorias técnicas](docs/auditorias/)
+- [Validações funcionais](docs/validacoes/)
+
 ## Evolução
 
 O sistema deve continuar simples, previsível e modular. Novos recursos devem ser adicionados como módulos independentes sempre que possível, evitando aumentar a complexidade das telas existentes.

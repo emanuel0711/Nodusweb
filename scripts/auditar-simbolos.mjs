@@ -77,7 +77,7 @@ const result = declarations.map(({ file, source, node, symbol: found }) => {
     secondReview: textual.map(([path]) => relative(root, path).replaceAll("\\", "/")),
   };
 });
-writeFileSync("auditoria-simbolos.json", JSON.stringify(result, null, 2));
+writeFileSync("docs/auditorias/auditoria-simbolos.json", JSON.stringify(result, null, 2));
 console.log(
   JSON.stringify(
     result.reduce((counts, item) => {
@@ -86,5 +86,5 @@ console.log(
     }, {}),
   ),
 );
-// Referências não garantem alcance em produção. Cruzar com auditoria-referencias.json.
+// Referências não garantem alcance em produção. Cruzar com a saída do auditor de referências.
 // Nenhum C vira D automaticamente; contratos externos não aparecem no grafo local.
