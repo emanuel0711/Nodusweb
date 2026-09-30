@@ -62,6 +62,8 @@ const SABORES = new Set([
   "verao",
   "lirios",
   "calabresa",
+  "galinha",
+  "picanha",
   "mussarela",
   "lombo",
   "frango",
@@ -181,6 +183,7 @@ const ALIASES: Record<string, string> = {
   seg: "segunda",
   parbolizado: "parboilizado",
   fat: "fatiado",
+  inst: "instantaneo",
   energet: "energetico",
   trad: "tradicional",
   parbo: "parboilizado",
@@ -284,11 +287,13 @@ function textoCanonico(valor: string): string {
     .replace(/\b(?:l|lv)\s*(\d+)\s*(?:p|pg)\s*\d+(?:\s*un)?\b/gi, " $1un ")
     // O ERP alterna M e MT para medidas lineares. Mantém dimensões como
     // 45X4M e rolos como 60M equivalentes a 45X4MT e 60MT.
-    .replace(/(\d+(?:[.,]\d+)?)\s*mt\b/g, "$1m");
-  // Creme de leite aparece em cadastros equivalentes como 200 g ou 200 ml.
-  // A equivalência fica restrita à categoria para não misturar massa e volume
-  // de outros produtos.
-  if (/\bcreme\s+(?:de\s+)?leite\b/.test(unidadesCompletas))
+    .replace(/(\d+(?:[.,]\d+)?)\s*mt\b/g, "$1m")
+    // L32R e L32RL são formas do mesmo "leve trinta e dois rolos".
+    .replace(/\bl\s*(\d+)\s*r(?:l)?\b/gi, "$1un");
+  // Derivados lácteos aparecem no material comercial em ml e no ERP em g.
+  // A equivalência fica restrita a esses produtos para não misturar massa e
+  // volume em outras categorias.
+  if (/\b(?:creme\s+(?:de\s+)?leite|leite\s+condensado)\b/.test(unidadesCompletas))
     unidadesCompletas = unidadesCompletas.replace(/(\d+(?:[.,]\d+)?)\s*ml\b/g, "$1g");
   // Em listas como "15L, 30L, 50 e 100L", reaproveita a unidade anterior.
   // O laço cobre várias medidas consecutivas sem confundir a vírgula decimal.
@@ -326,7 +331,7 @@ function textoCanonico(valor: string): string {
     .join(" ")
     .replace(/\bleite cond\b/g, "leite condensado")
     // Nomes distintos usados pelo varejo e pelo ERP para a mesma categoria.
-    .replace(/\bsabao em po\b/g, "lava roupas po")
+    .replace(/\bsabao (?:em )?po\b/g, "lava roupas po")
     .replace(/\bc gas\b/g, "com gas")
     .replace(/\bs gas\b/g, "sem gas")
     .replace(/\bc alcool\b/g, "com alcool")
@@ -446,7 +451,7 @@ function saboresSolicitados(nome: string): boolean {
   if (ehVinho(nome)) return vinhoTemMarcaOuLinha(nome);
   // Regra confirmada nos exemplos: Frisco sem sabor especificado reúne a família.
   const familiaComSabores =
-    /\bfrisco\b|\bred horse\b|\bdetergente ype\b|\blava roupas\b.*\bbrilhante\b|\bamaciante\b.*\baquafast\b|\bmassa isabela\b.*\bsemola\b|\bsopao apti\b|\binseticida mat inset\b|\bfralda\b.*\bpom pom\b.*\bjumbo\b|\bkit\b.*\bshampoo\b.*\bcond\b/.test(
+    /\bfrisco\b|\bred horse\b|\bdetergente ype\b|\blava roupas\b.*\bbrilhante\b|\bamaciante\b.*\baquafast\b|\bmassa isabela\b.*\bsemola\b|\bmacarrao instantaneo\b|\bsopao apti\b|\binseticida mat inset\b|\bfralda\b.*\bpom pom\b.*\bjumbo\b|\bkit\b.*\bshampoo\b.*\bcond\b/.test(
       texto,
     );
   const tipoComVariedades =
@@ -635,7 +640,11 @@ function variantesCompativeis(nome: string, descricao: string): boolean {
   return FAMILIAS.every((f) => {
     if (f.includes("branco") && !/\barroz\b/.test(contexto)) return true;
     if (f.includes("refinado") && !/\bacucar\b/.test(contexto)) return true;
-    if (f.includes("integral") && !/\bleite\b/.test(contexto)) return true;
+    if (
+      f.includes("integral") &&
+      (!/\bleite\b/.test(contexto) || /\b(?:leite condensado|creme (?:de )?leite)\b/.test(contexto))
+    )
+      return true;
     const desejadas = f.filter((v) => a.has(v)),
       encontradas = f.filter((v) => b.has(v));
     // A ausência de variante significa a versão comum. Nunca inclua zero,
@@ -1374,4 +1383,41 @@ export function separarVariantesOferta(nome: string): string[] {
       familia.filter((v) => variantes.has(v)).map((v) => n + " " + v.replaceAll("_", " ")),
     );
   return nomes.map((n) => (n + " " + excecao).trim());
+}
+
+/**
+ * Separa alternativas antes da medida somente quando o catálogo comprova
+ * duas famílias distintas. Isso permite interpretar "marca A e marca B"
+ * sem dividir marcas compostas que apontam para o mesmo cadastro.
+ */
+export function separarMarcasOferta(nome: string, catalogo: Produto[]): string[] {
+  const conjuncao = /^(.*?\b)([\p{L}\d]+)\s+e\s+([\p{L}\d]+)(\s+.*)$/iu.exec(nome);
+  if (!conjuncao) return [nome];
+  const indiceMedida = nome.search(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)\b/i);
+  const indiceConjuncao = nome.toLowerCase().indexOf(" e ");
+  if (indiceMedida < 0 || indiceConjuncao > indiceMedida) return [nome];
+
+  const alternativasOriginais = [conjuncao[2]!, conjuncao[3]!];
+  const alternativasCanonicas = alternativasOriginais.map((alternativa) =>
+    textoCanonico(alternativa),
+  );
+  if (
+    alternativasCanonicas.every(
+      (alternativa) => SABORES.has(alternativa) || VARIEDADES_HORTIFRUTI.has(alternativa),
+    )
+  )
+    return [nome];
+
+  const prefixo = conjuncao[1] ?? "";
+  const sufixo = conjuncao[4] ?? "";
+  const alternativas = alternativasOriginais.map((alternativa) =>
+    `${prefixo}${alternativa}${sufixo}`.replace(/\s+/g, " ").trim(),
+  );
+  const conjuntos = alternativas.map((alternativa) => {
+    const selecao = selecionarCodigosOferta(alternativa, catalogo, false);
+    return new Set(selecao.codigos);
+  });
+  if (conjuntos.some((conjunto) => !conjunto.size)) return [nome];
+  if ([...conjuntos[0]!].some((codigo) => conjuntos[1]!.has(codigo))) return [nome];
+  return alternativas;
 }

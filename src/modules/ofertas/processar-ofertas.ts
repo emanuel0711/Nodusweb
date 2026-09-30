@@ -7,6 +7,7 @@ import {
   selecionarCodigosOferta,
   codigoProduto,
   separarVariantesOferta,
+  separarMarcasOferta,
   normalizarCodigos,
   extrairExcecoes,
   chaveBaseOferta,
@@ -200,6 +201,7 @@ export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
 function processarLinha(linha: LinhaPlanilha, catalogo: Produto[]): Oferta[] {
   const nome = String(valorDoCampo(linha, NOMES) || "").trim();
   return separarVariantesOferta(nome)
+    .flatMap((n) => separarMarcasOferta(n, catalogo))
     .map((n) => cruzarOferta(linha, catalogo, n))
     .filter((o): o is Oferta => o !== null);
 }
