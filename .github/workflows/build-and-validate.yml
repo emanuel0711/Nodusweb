@@ -34,6 +34,9 @@ jobs:
           node-version: 24.19.0
           cache: pnpm
 
+      - name: Autorizar build nativo do Sharp
+        run: pnpm config set --global --json allowBuilds '{"sharp":true}'
+
       - name: Instalar dependências pelo lockfile
         run: pnpm install --frozen-lockfile
 
