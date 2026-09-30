@@ -695,6 +695,132 @@ test("modelo de oferta ignora aviso OFERTA VÁLIDA na coluna EAN", () => {
   assert.deepEqual(resultado[0]?.codigos, ["7896279600538"]);
 });
 
+test("abreviação do tipo não impede macarrão instantâneo por marca e gramatura", () => {
+  const itens = [
+    produto("germani1", "MACARRAO INST GERMANI 63G CARNE", { ean: "7898045270754" }),
+    produto("germani2", "MACARRAO INST GERMANI 63G GALINHA", { ean: "7898045270761" }),
+    produto("germani3", "MACARRAO INST GERMANI 63G GALINHA CAIPIRA", {
+      ean: "7898045270778",
+    }),
+    produto("germani4", "MACARRAO INST GERMANI 63G PICANHA", { ean: "7898045270334" }),
+  ];
+  assert.deepEqual(
+    selecionarCodigosOferta("MACARRÃO INSTANTANEO GERMANI 63G", itens, false).codigos,
+    itens.map((item) => item.ean).sort(),
+  );
+});
+
+test("leite condensado aceita unidade comercial divergente quando a identidade coincide", () => {
+  const frimesa = produto("condensado", "LEITE CONDENSADO FRIMESA 395G SEMIDESNATADO", {
+    ean: "7896275985622",
+  });
+  const outraMarca = produto("condensado2", "LEITE CONDENSADO OUTRA 395G SEMIDESNATADO", {
+    ean: "7890000000001",
+  });
+  assert.deepEqual(
+    selecionarCodigosOferta("LEITE CONDENSADO FRIMESA 395ML", [frimesa, outraMarca], false).codigos,
+    [frimesa.ean],
+  );
+});
+
+test("sabão em pó encontra a família cadastrada como lava roupas", () => {
+  const itens = [
+    produto("brilhante1", "LAVA ROUPAS PO BRILHANTE 800G CUIDADO TOTAL CX", {
+      ean: "7891150091511",
+    }),
+    produto("brilhante2", "LAVA ROUPAS PO BRILHANTE 800G LIMPEZA TOTAL CX", {
+      ean: "7891150086524",
+    }),
+  ];
+  assert.deepEqual(
+    selecionarCodigosOferta("SABAO PO BRILHANTE 800 G", itens, false).codigos,
+    itens.map((item) => item.ean).sort(),
+  );
+});
+
+test("abreviações equivalentes de rolos mantêm o papel higiênico", () => {
+  const sirius = produto("sirius", "PAPEL HIGIEN SIRIUS PREMIER 20MT L32RL P30RL FL DP", {
+    ean: "7896180132487",
+  });
+  assert.deepEqual(
+    selecionarCodigosOferta("PAPEL HIGIEN SIRIUS PREMIER 20M L32R P30RL FL DP", [sirius], false)
+      .codigos,
+    [sirius.ean],
+  );
+});
+
+test("equivalência de rolos não mistura embalagens com quantidades diferentes", () => {
+  const pacoteCorreto = produto("300", "PAPEL HIGIEN SIRIUS PREMIER 20MT L32RL P30RL FL DP");
+  const pacoteMenor = produto("301", "PAPEL HIGIEN SIRIUS PREMIER 20MT L16RL P15RL FL DP");
+
+  assert.deepEqual(
+    selecionarCodigosOferta(
+      "PAPEL HIGIEN SIRIUS PREMIER 20M L32R P30RL",
+      [pacoteMenor, pacoteCorreto],
+      false,
+    ).codigos,
+    [pacoteCorreto.ean],
+  );
+});
+
+test("marcas distintas ligadas por e viram ofertas separadas quando o catálogo comprova", () => {
+  const rozcato = produto("roz", "ARROZ ROZCATO 5KG BRANCO TIPO 1", {
+    ean: "7896049902503",
+  });
+  const top = produto("top", "ARROZ TOP 5KG BRANCO TIPO 1", { ean: "7896049962507" });
+  const ofertas = processarLinhasOfertas([linha("ARROZ ROZCATO E TOP BRANCO 5KG")], [rozcato, top]);
+  assert.deepEqual(
+    ofertas.map((oferta) => [oferta.nome, oferta.codigos]),
+    [
+      ["ARROZ ROZCATO BRANCO 5KG", [rozcato.ean]],
+      ["ARROZ TOP BRANCO 5KG", [top.ean]],
+    ],
+  );
+});
+
+test("marca composta ligada por e permanece em uma única oferta", () => {
+  const item = produto("farofa", "FAROFA PRONTA FRITZ E FRIDA 250G", {
+    ean: "7890300314784",
+  });
+  const ofertas = processarLinhasOfertas([linha("FAROFA PRONTA FRITZ E FRIDA 250G")], [item]);
+  assert.equal(ofertas.length, 1);
+  assert.equal(ofertas[0]?.nome, "FAROFA PRONTA FRITZ E FRIDA 250G");
+  assert.deepEqual(ofertas[0]?.codigos, [item.ean]);
+});
+
+test("variedades hortifruti ligadas por e permanecem agrupadas", () => {
+  const itens = [
+    produto("uva1", "UVA ISIS BDJ 500G", { ean: "7890000000002" }),
+    produto("uva2", "UVA ITALIA BDJ 500G", { ean: "7890000000003" }),
+  ];
+  const ofertas = processarLinhasOfertas([linha("UVA ISIS E ITALIA BDJ 500G")], itens);
+  assert.equal(ofertas.length, 1);
+  assert.deepEqual(
+    ofertas[0]?.codigos,
+    itens.map((item) => item.ean),
+  );
+});
+
+test("lista de variedades depois da medida não é separada como marcas", () => {
+  const rosa = produto("302", "TIRA MANCHAS VANISH GEL 200ML ROSA");
+  const white = produto("303", "TIRA MANCHAS VANISH GEL 200ML WHITE");
+  const ofertas = processarLinhasOfertas(
+    [linha("TIRA MANCHAS VANISH GEL 200ML ROSA E WHITE")],
+    [rosa, white],
+  );
+
+  assert.equal(ofertas.length, 1);
+});
+
+test("equivalência entre ml e g fica restrita a lácteos permitidos", () => {
+  const produtoEmGramas = produto("304", "BEBIDA DE COCO EXEMPLO 395G");
+
+  assert.deepEqual(
+    selecionarCodigosOferta("BEBIDA DE COCO EXEMPLO 395ML", [produtoEmGramas], false).codigos,
+    [],
+  );
+});
+
 test("abreviação RESF não impede produto resfriado por quilo", () => {
   const resultado = selecionarCodigosOferta(
     "PALETA SUINA COM PELE RESF KG",
