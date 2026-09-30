@@ -192,7 +192,6 @@ const ALIASES: Record<string, string> = {
   amac: "amaciante",
   ref: "refresco",
   beb: "bebida",
-  ferm: "fermentado",
   hamb: "hamburguer",
   achoc: "achocolatado",
   bisc: "biscoito",
@@ -363,17 +362,9 @@ function medidas(valor: string): string[] {
 function medidasCompativeis(tamanhos: string[], descricao: string): boolean {
   if (!tamanhos.length) return true;
   const encontradas = medidas(descricao);
-  const porTipo = new Map<string, string[]>();
-  for (const tamanho of tamanhos) {
-    const tipo = tamanho.match(/(?:g|ml|un)$/)?.[0] ?? tamanho;
-    porTipo.set(tipo, [...(porTipo.get(tipo) ?? []), tamanho]);
-  }
-  // Valores da mesma unidade são alternativas comerciais (15 L, 30 L etc.).
-  // Unidades diferentes descrevem dimensões simultâneas da embalagem:
-  // 480 g C/6UN precisa coincidir tanto no peso quanto na contagem.
-  return [...porTipo.values()].every((alternativas) =>
-    alternativas.some((tamanho) => encontradas.includes(tamanho)),
-  );
+  return tamanhos.length > 1
+    ? tamanhos.some((tamanho) => encontradas.includes(tamanho))
+    : tamanhos.every((tamanho) => encontradas.includes(tamanho));
 }
 const CORES_VINHO = new Set(["tinto", "branco", "rose"]);
 const CASTAS_VINHO = new Set([
@@ -469,8 +460,7 @@ function saboresSolicitados(nome: string): boolean {
           !/^\d+(?:d\d+)?(?:g|ml|un)$/.test(t),
       );
   const bebidaSemSabor =
-    (/\b(?:refrigerante|energetico|suco|refresco)\b/.test(texto) ||
-      /\bleite fermentado\b/.test(texto)) &&
+    /\b(?:refrigerante|energetico|suco|refresco)\b/.test(texto) &&
     !texto.split(" ").some((token) => SABORES.has(token));
   return (
     bebidaSemSabor ||
@@ -492,18 +482,6 @@ function alternativasExplicitas(nome: string): string[] {
     const sufixo = aoLeite[3] ?? "";
     const excecao = nome.match(/\bexceto\b.*$/i)?.[0] ?? "";
     return [aoLeite[2]!, "leite"].map((alternativa) =>
-      `${prefixo}${alternativa}${sufixo} ${excecao}`.replace(/\s+/g, " ").trim(),
-    );
-  }
-  // Códigos curtos em caixa alta ligados por "E" representam variedades
-  // explícitas do mesmo item (por exemplo, formatos definidos pelo ERP).
-  // A regra depende da forma da descrição, não de marca ou produto.
-  const tecnicas = semExcecao.match(/^(.*\s)([A-Z0-9]{2,3})\s+E\s+([A-Z0-9]{2,3})(.*)$/);
-  if (tecnicas) {
-    const prefixo = tecnicas[1] ?? "";
-    const sufixo = tecnicas[4] ?? "";
-    const excecao = nome.match(/\bexceto\b.*$/i)?.[0] ?? "";
-    return [tecnicas[2]!, tecnicas[3]!].map((alternativa) =>
       `${prefixo}${alternativa}${sufixo} ${excecao}`.replace(/\s+/g, " ").trim(),
     );
   }
