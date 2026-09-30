@@ -845,6 +845,32 @@ test("quantidade 03UND equivale a C/3UNID do catálogo", () => {
   );
 });
 
+test("quantidade explícita da embalagem rejeita cadastros com outra contagem", () => {
+  const itens = [
+    produto("890", "LEITE FERM MARCA 480G TRAD C/3UN 160G"),
+    produto("891", "LEITE FERM MARCA 480G TRAD C/6UN"),
+    produto("892", "LEITE FERM MARCA 480G UVA C/6UN"),
+    produto("893", "LEITE FERM MARCA 480G MORANGO C/6UN"),
+  ];
+  const resultado = selecionarCodigosOferta("LEITE FERM MARCA 480G C/6UN", itens, false);
+  assert.deepEqual(
+    resultado.codigos,
+    itens.slice(1).map((item) => item.ean),
+  );
+  assert.ok(resultado.candidatos?.every((item) => item.id !== itens[0]!.id));
+});
+
+test("alternativas técnicas curtas aceitam ordem diferente e descritor adicional", () => {
+  const itens = [
+    produto("894", "MASSA FRESCA MARCA 400G PASTEL DG"),
+    produto("895", "MASSA FRESCA MARCA 400G PASTEL DL"),
+    produto("896", "MASSA FRESCA OUTRA 400G PASTEL DG"),
+  ];
+  const ofertas = processarLinhasOfertas([linha("MASSA PASTEL MARCA 400G DG E DL")], itens);
+  assert.equal(ofertas.length, 1);
+  assert.deepEqual(ofertas[0]!.codigos, [itens[0]!.ean, itens[1]!.ean]);
+});
+
 test("Red Horse reúne sabores reais adicionais", () => {
   const itens = [
     produto("90", "Energético Red Horse 473ml frutas tropicais"),
