@@ -13,6 +13,14 @@ test("tabela de ofertas omite preço clube e mantém dez colunas", async () => {
   assert.match(pagina, /<TableCell colSpan=\{10\}/);
 });
 
+test("exclusão de oferta preserva a página atual enquanto ela existir", async () => {
+  const pagina = await ler("src/routes/_authenticated/ofertas.tsx");
+
+  assert.match(pagina, /setPagina\(1\);\s*\}, \[filtroPendencia\]\);/);
+  assert.doesNotMatch(pagina, /\[filtroPendencia, ofertas\.length\]/);
+  assert.match(pagina, /if \(pagina > totalPaginas\) setPagina\(totalPaginas\)/);
+});
+
 test("tabela cabe no desktop e preserva rolagem legível no celular", async () => {
   const [ajustes, estilos] = await Promise.all([
     ler("src/app-overrides.css"),
