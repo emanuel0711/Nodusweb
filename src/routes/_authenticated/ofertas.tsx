@@ -312,7 +312,7 @@ function TabelaOfertas({
 
   useEffect(() => {
     setPagina(1);
-  }, [filtroPendencia, ofertas.length]);
+  }, [filtroPendencia]);
 
   useEffect(() => {
     if (pagina > totalPaginas) setPagina(totalPaginas);
