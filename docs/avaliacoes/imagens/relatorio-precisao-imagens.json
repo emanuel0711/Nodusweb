@@ -1,0 +1,1694 @@
+{
+  "generatedAt": "2026-10-01T14:12:13.010Z",
+  "totalCases": 13,
+  "incompatibleCases": 9,
+  "incompatibleAboveOldAutomaticThreshold": 9,
+  "incompatibleEligibleAfterIdentityGate": 0,
+  "humanVerifiedCases": 0,
+  "items": [
+    {
+      "id": "marca-red-horse-red-bull",
+      "scenario": "different_brand_and_size",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 66,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["marca", "medida"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "CONFLICT",
+          "alvo": ["red", "horse"],
+          "candidato": ["red", "bull"],
+          "originaisAlvo": ["red", "horse"],
+          "originaisCandidato": ["red", "bull"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["energetico"],
+          "candidato": ["energetico"],
+          "originaisAlvo": ["energetico"],
+          "originaisCandidato": ["energetico"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "CONFLICT",
+          "alvo": ["2000ml"],
+          "candidato": ["355ml"],
+          "originaisAlvo": ["2L"],
+          "originaisCandidato": ["355ml"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": ["lata"],
+          "originaisAlvo": [],
+          "originaisCandidato": ["lata"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (2/3)",
+          "pontos": 37
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 6
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em marca",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em medida",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "marca-shampoo",
+      "scenario": "different_brand",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 77,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["marca"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "CONFLICT",
+          "alvo": ["darling"],
+          "candidato": ["elseve"],
+          "originaisAlvo": ["darling"],
+          "originaisCandidato": ["elseve"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["shampoo"],
+          "candidato": ["shampoo"],
+          "originaisAlvo": ["shampoo"],
+          "originaisCandidato": ["shampoo"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["350ml"],
+          "candidato": ["350ml"],
+          "originaisAlvo": ["350ML"],
+          "originaisCandidato": ["350ml"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (2/3)",
+          "pontos": 37
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em marca",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "tamanho-amaciante",
+      "scenario": "different_size",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 90,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["medida"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["downy"],
+          "candidato": ["downy"],
+          "originaisAlvo": ["downy"],
+          "originaisCandidato": ["downy"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["amaciante"],
+          "candidato": ["amaciante"],
+          "originaisAlvo": ["amaciante"],
+          "originaisCandidato": ["amaciante"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "CONFLICT",
+          "alvo": ["1500ml"],
+          "candidato": ["500ml"],
+          "originaisAlvo": ["1,5L"],
+          "originaisCandidato": ["500ml"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (2/2)",
+          "pontos": 55
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em medida",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "variante-refrigerante",
+      "scenario": "different_variant",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 81,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["variante"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["coca", "cola"],
+          "candidato": ["coca", "cola"],
+          "originaisAlvo": ["coca", "cola"],
+          "originaisCandidato": ["coca", "cola"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["refrigerante"],
+          "candidato": ["refrigerante"],
+          "originaisAlvo": ["refrigerante"],
+          "originaisCandidato": ["refrigerante"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["2000ml"],
+          "candidato": ["2000ml"],
+          "originaisAlvo": ["2L"],
+          "originaisCandidato": ["2L"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "CONFLICT",
+          "alvo": ["zero"],
+          "candidato": ["tradicional"],
+          "originaisAlvo": ["zero"],
+          "originaisCandidato": ["tradicional"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": ["tradicional"],
+          "originaisAlvo": [],
+          "originaisCandidato": ["tradicional"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (3/4)",
+          "pontos": 41
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em variante",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "embalagem-cafe",
+      "scenario": "different_package",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 84,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["embalagem"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["tres", "coracoes"],
+          "candidato": ["tres", "coracoes"],
+          "originaisAlvo": ["tres", "coracoes"],
+          "originaisCandidato": ["tres", "coracoes"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["cafe"],
+          "candidato": ["cafe"],
+          "originaisAlvo": ["cafe"],
+          "originaisCandidato": ["cafe"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["500g"],
+          "candidato": ["500g"],
+          "originaisAlvo": ["500G"],
+          "originaisCandidato": ["500g"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "CONFLICT",
+          "alvo": ["vacuo"],
+          "candidato": ["almofada"],
+          "originaisAlvo": ["vacuo"],
+          "originaisCandidato": ["almofada"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (4/5)",
+          "pontos": 44
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em embalagem",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "multipack-cerveja",
+      "scenario": "single_unit_vs_multipack",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 95,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["multipack"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["heineken"],
+          "candidato": ["heineken"],
+          "originaisAlvo": ["heineken"],
+          "originaisCandidato": ["heineken"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["cerveja"],
+          "candidato": ["cerveja"],
+          "originaisAlvo": ["cerveja"],
+          "originaisCandidato": ["cerveja"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["330ml"],
+          "candidato": ["330ml"],
+          "originaisAlvo": ["330ML"],
+          "originaisCandidato": ["330ml"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "CONFLICT",
+          "alvo": ["1"],
+          "candidato": ["6"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["6"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (3/3)",
+          "pontos": 55
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em multipack",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "familia-leite-condensado",
+      "scenario": "different_family_brand_and_size",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 63,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["marca", "familia", "medida", "variante"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "CONFLICT",
+          "alvo": ["ccgl"],
+          "candidato": ["santa", "clara"],
+          "originaisAlvo": ["ccgl"],
+          "originaisCandidato": ["santa", "clara"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "CONFLICT",
+          "alvo": ["leite_condensado"],
+          "candidato": ["leite_uht"],
+          "originaisAlvo": ["leite_condensado"],
+          "originaisCandidato": ["leite_uht"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "CONFLICT",
+          "alvo": ["395g"],
+          "candidato": ["1000ml"],
+          "originaisAlvo": ["395G"],
+          "originaisCandidato": ["1 Litro"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "CONFLICT",
+          "alvo": ["semidesnatado", "desnatado"],
+          "candidato": ["semidesnatado"],
+          "originaisAlvo": ["semidesnatado", "desnatado"],
+          "originaisCandidato": ["semidesnatado"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (3/6)",
+          "pontos": 28
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em marca",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em familia",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em medida",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em variante",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "produto-brilhante",
+      "scenario": "same_brand_different_product",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 76,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["medida", "apresentacao"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["brilhante"],
+          "candidato": ["brilhante"],
+          "originaisAlvo": ["brilhante"],
+          "originaisCandidato": ["brilhante"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["lava_roupas"],
+          "candidato": ["lava_roupas"],
+          "originaisAlvo": ["lava_roupas"],
+          "originaisCandidato": ["lava_roupas"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "CONFLICT",
+          "alvo": ["800g"],
+          "candidato": ["3000ml"],
+          "originaisAlvo": ["800G"],
+          "originaisCandidato": ["3L"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "CONFLICT",
+          "alvo": ["po"],
+          "candidato": ["liquido"],
+          "originaisAlvo": ["po"],
+          "originaisCandidato": ["liquido"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (3/4)",
+          "pontos": 41
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em medida",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em apresentacao",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "sabor-pizza",
+      "scenario": "same_brand_different_flavor",
+      "identityExpectation": "INCOMPATIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 86,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "CONTRADICTORY",
+      "conflictDimensions": ["sabor"],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["seara"],
+          "candidato": ["seara"],
+          "originaisAlvo": ["seara"],
+          "originaisCandidato": ["seara"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["pizza"],
+          "candidato": ["pizza"],
+          "originaisAlvo": ["pizza"],
+          "originaisCandidato": ["pizza"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["460g"],
+          "candidato": ["460g"],
+          "originaisAlvo": ["460G"],
+          "originaisCandidato": ["460g"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "CONFLICT",
+          "alvo": ["catupiry", "lombo"],
+          "candidato": ["catupiry", "frango"],
+          "originaisAlvo": ["catupiry", "lombo"],
+          "originaisCandidato": ["catupiry", "frango"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (4/5)",
+          "pontos": 44
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · oficial_seara",
+          "pontos": 15
+        },
+        {
+          "rotulo": "Identidade · contradictory",
+          "pontos": 0
+        },
+        {
+          "rotulo": "Identidade · conflito em sabor",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "ean-exato",
+      "scenario": "exact_ean",
+      "identityExpectation": "PLAUSIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 80,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "COMPATIBLE",
+      "conflictDimensions": [],
+      "automaticApprovalEligible": true,
+      "identityDimensions": {
+        "marca": {
+          "estado": "UNKNOWN",
+          "alvo": ["red", "horse"],
+          "candidato": [],
+          "originaisAlvo": ["red", "horse"],
+          "originaisCandidato": [],
+          "explicitoAlvo": true,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "NONE"
+        },
+        "familia": {
+          "estado": "UNKNOWN",
+          "alvo": ["energetico"],
+          "candidato": [],
+          "originaisAlvo": ["energetico"],
+          "originaisCandidato": [],
+          "explicitoAlvo": true,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "NONE"
+        },
+        "medida": {
+          "estado": "UNKNOWN",
+          "alvo": ["2000ml"],
+          "candidato": [],
+          "originaisAlvo": ["2L"],
+          "originaisCandidato": [],
+          "explicitoAlvo": true,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "NONE"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · EAN exato",
+          "pontos": 45
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 15
+        },
+        {
+          "rotulo": "Fonte · cosmos",
+          "pontos": 15
+        },
+        {
+          "rotulo": "Identidade · compatible",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "texto-completo",
+      "scenario": "valid_textual_candidate",
+      "identityExpectation": "PLAUSIBLE",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 95,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "COMPATIBLE",
+      "conflictDimensions": [],
+      "automaticApprovalEligible": true,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["darling"],
+          "candidato": ["darling"],
+          "originaisAlvo": ["darling"],
+          "originaisCandidato": ["darling"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["shampoo"],
+          "candidato": ["shampoo"],
+          "originaisAlvo": ["shampoo"],
+          "originaisCandidato": ["shampoo"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["350ml"],
+          "candidato": ["350ml"],
+          "originaisAlvo": ["350ML"],
+          "originaisCandidato": ["350ml"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (3/3)",
+          "pontos": 55
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · compatible",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "marca-ausente",
+      "scenario": "missing_brand_metadata",
+      "identityExpectation": "INSUFFICIENT_METADATA",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 77,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "UNKNOWN",
+      "conflictDimensions": [],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "UNKNOWN",
+          "alvo": ["tirol"],
+          "candidato": [],
+          "originaisAlvo": ["tirol"],
+          "originaisCandidato": [],
+          "explicitoAlvo": true,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "NONE"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["leite_uht"],
+          "candidato": ["leite_uht"],
+          "originaisAlvo": ["leite_uht"],
+          "originaisCandidato": ["leite_uht"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "MATCH",
+          "alvo": ["1000ml"],
+          "candidato": ["1000ml"],
+          "originaisAlvo": ["1L"],
+          "originaisCandidato": ["1L"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "variante": {
+          "estado": "MATCH",
+          "alvo": ["integral"],
+          "candidato": ["integral"],
+          "originaisAlvo": ["integral"],
+          "originaisCandidato": ["integral"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (2/3)",
+          "pontos": 37
+        },
+        {
+          "rotulo": "Correspondência · peso/volume",
+          "pontos": 5
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · unknown",
+          "pontos": 0
+        }
+      ]
+    },
+    {
+      "id": "tamanho-ausente",
+      "scenario": "missing_size_metadata",
+      "identityExpectation": "INSUFFICIENT_METADATA",
+      "qualityLabel": "UNVERIFIED",
+      "currentScore": 72,
+      "oldAutomaticApprovalByScore": true,
+      "identityState": "UNKNOWN",
+      "conflictDimensions": [],
+      "automaticApprovalEligible": false,
+      "identityDimensions": {
+        "marca": {
+          "estado": "MATCH",
+          "alvo": ["darling"],
+          "candidato": ["darling"],
+          "originaisAlvo": ["darling"],
+          "originaisCandidato": ["darling"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "MEDIUM",
+          "confiancaCandidato": "MEDIUM"
+        },
+        "familia": {
+          "estado": "MATCH",
+          "alvo": ["shampoo"],
+          "candidato": ["shampoo"],
+          "originaisAlvo": ["shampoo"],
+          "originaisCandidato": ["shampoo"],
+          "explicitoAlvo": true,
+          "explicitoCandidato": true,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        },
+        "medida": {
+          "estado": "UNKNOWN",
+          "alvo": ["350ml"],
+          "candidato": [],
+          "originaisAlvo": ["350ML"],
+          "originaisCandidato": [],
+          "explicitoAlvo": true,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "NONE"
+        },
+        "variante": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "sabor": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "embalagem": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "apresentacao": {
+          "estado": "UNKNOWN",
+          "alvo": [],
+          "candidato": [],
+          "originaisAlvo": [],
+          "originaisCandidato": [],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "NONE",
+          "confiancaCandidato": "NONE"
+        },
+        "multipack": {
+          "estado": "MATCH",
+          "alvo": ["1"],
+          "candidato": ["1"],
+          "originaisAlvo": ["1"],
+          "originaisCandidato": ["1"],
+          "explicitoAlvo": false,
+          "explicitoCandidato": false,
+          "confiancaAlvo": "HIGH",
+          "confiancaCandidato": "HIGH"
+        }
+      },
+      "scoreDetails": [
+        {
+          "rotulo": "Correspondência · descrição (2/3)",
+          "pontos": 37
+        },
+        {
+          "rotulo": "Qualidade · resolução",
+          "pontos": 10
+        },
+        {
+          "rotulo": "Qualidade · fundo claro",
+          "pontos": 12
+        },
+        {
+          "rotulo": "Fonte · zaffari",
+          "pontos": 13
+        },
+        {
+          "rotulo": "Identidade · unknown",
+          "pontos": 0
+        }
+      ]
+    }
+  ],
+  "limitation": "The matrix characterizes textual identity risk. Human image-quality labels remain authoritative and are all unverified."
+}

@@ -1,0 +1,453 @@
+{
+  "variante": "precisao-real",
+  "coletadoEm": "2026-10-01T13:45:13.326Z",
+  "configuracao": {
+    "eanPicturesTimeoutMs": "1500"
+  },
+  "itens": [
+    {
+      "id": "bebidas-multiplos-eans",
+      "productType": "industrialized",
+      "qualityLabel": "UNVERIFIED",
+      "duracaoObservadaMs": 5023,
+      "candidatos": [
+        {
+          "url": "https://cdn-cosmos.bluesoft.com.br/products/7898422676544",
+          "titulo": "7898422676544",
+          "source": "cosmos",
+          "score": 80,
+          "scoreDetails": [
+            {
+              "rotulo": "Correspondência · EAN exato",
+              "pontos": 45
+            },
+            {
+              "rotulo": "Qualidade · resolução",
+              "pontos": 5
+            },
+            {
+              "rotulo": "Qualidade · fundo claro",
+              "pontos": 15
+            },
+            {
+              "rotulo": "Fonte · cosmos",
+              "pontos": 15
+            }
+          ],
+          "width": 420,
+          "height": 420,
+          "backgroundScore": 1,
+          "eanExato": true
+        },
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/294821/1125538-02.jpg?v=638993259601230000",
+          "titulo": "Energético Red Bull Lata 355ml",
+          "source": "zaffari",
+          "score": 66,
+          "scoreDetails": [
+            {
+              "rotulo": "Correspondência · descrição (2/3)",
+              "pontos": 37
+            },
+            {
+              "rotulo": "Qualidade · resolução",
+              "pontos": 10
+            },
+            {
+              "rotulo": "Qualidade · fundo claro",
+              "pontos": 6
+            },
+            {
+              "rotulo": "Fonte · zaffari",
+              "pontos": 13
+            }
+          ],
+          "width": 1500,
+          "height": 1500,
+          "backgroundScore": 0.373,
+          "eanExato": false
+        }
+      ],
+      "observabilidade": {
+        "pipeline": {
+          "buscaId": "5c27e35f-de60-4fa5-badf-88aac80676c8",
+          "etapa": "pipeline",
+          "origem": "nova",
+          "iniciadoEm": "2026-10-01T13:45:08.304Z",
+          "tipoProduto": "industrializado",
+          "chaveBusca": "ean",
+          "duracaoTotalMs": 5020,
+          "primeiroCandidatoMs": 2277,
+          "primeiroValidoMs": 2277,
+          "primeiroExibivelMs": 2277,
+          "primeiroAprovavelMs": 2277,
+          "candidatosFinais": 2,
+          "payloadCandidatosBytes": 855,
+          "estagiosFallback": 2,
+          "fontes": [
+            {
+              "fonte": "base",
+              "requisicoes": 0,
+              "duracaoRequisicoesMs": 0,
+              "bytesRecebidos": 0,
+              "candidatos": 1,
+              "validos": 1,
+              "rejeitados": 0,
+              "candidatosFinais": 0,
+              "contribuiuResultadoFinal": false,
+              "rejeicoes": {},
+              "timeouts": 0,
+              "cancelamentos": 0,
+              "erros": 0,
+              "primeiroRateLimitMs": null,
+              "requisicoesAposRateLimit": 0,
+              "validosAposRateLimit": 0,
+              "latenciaAposPrimeiroRateLimitMs": 0
+            },
+            {
+              "fonte": "varejistas",
+              "requisicoes": 0,
+              "duracaoRequisicoesMs": 0,
+              "bytesRecebidos": 0,
+              "candidatos": 1,
+              "validos": 1,
+              "rejeitados": 0,
+              "candidatosFinais": 0,
+              "contribuiuResultadoFinal": false,
+              "rejeicoes": {},
+              "timeouts": 0,
+              "cancelamentos": 0,
+              "erros": 0,
+              "primeiroRateLimitMs": null,
+              "requisicoesAposRateLimit": 0,
+              "validosAposRateLimit": 0,
+              "latenciaAposPrimeiroRateLimitMs": 0
+            }
+          ],
+          "requisicoes": []
+        },
+        "etapas": [
+          {
+            "buscaId": "5c27e35f-de60-4fa5-badf-88aac80676c8",
+            "etapa": "base",
+            "origem": "nova",
+            "iniciadoEm": "2026-10-01T13:45:08.307Z",
+            "tipoProduto": "industrializado",
+            "chaveBusca": "ean",
+            "duracaoTotalMs": 2264,
+            "primeiroCandidatoMs": 755,
+            "primeiroValidoMs": 815,
+            "primeiroExibivelMs": 815,
+            "primeiroAprovavelMs": 815,
+            "candidatosFinais": 1,
+            "payloadCandidatosBytes": 363,
+            "estagiosFallback": 0,
+            "fontes": [
+              {
+                "fonte": "cosmos",
+                "requisicoes": 1,
+                "duracaoRequisicoesMs": 52,
+                "bytesRecebidos": 32353,
+                "candidatos": 1,
+                "validos": 1,
+                "rejeitados": 0,
+                "candidatosFinais": 1,
+                "contribuiuResultadoFinal": true,
+                "rejeicoes": {},
+                "timeouts": 0,
+                "cancelamentos": 0,
+                "erros": 0,
+                "primeiroRateLimitMs": null,
+                "requisicoesAposRateLimit": 0,
+                "validosAposRateLimit": 0,
+                "latenciaAposPrimeiroRateLimitMs": 0
+              },
+              {
+                "fonte": "ean_pictures",
+                "requisicoes": 1,
+                "duracaoRequisicoesMs": 1507,
+                "bytesRecebidos": 0,
+                "candidatos": 1,
+                "validos": 0,
+                "rejeitados": 1,
+                "candidatosFinais": 0,
+                "contribuiuResultadoFinal": false,
+                "rejeicoes": {
+                  "rede_ou_timeout": 1
+                },
+                "timeouts": 1,
+                "cancelamentos": 0,
+                "erros": 0,
+                "primeiroRateLimitMs": null,
+                "requisicoesAposRateLimit": 0,
+                "validosAposRateLimit": 0,
+                "latenciaAposPrimeiroRateLimitMs": 0
+              },
+              {
+                "fonte": "upcitemdb",
+                "requisicoes": 1,
+                "duracaoRequisicoesMs": 753,
+                "bytesRecebidos": 66,
+                "candidatos": 0,
+                "validos": 0,
+                "rejeitados": 0,
+                "candidatosFinais": 0,
+                "contribuiuResultadoFinal": false,
+                "rejeicoes": {},
+                "timeouts": 0,
+                "cancelamentos": 0,
+                "erros": 0,
+                "primeiroRateLimitMs": 755,
+                "requisicoesAposRateLimit": 0,
+                "validosAposRateLimit": 0,
+                "latenciaAposPrimeiroRateLimitMs": 1509
+              }
+            ],
+            "requisicoes": [
+              {
+                "ordem": 1,
+                "fonte": "upcitemdb",
+                "inicioMs": 1,
+                "duracaoMs": 753,
+                "estado": "sucesso",
+                "bytesRecebidos": 66,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 2,
+                "fonte": "cosmos",
+                "inicioMs": 755,
+                "duracaoMs": 52,
+                "estado": "sucesso",
+                "bytesRecebidos": 32353,
+                "statusHttp": 200
+              },
+              {
+                "ordem": 3,
+                "fonte": "ean_pictures",
+                "inicioMs": 757,
+                "duracaoMs": 1507,
+                "estado": "timeout",
+                "bytesRecebidos": 0,
+                "statusHttp": null
+              }
+            ]
+          },
+          {
+            "buscaId": "5c27e35f-de60-4fa5-badf-88aac80676c8",
+            "etapa": "fabricante",
+            "origem": "nova",
+            "iniciadoEm": "2026-10-01T13:45:10.582Z",
+            "tipoProduto": "desconhecido",
+            "chaveBusca": "descricao",
+            "duracaoTotalMs": 1,
+            "primeiroCandidatoMs": null,
+            "primeiroValidoMs": null,
+            "primeiroExibivelMs": null,
+            "primeiroAprovavelMs": null,
+            "candidatosFinais": 0,
+            "payloadCandidatosBytes": 2,
+            "estagiosFallback": 0,
+            "fontes": [],
+            "requisicoes": []
+          },
+          {
+            "buscaId": "5c27e35f-de60-4fa5-badf-88aac80676c8",
+            "etapa": "varejistas",
+            "origem": "nova",
+            "iniciadoEm": "2026-10-01T13:45:10.583Z",
+            "tipoProduto": "desconhecido",
+            "chaveBusca": "descricao",
+            "duracaoTotalMs": 2740,
+            "primeiroCandidatoMs": 1136,
+            "primeiroValidoMs": 1949,
+            "primeiroExibivelMs": 1949,
+            "primeiroAprovavelMs": null,
+            "candidatosFinais": 1,
+            "payloadCandidatosBytes": 256,
+            "estagiosFallback": 0,
+            "fontes": [
+              {
+                "fonte": "carrefour",
+                "requisicoes": 2,
+                "duracaoRequisicoesMs": 396,
+                "bytesRecebidos": 196186,
+                "candidatos": 0,
+                "validos": 0,
+                "rejeitados": 0,
+                "candidatosFinais": 0,
+                "contribuiuResultadoFinal": false,
+                "rejeicoes": {},
+                "timeouts": 0,
+                "cancelamentos": 0,
+                "erros": 0,
+                "primeiroRateLimitMs": null,
+                "requisicoesAposRateLimit": 0,
+                "validosAposRateLimit": 0,
+                "latenciaAposPrimeiroRateLimitMs": 0
+              },
+              {
+                "fonte": "zaffari",
+                "requisicoes": 13,
+                "duracaoRequisicoesMs": 5676,
+                "bytesRecebidos": 299673,
+                "candidatos": 12,
+                "validos": 1,
+                "rejeitados": 11,
+                "candidatosFinais": 1,
+                "contribuiuResultadoFinal": true,
+                "rejeicoes": {
+                  "http_429": 11
+                },
+                "timeouts": 0,
+                "cancelamentos": 0,
+                "erros": 0,
+                "primeiroRateLimitMs": 1444,
+                "requisicoesAposRateLimit": 9,
+                "validosAposRateLimit": 1,
+                "latenciaAposPrimeiroRateLimitMs": 1296
+              }
+            ],
+            "requisicoes": [
+              {
+                "ordem": 1,
+                "fonte": "zaffari",
+                "inicioMs": 0,
+                "duracaoMs": 1132,
+                "estado": "sucesso",
+                "bytesRecebidos": 164578,
+                "statusHttp": 206
+              },
+              {
+                "ordem": 2,
+                "fonte": "carrefour",
+                "inicioMs": 2,
+                "duracaoMs": 227,
+                "estado": "sucesso",
+                "bytesRecebidos": 196186,
+                "statusHttp": 403
+              },
+              {
+                "ordem": 3,
+                "fonte": "carrefour",
+                "inicioMs": 229,
+                "duracaoMs": 169,
+                "estado": "sucesso",
+                "bytesRecebidos": 0,
+                "statusHttp": 503
+              },
+              {
+                "ordem": 4,
+                "fonte": "zaffari",
+                "inicioMs": 1136,
+                "duracaoMs": 536,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 5,
+                "fonte": "zaffari",
+                "inicioMs": 1139,
+                "duracaoMs": 535,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 6,
+                "fonte": "zaffari",
+                "inicioMs": 1142,
+                "duracaoMs": 302,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 7,
+                "fonte": "zaffari",
+                "inicioMs": 1444,
+                "duracaoMs": 320,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 8,
+                "fonte": "zaffari",
+                "inicioMs": 1673,
+                "duracaoMs": 242,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 9,
+                "fonte": "zaffari",
+                "inicioMs": 1674,
+                "duracaoMs": 413,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 10,
+                "fonte": "zaffari",
+                "inicioMs": 1764,
+                "duracaoMs": 166,
+                "estado": "sucesso",
+                "bytesRecebidos": 134908,
+                "statusHttp": 200
+              },
+              {
+                "ordem": 11,
+                "fonte": "zaffari",
+                "inicioMs": 1914,
+                "duracaoMs": 405,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 12,
+                "fonte": "zaffari",
+                "inicioMs": 1949,
+                "duracaoMs": 370,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 13,
+                "fonte": "zaffari",
+                "inicioMs": 2087,
+                "duracaoMs": 413,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 14,
+                "fonte": "zaffari",
+                "inicioMs": 2319,
+                "duracaoMs": 421,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              },
+              {
+                "ordem": 15,
+                "fonte": "zaffari",
+                "inicioMs": 2320,
+                "duracaoMs": 421,
+                "estado": "sucesso",
+                "bytesRecebidos": 17,
+                "statusHttp": 429
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

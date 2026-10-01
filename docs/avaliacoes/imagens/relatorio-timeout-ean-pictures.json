@@ -1,0 +1,120 @@
+{
+  "geradoEm": "2026-10-01T13:27:56.592Z",
+  "observacao": "Execuções sequenciais na mesma máquina e rede. Variações externas das fontes podem afetar latências e candidatos dinâmicos.",
+  "atual": {
+    "itens": 20,
+    "medianaLatenciaTotalMs": 7742.5,
+    "p95LatenciaTotalMs": 14787,
+    "medianaPrimeiroValidoTecnicoMs": 614.5,
+    "medianaPrimeiroUtilPipelineMs": 6556,
+    "itensComResultado": 12,
+    "candidatosFinais": 18,
+    "aprovacoesTecnicas": 10,
+    "estagiosFallback": 39,
+    "fontesFinais": {
+      "cosmos": 10,
+      "zaffari": 5,
+      "oficial_seara": 3
+    },
+    "eanPictures": {
+      "requisicoes": 16,
+      "timeouts": 16,
+      "candidatosValidos": 0,
+      "contribuicoesFinais": 0
+    },
+    "zaffari": {
+      "buscasComRateLimit": 12,
+      "respostasRateLimit": 69,
+      "requisicoesAposPrimeiroRateLimit": 43,
+      "latenciaAposPrimeiroRateLimitMs": 8090,
+      "validosAposPrimeiroRateLimit": 0
+    }
+  },
+  "experimental": {
+    "itens": 20,
+    "medianaLatenciaTotalMs": 2962,
+    "p95LatenciaTotalMs": 5198,
+    "medianaPrimeiroValidoTecnicoMs": 261,
+    "medianaPrimeiroUtilPipelineMs": 1661.5,
+    "itensComResultado": 12,
+    "candidatosFinais": 20,
+    "aprovacoesTecnicas": 10,
+    "estagiosFallback": 39,
+    "fontesFinais": {
+      "cosmos": 10,
+      "zaffari": 7,
+      "oficial_seara": 3
+    },
+    "eanPictures": {
+      "requisicoes": 16,
+      "timeouts": 16,
+      "candidatosValidos": 0,
+      "contribuicoesFinais": 0
+    },
+    "zaffari": {
+      "buscasComRateLimit": 12,
+      "respostasRateLimit": 67,
+      "requisicoesAposPrimeiroRateLimit": 48,
+      "latenciaAposPrimeiroRateLimitMs": 6834,
+      "validosAposPrimeiroRateLimit": 6
+    }
+  },
+  "diferencasCandidatos": [
+    {
+      "id": "acougue-produto-variavel",
+      "atual": [
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/294127/1091044-00.jpg?v=638990042295300000",
+          "source": "zaffari",
+          "score": 49
+        },
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/249900/1111830-00.jpg?v=638518196968630000",
+          "source": "zaffari",
+          "score": 49
+        }
+      ],
+      "experimental": [
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/294127/1091044-00.jpg?v=638990042295300000",
+          "source": "zaffari",
+          "score": 49
+        },
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/249900/1111830-00.jpg?v=638518196968630000",
+          "source": "zaffari",
+          "score": 49
+        },
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/321897/1123046-00.jpg.jpg?v=639220736933500000",
+          "source": "zaffari",
+          "score": 49
+        }
+      ],
+      "rotuloHumano": "UNVERIFIED"
+    },
+    {
+      "id": "pet-apresentacao",
+      "atual": [
+        {
+          "url": "https://cdn-cosmos.bluesoft.com.br/products/7896029046920",
+          "source": "cosmos",
+          "score": 67
+        }
+      ],
+      "experimental": [
+        {
+          "url": "https://zaffari.vteximg.com.br/arquivos/ids/320791/1040778-02.jpg.jpg?v=639209277469770000",
+          "source": "zaffari",
+          "score": 71
+        },
+        {
+          "url": "https://cdn-cosmos.bluesoft.com.br/products/7896029046920",
+          "source": "cosmos",
+          "score": 67
+        }
+      ],
+      "rotuloHumano": "UNVERIFIED"
+    }
+  ]
+}
