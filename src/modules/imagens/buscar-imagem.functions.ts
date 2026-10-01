@@ -6,6 +6,15 @@ import {
 import { buscarCandidatosFabricante } from "./busca-fabricantes.functions";
 import { buscarCandidatosWeb } from "./busca-web-imagens.functions";
 import { recalcularScoreImagem } from "./score-imagem";
+import { candidatoElegivelAprovacaoAutomatica } from "./identidade-imagem";
+import {
+  criarIdObservabilidadeImagem,
+  criarMedidorBuscaImagem,
+  tamanhoJsonBytes,
+  type MedidorBuscaImagem,
+  type OrigemBuscaImagem,
+  type ResumoObservabilidadeImagem,
+} from "./observabilidade-imagens";
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX_ITENS = 300;
@@ -30,8 +39,12 @@ type ArgumentosBuscaImagem = {
 };
 
 type ResultadoBuscaBase = Awaited<ReturnType<typeof buscarCandidatosImagemBase>>;
-type ResultadoBusca = ResultadoBuscaBase & {
+type ResultadoBusca = Omit<ResultadoBuscaBase, "observabilidade"> & {
   candidatos: CandidatoImagemServidor[];
+  observabilidade: {
+    pipeline: ResumoObservabilidadeImagem;
+    etapas: ResumoObservabilidadeImagem[];
+  } | null;
 };
 
 type CacheItem = {
@@ -41,6 +54,65 @@ type CacheItem = {
 
 const cache = new Map<string, CacheItem>();
 const buscasEmAndamento = new Map<string, Promise<ResultadoBusca>>();
+
+function registrarResultadoEtapa(
+  medidor: MedidorBuscaImagem,
+  etapa: "base" | "fabricante" | "varejistas",
+  candidatos: CandidatoImagemServidor[],
+): void {
+  medidor.registrarCandidatos(etapa, candidatos.length);
+  for (const candidato of candidatos)
+    medidor.registrarValido(etapa, candidatoElegivelAprovacaoAutomatica(candidato, 50));
+}
+
+function avaliarCandidatos(
+  candidatos: CandidatoImagemServidor[],
+  descricao: string,
+  tipoProduto: TipoProdutoImagem,
+): CandidatoImagemServidor[] {
+  return candidatos.map((candidato) => recalcularScoreImagem(candidato, descricao, tipoProduto));
+}
+
+function quantidadeCompativeis(candidatos: CandidatoImagemServidor[]): number {
+  return candidatos.filter(
+    (candidato) => candidato.eanExato || candidato.identidade?.estado === "COMPATIBLE",
+  ).length;
+}
+
+function prioridadeIdentidade(candidato: CandidatoImagemServidor): number {
+  if (candidato.eanExato) return 3;
+  if (candidato.identidade?.estado === "COMPATIBLE") return 2;
+  if (candidato.identidade?.estado === "UNKNOWN") return 1;
+  return 0;
+}
+
+function observabilidadeDasEtapas(
+  resultados: Array<{ observabilidade?: ResumoObservabilidadeImagem | null }>,
+): ResumoObservabilidadeImagem[] {
+  return resultados.flatMap((resultado) =>
+    resultado.observabilidade ? [resultado.observabilidade] : [],
+  );
+}
+
+function resultadoReutilizado(
+  resultado: ResultadoBusca,
+  origem: Exclude<OrigemBuscaImagem, "nova">,
+  buscaId: string,
+): ResultadoBusca {
+  const medidor = criarMedidorBuscaImagem({ buscaId, etapa: "pipeline" });
+  registrarResultadoEtapa(medidor, "base", resultado.candidatos);
+  const pipeline = medidor.finalizar({
+    origem,
+    tipoProduto: resultado.tipoProduto ?? "desconhecido",
+    chaveBusca: resultado.estrategia?.startsWith("ean") ? "ean" : "descricao",
+    candidatosFinais: resultado.candidatos.length,
+    payloadCandidatosBytes: tamanhoJsonBytes(resultado.candidatos),
+  });
+  return {
+    ...resultado,
+    observabilidade: pipeline ? { pipeline, etapas: [] } : null,
+  };
+}
 
 function chaveBusca(argumentos: ArgumentosBuscaImagem): string {
   const { ean = "", descricao, categoria = "" } = argumentos.data;
@@ -105,8 +177,17 @@ function mesclarCandidatos(
   return [...mapa.values()];
 }
 
-async function executarBusca(argumentos: ArgumentosBuscaImagem): Promise<ResultadoBusca> {
-  const resultado = await buscarCandidatosImagemBase(argumentos);
+async function executarBusca(
+  argumentos: ArgumentosBuscaImagem,
+  buscaId: string,
+  medidor: MedidorBuscaImagem,
+): Promise<ResultadoBusca> {
+  const resultadosEtapas: Array<{ observabilidade?: ResumoObservabilidadeImagem | null }> = [];
+  const resultado = await buscarCandidatosImagemBase({
+    ...argumentos,
+    data: { ...argumentos.data, observabilidadeId: buscaId },
+  });
+  resultadosEtapas.push(resultado);
   argumentos.signal?.throwIfAborted();
   const tipoProduto: TipoProdutoImagem = resultado.tipoProduto ?? "industrializado";
 
@@ -114,44 +195,71 @@ async function executarBusca(argumentos: ArgumentosBuscaImagem): Promise<Resulta
     tipoProduto === "variavel"
       ? filtrarPrincipaisParaProdutoVariavel(resultado.candidatos)
       : resultado.candidatos;
+  candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+  registrarResultadoEtapa(medidor, "base", candidatos);
+  let estagiosFallback = 0;
 
   // Quando a descrição contém uma marca conhecida, o site oficial do fabricante
   // é a primeira alternativa depois das fontes por GTIN. A busca só aceita
   // imagens cercadas por texto compatível com o nome do produto.
-  if (candidatos.length < MIN_CANDIDATOS_ANTES_FALLBACK) {
+  if (quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
+    estagiosFallback += 1;
     const fabricante = await buscarCandidatosFabricante({
       ...(argumentos.signal ? { signal: argumentos.signal } : {}),
       data: {
         descricao: argumentos.data.descricao,
         categoria: argumentos.data.categoria ?? null,
+        observabilidadeId: buscaId,
       },
     });
 
+    resultadosEtapas.push(fabricante);
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, fabricante.candidatos);
+    candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+    registrarResultadoEtapa(medidor, "fabricante", fabricante.candidatos);
   }
 
   // Se o fabricante não tiver imagem utilizável, tenta catálogos estruturados
   // de grandes supermercados. Não voltamos a usar busca aberta de imagens.
-  if (candidatos.length < MIN_CANDIDATOS_ANTES_FALLBACK) {
+  if (quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
+    estagiosFallback += 1;
     const varejistas = await buscarCandidatosWeb({
       ...(argumentos.signal ? { signal: argumentos.signal } : {}),
       data: {
         descricao: argumentos.data.descricao,
         categoria: argumentos.data.categoria ?? null,
+        observabilidadeId: buscaId,
       },
     });
 
+    resultadosEtapas.push(varejistas);
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, varejistas.candidatos);
+    candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+    registrarResultadoEtapa(medidor, "varejistas", varejistas.candidatos);
   }
+
+  const candidatosFinais = candidatos
+    .map((candidato) => recalcularScoreImagem(candidato, argumentos.data.descricao, tipoProduto))
+    .sort((a, b) => prioridadeIdentidade(b) - prioridadeIdentidade(a) || b.score - a.score)
+    .slice(0, 5);
+  if (candidatosFinais.some((candidato) => candidatoElegivelAprovacaoAutomatica(candidato, 50)))
+    medidor.registrarAprovavel();
+  const pipeline = medidor.finalizar({
+    tipoProduto,
+    chaveBusca: resultado.estrategia?.startsWith("ean") ? "ean" : "descricao",
+    candidatosFinais: candidatosFinais.length,
+    payloadCandidatosBytes: tamanhoJsonBytes(candidatosFinais),
+    estagiosFallback,
+  });
 
   return {
     ...resultado,
-    candidatos: candidatos
-      .map((candidato) => recalcularScoreImagem(candidato, argumentos.data.descricao, tipoProduto))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5),
+    candidatos: candidatosFinais,
+    observabilidade: pipeline
+      ? { pipeline, etapas: observabilidadeDasEtapas(resultadosEtapas) }
+      : null,
   };
 }
 
@@ -165,22 +273,28 @@ export async function buscarCandidatosImagem(
   argumentos: ArgumentosBuscaImagem,
 ): Promise<ResultadoBusca> {
   argumentos.signal?.throwIfAborted();
+  const buscaId = criarIdObservabilidadeImagem();
   const chave = chaveBusca(argumentos);
   const emCache = lerCache(chave);
-  if (emCache) return emCache;
+  if (emCache) return resultadoReutilizado(emCache, "cache", buscaId);
 
   // Cancelar um consumidor não pode interromper a busca compartilhada de outro.
   if (argumentos.signal) {
-    const resultado = await executarBusca(argumentos);
+    const medidor = criarMedidorBuscaImagem({ buscaId, etapa: "pipeline" });
+    const resultado = await executarBusca(argumentos, buscaId, medidor);
     argumentos.signal.throwIfAborted();
     salvarCache(chave, resultado);
     return resultado;
   }
 
   const existente = buscasEmAndamento.get(chave);
-  if (existente) return existente;
+  if (existente) {
+    const resultado = await existente;
+    return resultadoReutilizado(resultado, "compartilhada", buscaId);
+  }
 
-  const promessa = executarBusca(argumentos)
+  const medidor = criarMedidorBuscaImagem({ buscaId, etapa: "pipeline" });
+  const promessa = executarBusca(argumentos, buscaId, medidor)
     .then((resultado) => {
       salvarCache(chave, resultado);
       return resultado;

@@ -1,15 +1,23 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { baixarRespostaLimitada } from "./download-limitado";
+import {
+  criarIdObservabilidadeImagem,
+  criarMedidorBuscaImagem,
+  tamanhoJsonBytes,
+  type MedidorBuscaImagem,
+} from "./observabilidade-imagens";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import sharp from "sharp";
 import { z } from "zod";
 import { normalizarTexto } from "@/shared/texto";
+import type { DiagnosticoIdentidadeImagem } from "./identidade-imagem";
 
 const entrada = z.object({
   ean: z.string().max(32).optional().default(""),
   descricao: z.string().min(2).max(220),
   categoria: z.string().max(120).nullable().optional(),
+  observabilidadeId: z.string().max(80).optional(),
 });
 
 const COSMOS_CDN = "https://cdn-cosmos.bluesoft.com.br/products";
@@ -17,6 +25,7 @@ const EAN_PICTURES = "https://www.eanpictures.com.br:9000/api/gtin";
 const UPC_SEARCH_API = "https://api.upcitemdb.com/prod/trial/search";
 
 const TIMEOUT_MS = 6_000;
+const EAN_PICTURES_TIMEOUT_PADRAO_MS = 1_500;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_CANDIDATOS_ANALISADOS = 12;
 const MAX_RESULTADOS_GOOGLE = 18;
@@ -100,6 +109,7 @@ export interface CandidatoImagemServidor {
   height: number;
   backgroundScore: number;
   eanExato: boolean;
+  identidade?: DiagnosticoIdentidadeImagem;
 }
 
 export interface DiagnosticoBuscaImagem {
@@ -254,11 +264,31 @@ function montarPlanoBuscaTexto(
   };
 }
 
-function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
-  return baixarRespostaLimitada(url, TIMEOUT_MS, MAX_BYTES, {
-    ...init,
-    signal: getRequest().signal,
-  });
+function fetchComTimeout(
+  url: string,
+  init?: RequestInit,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<Response | null> {
+  const timeoutMs = fonte === "ean_pictures" ? obterTimeoutEanPicturesMs() : TIMEOUT_MS;
+  return baixarRespostaLimitada(
+    url,
+    timeoutMs,
+    MAX_BYTES,
+    {
+      ...init,
+      signal: getRequest().signal,
+    },
+    medidor?.observarDownload(url, fonte),
+  );
+}
+
+export function obterTimeoutEanPicturesMs(): number {
+  const configurado = Number(process.env["NODUS_EAN_PICTURES_TIMEOUT_MS"]);
+  if (!Number.isFinite(configurado) || configurado <= 0) {
+    return EAN_PICTURES_TIMEOUT_PADRAO_MS;
+  }
+  return Math.min(TIMEOUT_MS, Math.round(configurado));
 }
 
 async function executarComConcorrencia<T, R>(
@@ -323,7 +353,10 @@ function extrairGoogle(html: string): Array<{ url: string; titulo: string }> {
   }));
 }
 
-async function buscarGoogle(termo: string): Promise<Array<{ url: string; titulo: string }>> {
+async function buscarGoogle(
+  termo: string,
+  medidor?: MedidorBuscaImagem,
+): Promise<Array<{ url: string; titulo: string }>> {
   const resposta = await fetchComTimeout(
     `https://www.google.com/search?tbm=isch&hl=pt-BR&q=${encodeURIComponent(termo)}`,
     {
@@ -333,13 +366,18 @@ async function buscarGoogle(termo: string): Promise<Array<{ url: string; titulo:
         "Accept-Language": "pt-BR,pt;q=0.9",
       },
     },
+    medidor,
+    "google_images",
   );
 
   if (!resposta?.ok) return [];
   return extrairGoogle(await resposta.text());
 }
 
-async function candidatosPorEan(ean: string): Promise<CandidatoBruto[]> {
+async function candidatosPorEan(
+  ean: string,
+  medidor?: MedidorBuscaImagem,
+): Promise<CandidatoBruto[]> {
   if (!eanPublicoValido(ean)) return [];
 
   const diretos: CandidatoBruto[] = [
@@ -359,6 +397,9 @@ async function candidatosPorEan(ean: string): Promise<CandidatoBruto[]> {
 
   const resposta = await fetchComTimeout(
     `${UPC_SEARCH_API}?s=${encodeURIComponent(ean)}&match_mode=1`,
+    undefined,
+    medidor,
+    "upcitemdb",
   );
   if (!resposta?.ok) return diretos;
 
@@ -383,9 +424,15 @@ async function candidatosPorEan(ean: string): Promise<CandidatoBruto[]> {
   return [...diretos, ...upc];
 }
 
-async function buscarUpcPorTexto(termoBase: string): Promise<CandidatoBruto[]> {
+async function buscarUpcPorTexto(
+  termoBase: string,
+  medidor?: MedidorBuscaImagem,
+): Promise<CandidatoBruto[]> {
   const resposta = await fetchComTimeout(
     `${UPC_SEARCH_API}?s=${encodeURIComponent(`${termoBase} produto`)}&match_mode=0`,
+    undefined,
+    medidor,
+    "upcitemdb_text",
   );
   if (!resposta?.ok) return [];
 
@@ -406,6 +453,7 @@ async function buscarUpcPorTexto(termoBase: string): Promise<CandidatoBruto[]> {
 async function candidatosPorTexto(
   produto: ProdutoBuscaImagem,
   tipo: TipoProdutoImagem,
+  medidor?: MedidorBuscaImagem,
 ): Promise<{ candidatos: CandidatoBruto[]; plano: PlanoBuscaTexto }> {
   const plano = montarPlanoBuscaTexto(produto, tipo);
 
@@ -414,14 +462,14 @@ async function candidatosPorTexto(
   }
 
   const buscaUpc = plano.consultarUpcPorTexto
-    ? buscarUpcPorTexto(plano.termoBase)
+    ? buscarUpcPorTexto(plano.termoBase, medidor)
     : Promise.resolve([] as CandidatoBruto[]);
 
   const buscaGoogle = (async (): Promise<CandidatoBruto[]> => {
     const resultados = await executarComConcorrencia(
       plano.consultasGoogle,
       CONCORRENCIA_GOOGLE,
-      buscarGoogle,
+      (termo) => buscarGoogle(termo, medidor),
     );
 
     const encontrados = new Map<string, CandidatoBruto>();
@@ -447,13 +495,22 @@ async function candidatosPorTexto(
   return { candidatos: [...upc, ...google], plano };
 }
 
-async function analisarImagem(url: string): Promise<ResultadoAnalise> {
-  const resposta = await fetchComTimeout(url, {
-    headers: {
-      Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-      "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+async function analisarImagem(
+  url: string,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<ResultadoAnalise> {
+  const resposta = await fetchComTimeout(
+    url,
+    {
+      headers: {
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+      },
     },
-  });
+    medidor,
+    fonte,
+  );
 
   if (!resposta) return { analise: null, motivo: "rede_ou_timeout" };
   if (!resposta.ok) {
@@ -606,7 +663,10 @@ function pontuar(
   };
 }
 
-function criarDiagnostico(lista: CandidatoBruto[]): DiagnosticoBuscaImagem {
+function criarDiagnostico(
+  lista: CandidatoBruto[],
+  medidor?: MedidorBuscaImagem,
+): DiagnosticoBuscaImagem {
   const diagnostico: DiagnosticoBuscaImagem = {
     totalBrutos: lista.length,
     totalValidos: 0,
@@ -614,6 +674,7 @@ function criarDiagnostico(lista: CandidatoBruto[]): DiagnosticoBuscaImagem {
   };
 
   for (const candidato of lista) {
+    medidor?.registrarCandidatos(candidato.source, 1);
     diagnostico.porFonte[candidato.source] ??= {
       brutos: 0,
       validos: 0,
@@ -628,22 +689,24 @@ function criarDiagnostico(lista: CandidatoBruto[]): DiagnosticoBuscaImagem {
 async function analisarCandidatos(
   lista: CandidatoBruto[],
   produto: ProdutoBuscaImagem,
+  medidor?: MedidorBuscaImagem,
 ): Promise<{
   candidatos: CandidatoImagemServidor[];
   diagnostico: DiagnosticoBuscaImagem;
 }> {
-  const diagnostico = criarDiagnostico(lista);
+  const diagnostico = criarDiagnostico(lista, medidor);
 
   const analisados = await executarComConcorrencia(
     lista,
     CONCORRENCIA_ANALISE,
     async (candidato) => {
-      const resultado = await analisarImagem(candidato.url);
+      const resultado = await analisarImagem(candidato.url, medidor, candidato.source);
       const fonte = diagnostico.porFonte[candidato.source]!;
 
       if (!resultado.analise) {
         const motivo = resultado.motivo ?? "desconhecido";
         fonte.rejeicoes[motivo] = (fonte.rejeicoes[motivo] ?? 0) + 1;
+        medidor?.registrarRejeicao(candidato.source, motivo);
         return null;
       }
 
@@ -651,6 +714,7 @@ async function analisarCandidatos(
       diagnostico.totalValidos += 1;
 
       const score = pontuar(candidato, produto, resultado.analise);
+      medidor?.registrarValido(candidato.source, score.total >= SCORE_SUFICIENTE_POR_EAN);
       return {
         url: candidato.url,
         titulo: candidato.titulo,
@@ -688,6 +752,10 @@ export const buscarCandidatosImagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((dados: unknown) => entrada.parse(dados))
   .handler(async ({ data }) => {
+    const medidor = criarMedidorBuscaImagem({
+      buscaId: data.observabilidadeId ?? criarIdObservabilidadeImagem(),
+      etapa: "base",
+    });
     const ean = somenteNumeros(data.ean);
     const produto: ProdutoBuscaImagem = {
       descricao: data.descricao,
@@ -699,53 +767,53 @@ export const buscarCandidatosImagem = createServerFn({ method: "POST" })
     const usarBuscaPorEan = tipoProduto === "industrializado" && eanPublicoValido(ean);
 
     const candidatosEan = usarBuscaPorEan
-      ? unicos(await candidatosPorEan(ean)).slice(0, MAX_CANDIDATOS_ANALISADOS)
+      ? unicos(await candidatosPorEan(ean, medidor)).slice(0, MAX_CANDIDATOS_ANALISADOS)
       : [];
 
     if (candidatosEan.length) {
-      const resultadoEan = await analisarCandidatos(candidatosEan, produto);
+      const resultadoEan = await analisarCandidatos(candidatosEan, produto, medidor);
 
       if ((resultadoEan.candidatos[0]?.score ?? 0) >= SCORE_SUFICIENTE_POR_EAN) {
-        console.info("[Nodus image search]", {
-          ean,
-          descricao: data.descricao,
+        const candidatos = resultadoEan.candidatos.slice(0, 5);
+        const observabilidade = medidor.finalizar({
           tipoProduto,
-          estrategia: "ean",
-          diagnostico: resultadoEan.diagnostico,
+          chaveBusca: "ean",
+          candidatosFinais: candidatos.length,
+          fontesFinais: candidatos.map((candidato) => candidato.source),
+          payloadCandidatosBytes: tamanhoJsonBytes(candidatos),
         });
-
         return {
-          candidatos: resultadoEan.candidatos.slice(0, 5),
+          candidatos,
           diagnostico: resultadoEan.diagnostico,
           tipoProduto,
           estrategia: "ean" as const,
+          ...(observabilidade ? { observabilidade } : {}),
         };
       }
     }
 
-    const buscaTexto = await candidatosPorTexto(produto, tipoProduto);
+    const buscaTexto = await candidatosPorTexto(produto, tipoProduto, medidor);
     const lista = unicos([...candidatosEan, ...buscaTexto.candidatos]).slice(
       0,
       MAX_CANDIDATOS_ANALISADOS,
     );
-    const resultado = await analisarCandidatos(lista, produto);
+    const resultado = await analisarCandidatos(lista, produto, medidor);
     const estrategia = usarBuscaPorEan ? "ean+texto" : "texto";
 
-    console.info("[Nodus image search]", {
-      ean,
-      descricao: data.descricao,
+    const candidatos = resultado.candidatos.slice(0, 5);
+    const observabilidade = medidor.finalizar({
       tipoProduto,
-      estrategia,
-      termoBusca: buscaTexto.plano.termoBase,
-      consultasGoogle: buscaTexto.plano.consultasGoogle,
-      upcTexto: buscaTexto.plano.consultarUpcPorTexto,
-      diagnostico: resultado.diagnostico,
+      chaveBusca: usarBuscaPorEan ? "ean" : "descricao",
+      candidatosFinais: candidatos.length,
+      fontesFinais: candidatos.map((candidato) => candidato.source),
+      payloadCandidatosBytes: tamanhoJsonBytes(candidatos),
+      estagiosFallback: usarBuscaPorEan ? 1 : 0,
     });
-
     return {
-      candidatos: resultado.candidatos.slice(0, 5),
+      candidatos,
       diagnostico: resultado.diagnostico,
       tipoProduto,
       estrategia,
+      ...(observabilidade ? { observabilidade } : {}),
     };
   });

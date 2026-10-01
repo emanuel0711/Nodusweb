@@ -1,5 +1,6 @@
 import { normalizarTexto } from "@/shared/texto";
 import type { CandidatoImagemServidor, TipoProdutoImagem } from "./busca-imagens.functions";
+import { analisarIdentidadeImagem } from "./identidade-imagem";
 
 const PALAVRAS_IGNORADAS = new Set([
   "de",
@@ -91,6 +92,12 @@ export function recalcularScoreImagem(
   tipoProduto: TipoProdutoImagem,
 ): CandidatoImagemServidor {
   const alvo = alvoCandidato(candidato);
+  const identidade = analisarIdentidadeImagem(
+    descricaoProduto,
+    candidato.titulo,
+    candidato.url,
+    candidato.eanExato,
+  );
   const termos = palavrasRelevantes(descricaoProduto, tipoProduto);
   const acertos = termos.filter((termo) => alvo.includes(termo)).length;
   const cobertura = termos.length ? acertos / termos.length : 0;
@@ -160,11 +167,23 @@ export function recalcularScoreImagem(
     });
   }
 
+  detalhes.push({
+    rotulo: `Identidade · ${identidade.estado.toLowerCase()}`,
+    pontos: 0,
+  });
+  for (const conflito of identidade.conflitos) {
+    detalhes.push({ rotulo: `Identidade · conflito em ${conflito}`, pontos: 0 });
+  }
+
   return {
     ...candidato,
     score: total,
+    identidade,
     scoreDetails: detalhes.filter(
-      (item) => item.pontos !== 0 || item.rotulo.startsWith("Proteção"),
+      (item) =>
+        item.pontos !== 0 ||
+        item.rotulo.startsWith("Proteção") ||
+        item.rotulo.startsWith("Identidade"),
     ),
   };
 }

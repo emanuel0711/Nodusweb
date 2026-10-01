@@ -9,6 +9,7 @@ import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
 } from "@/modules/imagens/buscar-imagem.functions";
+import { candidatoElegivelAprovacaoAutomatica } from "@/modules/imagens/identidade-imagem";
 import type { Json } from "@/integrations/supabase/types";
 
 const CONCORRENCIA = 12;
@@ -19,8 +20,8 @@ const TODAS_CATEGORIAS = "__all__";
 const SEM_CATEGORIA = "__uncategorized__";
 
 /**
- * Candidatos com score igual ou superior a este valor são aprovados
- * automaticamente. Abaixo dele, permanecem disponíveis para revisão manual.
+ * O score continua sendo o piso de ranking. A aprovação automática também
+ * exige compatibilidade de identidade ou confirmação por EAN exato.
  */
 export const PONTUACAO_MINIMA_APROVACAO = 50;
 
@@ -213,10 +214,6 @@ async function persistirCandidatos(
   if (error) throw error;
 }
 
-function candidatoAprovavel(candidato: { score: number }): boolean {
-  return candidato.score >= PONTUACAO_MINIMA_APROVACAO;
-}
-
 export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
   const queryClient = useQueryClient();
   const { iniciar, ativa } = useOperacoesConta();
@@ -331,9 +328,11 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
             });
 
             signal.throwIfAborted();
-            const melhor = achados[0];
+            const melhor = achados.find((candidato) =>
+              candidatoElegivelAprovacaoAutomatica(candidato, PONTUACAO_MINIMA_APROVACAO),
+            );
 
-            if (melhor && candidatoAprovavel(melhor)) {
+            if (melhor) {
               await persistirCandidatos(produto, achados, cliente);
               await atualizarProduto(
                 produto.id,
@@ -386,7 +385,9 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
           } catch (erro) {
             if (!ativa()) return;
             if (signal.aborted) return;
-            console.error("Falha transitória ao pesquisar imagem", produto.id, erro);
+            console.error("Falha transitória ao pesquisar imagem", {
+              tipo: erro instanceof Error ? erro.name : "erro_desconhecido",
+            });
 
             // Falha técnica não é o mesmo que "nenhuma imagem encontrada".
             // O item volta para pending e respeita um cooldown antes de nova tentativa.

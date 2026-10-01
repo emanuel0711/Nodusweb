@@ -22,3 +22,13 @@ O score é dividido em correspondência do produto, qualidade da imagem e confia
 ## Escala
 
 O sistema não tenta garantir 100% de cobertura. O objetivo é automatizar resultados confiáveis, preservar candidatos duvidosos para revisão e evitar repetir buscas de produtos já concluídos.
+
+## Observabilidade
+
+Defina `NODUS_IMAGE_OBSERVABILITY=true` no ambiente de diagnóstico para emitir um resumo JSON sanitizado por busca e por etapa. O resumo registra latência total e até o primeiro candidato válido, origem da busca (`nova`, `cache` ou `compartilhada`), sequência e duração das requisições, bytes recebidos, candidatos, rejeições, timeouts, cancelamentos, fallbacks e tamanho do payload final.
+
+A instrumentação fica desligada por padrão e não registra descrição, EAN, usuário, token ou credencial. Ela não altera fontes, ordem, concorrência, score, limite de aprovação, cache ou persistência.
+
+`NODUS_EAN_PICTURES_TIMEOUT_MS` configura somente o orçamento de tempo da fonte EAN Pictures. O padrão é `1500` ms e valores acima do timeout geral são limitados ao orçamento geral. A fonte, sua posição, o score e as regras de aceitação permanecem iguais.
+
+A base e o fluxo de avaliação humana ficam em `docs/avaliacoes/imagens`. Resultados sem conferência permanecem como `UNVERIFIED`.

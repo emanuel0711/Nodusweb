@@ -1,5 +1,11 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { baixarRespostaLimitada } from "./download-limitado";
+import {
+  criarIdObservabilidadeImagem,
+  criarMedidorBuscaImagem,
+  tamanhoJsonBytes,
+  type MedidorBuscaImagem,
+} from "./observabilidade-imagens";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import sharp from "sharp";
@@ -10,6 +16,7 @@ import type { CandidatoImagemServidor } from "./busca-imagens.functions";
 const entrada = z.object({
   descricao: z.string().min(2).max(220),
   categoria: z.string().max(120).nullable().optional(),
+  observabilidadeId: z.string().max(80).optional(),
 });
 
 const TIMEOUT_MS = 7_000;
@@ -134,11 +141,22 @@ function cobertura(termo: string, alvo: string): number {
   const normalizado = normalizarTexto(alvo);
   return termos.filter((palavra) => normalizado.includes(palavra)).length / termos.length;
 }
-function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
-  return baixarRespostaLimitada(url, TIMEOUT_MS, MAX_BYTES, {
-    ...init,
-    signal: getRequest().signal,
-  });
+function fetchComTimeout(
+  url: string,
+  init?: RequestInit,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<Response | null> {
+  return baixarRespostaLimitada(
+    url,
+    TIMEOUT_MS,
+    MAX_BYTES,
+    {
+      ...init,
+      signal: getRequest().signal,
+    },
+    medidor?.observarDownload(url, fonte),
+  );
 }
 function atributo(tag: string, nome: string): string {
   const match = tag.match(new RegExp(`${nome}\\s*=\\s*["']([^"']+)["']`, "i"));
@@ -237,6 +255,7 @@ function extrairJsonLd(
 async function buscarNoFabricante(
   fabricante: FonteFabricante,
   termo: string,
+  medidor?: MedidorBuscaImagem,
 ): Promise<CandidatoFabricante[]> {
   const termoSemMarca = removerMarca(termo, fabricante) || termo;
   const paginas = [
@@ -246,13 +265,18 @@ async function buscarNoFabricante(
   const source = `oficial_${normalizarTexto(fabricante.marca).replace(/\s+/g, "_")}`;
   const unicos = new Map<string, CandidatoFabricante>();
   for (const paginaUrl of [...new Set(paginas)].slice(0, 3)) {
-    const resposta = await fetchComTimeout(paginaUrl, {
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-        "User-Agent": "Mozilla/5.0 (compatible; NodusCatalogBot/1.0)",
-        "Accept-Language": "pt-BR,pt;q=0.9",
+    const resposta = await fetchComTimeout(
+      paginaUrl,
+      {
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent": "Mozilla/5.0 (compatible; NodusCatalogBot/1.0)",
+          "Accept-Language": "pt-BR,pt;q=0.9",
+        },
       },
-    });
+      medidor,
+      source,
+    );
     if (!resposta?.ok) continue;
     const html = await resposta.text();
     const encontrados = [
@@ -265,26 +289,42 @@ async function buscarNoFabricante(
     }
     if (unicos.size >= MAX_BRUTOS) break;
   }
-  return [...unicos.values()];
+  const candidatos = [...unicos.values()];
+  medidor?.registrarCandidatos(source, candidatos.length);
+  return candidatos;
 }
-async function analisarImagem(url: string) {
-  const resposta = await fetchComTimeout(url, {
-    headers: {
-      Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-      "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+async function analisarImagem(
+  url: string,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<{
+  analise: { width: number; height: number; backgroundScore: number } | null;
+  motivo: string | null;
+}> {
+  const resposta = await fetchComTimeout(
+    url,
+    {
+      headers: {
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+      },
     },
-  });
-  if (!resposta?.ok) return null;
+    medidor,
+    fonte,
+  );
+  if (!resposta) return { analise: null, motivo: "rede_ou_timeout" };
+  if (!resposta.ok) return { analise: null, motivo: `http_${resposta.status}` };
   const tamanho = Number(resposta.headers.get("content-length") ?? 0);
-  if (tamanho > MAX_BYTES) return null;
+  if (tamanho > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
   const buffer = Buffer.from(await resposta.arrayBuffer());
-  if (!buffer.length || buffer.length > MAX_BYTES) return null;
+  if (!buffer.length) return { analise: null, motivo: "arquivo_vazio" };
+  if (buffer.length > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
   try {
     const imagem = sharp(buffer, { failOn: "none" });
     const metadata = await imagem.metadata();
     const width = metadata.width ?? 0;
     const height = metadata.height ?? 0;
-    if (width < 160 || height < 160) return null;
+    if (width < 160 || height < 160) return { analise: null, motivo: "resolucao_baixa" };
     const { data, info } = await imagem
       .resize(48, 48, { fit: "fill" })
       .removeAlpha()
@@ -305,21 +345,34 @@ async function analisarImagem(url: string) {
         const b = data[offset + 2] ?? 0;
         if (r >= 235 && g >= 235 && b >= 235) claros += 1;
       }
-    return { width, height, backgroundScore: borda ? Number((claros / borda).toFixed(4)) : 0 };
+    return {
+      analise: {
+        width,
+        height,
+        backgroundScore: borda ? Number((claros / borda).toFixed(4)) : 0,
+      },
+      motivo: null,
+    };
   } catch {
-    return null;
+    return { analise: null, motivo: "sharp_ou_formato_invalido" };
   }
 }
 async function analisarComConcorrencia(
   candidatos: CandidatoFabricante[],
+  medidor?: MedidorBuscaImagem,
 ): Promise<CandidatoImagemServidor[]> {
   const resultados: CandidatoImagemServidor[] = [];
   let indice = 0;
   async function trabalhador() {
     while (indice < candidatos.length && resultados.length < MAX_VALIDOS) {
       const candidato = candidatos[indice++]!;
-      const analise = await analisarImagem(candidato.url);
-      if (!analise) continue;
+      const resultado = await analisarImagem(candidato.url, medidor, candidato.source);
+      if (!resultado.analise) {
+        medidor?.registrarRejeicao(candidato.source, resultado.motivo ?? "desconhecido");
+        continue;
+      }
+      const analise = resultado.analise;
+      medidor?.registrarValido(candidato.source, false);
       resultados.push({
         url: candidato.url,
         titulo: candidato.titulo,
@@ -342,18 +395,35 @@ export const buscarCandidatosFabricante = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((dados: unknown) => entrada.parse(dados))
   .handler(async ({ data }) => {
-    const fabricante = detectarFabricante(data.descricao);
-    if (!fabricante)
-      return { fabricante: null as string | null, candidatos: [] as CandidatoImagemServidor[] };
-    const termo = limparDescricao(data.descricao);
-    const brutos = await buscarNoFabricante(fabricante, termo);
-    const candidatos = await analisarComConcorrencia(brutos);
-    console.info("[Nodus manufacturer image search]", {
-      descricao: data.descricao,
-      categoria: data.categoria,
-      fabricante: fabricante.marca,
-      brutos: brutos.length,
-      candidatosValidos: candidatos.length,
+    const medidor = criarMedidorBuscaImagem({
+      buscaId: data.observabilidadeId ?? criarIdObservabilidadeImagem(),
+      etapa: "fabricante",
     });
-    return { fabricante: fabricante.marca, candidatos };
+    const fabricante = detectarFabricante(data.descricao);
+    if (!fabricante) {
+      const observabilidade = medidor.finalizar({
+        chaveBusca: "descricao",
+        candidatosFinais: 0,
+        payloadCandidatosBytes: tamanhoJsonBytes([]),
+      });
+      return {
+        fabricante: null as string | null,
+        candidatos: [] as CandidatoImagemServidor[],
+        ...(observabilidade ? { observabilidade } : {}),
+      };
+    }
+    const termo = limparDescricao(data.descricao);
+    const brutos = await buscarNoFabricante(fabricante, termo, medidor);
+    const candidatos = await analisarComConcorrencia(brutos, medidor);
+    const observabilidade = medidor.finalizar({
+      chaveBusca: "descricao",
+      candidatosFinais: candidatos.length,
+      fontesFinais: candidatos.map((candidato) => candidato.source),
+      payloadCandidatosBytes: tamanhoJsonBytes(candidatos),
+    });
+    return {
+      fabricante: fabricante.marca,
+      candidatos,
+      ...(observabilidade ? { observabilidade } : {}),
+    };
   });

@@ -1,5 +1,11 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { baixarRespostaLimitada } from "./download-limitado";
+import {
+  criarIdObservabilidadeImagem,
+  criarMedidorBuscaImagem,
+  tamanhoJsonBytes,
+  type MedidorBuscaImagem,
+} from "./observabilidade-imagens";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import sharp from "sharp";
@@ -10,6 +16,7 @@ import type { CandidatoImagemServidor } from "./busca-imagens.functions";
 const entrada = z.object({
   descricao: z.string().min(2).max(220),
   categoria: z.string().max(120).nullable().optional(),
+  observabilidadeId: z.string().max(80).optional(),
 });
 
 const TIMEOUT_MS = 7_000;
@@ -62,11 +69,22 @@ function limparDescricao(descricao: string): string {
     .trim();
 }
 
-function fetchComTimeout(url: string, init?: RequestInit): Promise<Response | null> {
-  return baixarRespostaLimitada(url, TIMEOUT_MS, MAX_BYTES, {
-    ...init,
-    signal: getRequest().signal,
-  });
+function fetchComTimeout(
+  url: string,
+  init?: RequestInit,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<Response | null> {
+  return baixarRespostaLimitada(
+    url,
+    TIMEOUT_MS,
+    MAX_BYTES,
+    {
+      ...init,
+      signal: getRequest().signal,
+    },
+    medidor?.observarDownload(url, fonte),
+  );
 }
 
 function palavras(texto: string): string[] {
@@ -83,20 +101,30 @@ function coberturaTitulo(termo: string, titulo: string): number {
   return acertos / termos.length;
 }
 
-async function consultarVtex(baseUrl: string, termo: string): Promise<ProdutoVtex[]> {
+async function consultarVtex(
+  baseUrl: string,
+  termo: string,
+  fonte: string,
+  medidor?: MedidorBuscaImagem,
+): Promise<ProdutoVtex[]> {
   const consultas = [
     `${baseUrl}/api/catalog_system/pub/products/search/${encodeURIComponent(termo)}`,
     `${baseUrl}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(termo)}`,
   ];
 
   for (const url of consultas) {
-    const resposta = await fetchComTimeout(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "Mozilla/5.0 (compatible; NodusCatalogBot/1.0)",
-        Range: "resources=0-9",
+    const resposta = await fetchComTimeout(
+      url,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "Mozilla/5.0 (compatible; NodusCatalogBot/1.0)",
+          Range: "resources=0-9",
+        },
       },
-    });
+      medidor,
+      fonte,
+    );
 
     if (!resposta?.ok) continue;
 
@@ -111,10 +139,13 @@ async function consultarVtex(baseUrl: string, termo: string): Promise<ProdutoVte
   return [];
 }
 
-async function buscarCatalogos(termo: string): Promise<CandidatoCatalogo[]> {
+async function buscarCatalogos(
+  termo: string,
+  medidor?: MedidorBuscaImagem,
+): Promise<CandidatoCatalogo[]> {
   const resultados = await Promise.all(
     FONTES.map(async ({ source, baseUrl }) => {
-      const produtos = await consultarVtex(baseUrl, termo);
+      const produtos = await consultarVtex(baseUrl, termo, source, medidor);
       const candidatos: CandidatoCatalogo[] = [];
 
       for (const produto of produtos) {
@@ -147,31 +178,54 @@ async function buscarCatalogos(termo: string): Promise<CandidatoCatalogo[]> {
     if (!unicos.has(candidato.url)) unicos.set(candidato.url, candidato);
   }
 
-  return [...unicos.values()].slice(0, 12);
+  const candidatos = [...unicos.values()].slice(0, 12);
+  for (const [fonte, quantidade] of Object.entries(
+    candidatos.reduce<Record<string, number>>((acumulado, candidato) => {
+      acumulado[candidato.source] = (acumulado[candidato.source] ?? 0) + 1;
+      return acumulado;
+    }, {}),
+  )) {
+    medidor?.registrarCandidatos(fonte, quantidade);
+  }
+  return candidatos;
 }
 
-async function analisarImagem(url: string) {
-  const resposta = await fetchComTimeout(url, {
-    headers: {
-      Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-      "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+async function analisarImagem(
+  url: string,
+  medidor?: MedidorBuscaImagem,
+  fonte?: string,
+): Promise<{
+  analise: { width: number; height: number; backgroundScore: number } | null;
+  motivo: string | null;
+}> {
+  const resposta = await fetchComTimeout(
+    url,
+    {
+      headers: {
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
+      },
     },
-  });
+    medidor,
+    fonte,
+  );
 
-  if (!resposta?.ok) return null;
+  if (!resposta) return { analise: null, motivo: "rede_ou_timeout" };
+  if (!resposta.ok) return { analise: null, motivo: `http_${resposta.status}` };
 
   const tamanho = Number(resposta.headers.get("content-length") ?? 0);
-  if (tamanho > MAX_BYTES) return null;
+  if (tamanho > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
 
   const buffer = Buffer.from(await resposta.arrayBuffer());
-  if (!buffer.length || buffer.length > MAX_BYTES) return null;
+  if (!buffer.length) return { analise: null, motivo: "arquivo_vazio" };
+  if (buffer.length > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
 
   try {
     const imagem = sharp(buffer, { failOn: "none" });
     const metadata = await imagem.metadata();
     const width = metadata.width ?? 0;
     const height = metadata.height ?? 0;
-    if (width < 160 || height < 160) return null;
+    if (width < 160 || height < 160) return { analise: null, motivo: "resolucao_baixa" };
 
     const { data, info } = await imagem
       .resize(48, 48, { fit: "fill" })
@@ -200,17 +254,21 @@ async function analisarImagem(url: string) {
     }
 
     return {
-      width,
-      height,
-      backgroundScore: borda ? Number((claros / borda).toFixed(4)) : 0,
+      analise: {
+        width,
+        height,
+        backgroundScore: borda ? Number((claros / borda).toFixed(4)) : 0,
+      },
+      motivo: null,
     };
   } catch {
-    return null;
+    return { analise: null, motivo: "sharp_ou_formato_invalido" };
   }
 }
 
 async function analisarComConcorrencia(
   candidatos: CandidatoCatalogo[],
+  medidor?: MedidorBuscaImagem,
 ): Promise<CandidatoImagemServidor[]> {
   const resultados: CandidatoImagemServidor[] = [];
   let indice = 0;
@@ -218,8 +276,13 @@ async function analisarComConcorrencia(
   async function trabalhador() {
     while (indice < candidatos.length && resultados.length < MAX_VALIDOS) {
       const candidato = candidatos[indice++]!;
-      const analise = await analisarImagem(candidato.url);
-      if (!analise) continue;
+      const resultado = await analisarImagem(candidato.url, medidor, candidato.source);
+      if (!resultado.analise) {
+        medidor?.registrarRejeicao(candidato.source, resultado.motivo ?? "desconhecido");
+        continue;
+      }
+      const analise = resultado.analise;
+      medidor?.registrarValido(candidato.source, false);
 
       resultados.push({
         url: candidato.url,
@@ -246,20 +309,34 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((dados: unknown) => entrada.parse(dados))
   .handler(async ({ data }) => {
-    const termoBase = limparDescricao(data.descricao);
-    if (!termoBase) return { candidatos: [] as CandidatoImagemServidor[] };
-
-    const candidatosCatalogo = await buscarCatalogos(termoBase);
-    const candidatos = await analisarComConcorrencia(candidatosCatalogo);
-
-    console.info("[Nodus retailer image search]", {
-      descricao: data.descricao,
-      categoria: data.categoria,
-      termoBase,
-      candidatosCatalogo: candidatosCatalogo.length,
-      candidatosValidos: candidatos.length,
-      fontes: [...new Set(candidatos.map((item) => item.source))],
+    const medidor = criarMedidorBuscaImagem({
+      buscaId: data.observabilidadeId ?? criarIdObservabilidadeImagem(),
+      etapa: "varejistas",
     });
+    const termoBase = limparDescricao(data.descricao);
+    if (!termoBase) {
+      const observabilidade = medidor.finalizar({
+        chaveBusca: "descricao",
+        candidatosFinais: 0,
+        payloadCandidatosBytes: tamanhoJsonBytes([]),
+      });
+      return {
+        candidatos: [] as CandidatoImagemServidor[],
+        ...(observabilidade ? { observabilidade } : {}),
+      };
+    }
 
-    return { candidatos };
+    const candidatosCatalogo = await buscarCatalogos(termoBase, medidor);
+    const candidatos = await analisarComConcorrencia(candidatosCatalogo, medidor);
+
+    const observabilidade = medidor.finalizar({
+      chaveBusca: "descricao",
+      candidatosFinais: candidatos.length,
+      fontesFinais: candidatos.map((candidato) => candidato.source),
+      payloadCandidatosBytes: tamanhoJsonBytes(candidatos),
+    });
+    return {
+      candidatos,
+      ...(observabilidade ? { observabilidade } : {}),
+    };
   });
