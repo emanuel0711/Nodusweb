@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
+process.env.NODUS_IMAGE_OBSERVABILITY = "true";
 const chamadas: string[] = [];
 let cancelar: AbortController | undefined;
 Object.assign(globalThis, {
@@ -48,11 +49,14 @@ test("cancelamento após base impede fallback e não grava resultado em cache", 
 });
 test("consultas simultâneas compartilham busca; repetição usa cache", async () => {
   chamadas.length = 0;
-  await Promise.all([
+  const [nova, compartilhada] = await Promise.all([
     buscarCandidatosImagem({ data: { descricao: "cache" } }),
     buscarCandidatosImagem({ data: { descricao: "cache" } }),
   ]);
   assert.deepEqual(chamadas, ["base", "fabricante", "web"]);
-  await buscarCandidatosImagem({ data: { descricao: "cache" } });
+  assert.equal(nova.observabilidade?.pipeline.origem, "nova");
+  assert.equal(compartilhada.observabilidade?.pipeline.origem, "compartilhada");
+  const cache = await buscarCandidatosImagem({ data: { descricao: "cache" } });
+  assert.equal(cache.observabilidade?.pipeline.origem, "cache");
   assert.equal(chamadas.length, 3);
 });

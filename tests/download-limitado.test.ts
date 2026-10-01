@@ -78,3 +78,19 @@ test("cancelamento do chamador permanece respeitado", async () => {
     null,
   );
 });
+
+test("observador recebe sucesso e tamanho sem alterar a resposta", async () => {
+  await servidor(
+    (_, res) => res.end("imagem"),
+    async (url) => {
+      const observados: Array<{ estado: string; bytesRecebidos: number }> = [];
+      const response = await baixarRespostaLimitada(url, 2000, 1024, undefined, (resultado) =>
+        observados.push(resultado),
+      );
+      assert.equal(await response?.text(), "imagem");
+      assert.equal(observados.length, 1);
+      assert.equal(observados[0]?.estado, "sucesso");
+      assert.equal(observados[0]?.bytesRecebidos, 6);
+    },
+  );
+});
