@@ -11,20 +11,20 @@ ou a Vercel de produção (sem acesso a partir do ambiente da auditoria).
 
 ## Resumo por severidade
 
-| Severidade | Achado                                                               | Situação                                         |
-| ---------- | -------------------------------------------------------------------- | ------------------------------------------------ |
-| Alta       | `@tanstack/react-start` 1.168.32 com XSS conhecido (CVE-2026-102989) | Atualizar para 1.168.60+ (em andamento no PR #5) |
-| Alta       | Política de senha só no navegador (PR #5)                            | Ação manual no painel do Supabase                |
-| Média      | SSRF na busca de imagens                                             | Corrigido neste PR                               |
-| Média      | `xlsx` 0.18.5 com CVEs conhecidas                                    | Recomendação (troca de origem do pacote)         |
-| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança      | Corrigido neste PR                               |
-| Baixa      | RPCs executáveis pelo papel `anon`                                   | Corrigido (migração)                             |
-| Baixa      | Filtro `or()` do PostgREST montado com texto da busca                | Corrigido neste PR                               |
-| Baixa      | Cabeçalho `__proto__` em planilha some do registro                   | Corrigido neste PR                               |
-| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                     | Recomendação ao PR #5                            |
-| Baixa      | Histórico de cargas editável pelo próprio usuário                    | Recomendação                                     |
-| Baixa      | Mensagens de erro do Auth exibidas sem tradução                      | Recomendação                                     |
-| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)                    | Recomendação                                     |
+| Severidade | Achado                                                               | Situação                                 |
+| ---------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| Alta       | `@tanstack/react-start` 1.168.32 com XSS conhecido (CVE-2026-102989) | Corrigido na `main` (1.168.61, PR #5)    |
+| Alta       | Política de senha só no navegador (PR #5)                            | Ação manual no painel do Supabase        |
+| Média      | SSRF na busca de imagens                                             | Corrigido neste PR                       |
+| Média      | `xlsx` 0.18.5 com CVEs conhecidas                                    | Recomendação (troca de origem do pacote) |
+| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança      | Corrigido neste PR                       |
+| Baixa      | RPCs executáveis pelo papel `anon`                                   | Corrigido (migração)                     |
+| Baixa      | Filtro `or()` do PostgREST montado com texto da busca                | Corrigido neste PR                       |
+| Baixa      | Cabeçalho `__proto__` em planilha some do registro                   | Corrigido neste PR                       |
+| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                     | Corrigido na `main` (PR #5)              |
+| Baixa      | Histórico de cargas editável pelo próprio usuário                    | Recomendação                             |
+| Baixa      | Mensagens de erro do Auth exibidas sem tradução                      | Recomendação                             |
+| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)                    | Recomendação                             |
 
 Sem achados: isolamento entre usuários (RLS), validação de token nas server
 functions, CSRF das server functions, fluxo de aceite OAuth por nonce, XSS na
@@ -40,9 +40,8 @@ contains a known cross-site scripting vulnerability (CVE-2026-102989). Update to
 later" (advisory GHSA-qx66-fv34-fjm8). É por isso que os previews falham em ~2 s em todos os PRs,
 inclusive este. A `main` tem a mesma versão fixada em `package.json`.
 
-**Ação:** subir `@tanstack/react-start` para 1.168.60 ou mais nova (junto com
-`@tanstack/react-router` e `@tanstack/router-plugin` compatíveis) e regenerar o
-`pnpm-lock.yaml`. A atualização está sendo feita no PR #5; não use a variável
+**Corrigido:** o PR #5 subiu `@tanstack/react-start` para 1.168.61 e o deploy
+de produção voltou a passar. Não use a variável
 `DANGEROUSLY_DEPLOY_VULNERABLE_TANSTACK_START_XSS=1`.
 
 ### Alta — Política de senha só no navegador (PR #5)
@@ -135,10 +134,10 @@ própria.
 
 O bcrypt do Supabase Auth limita a senha a 72 **bytes**. `z.string().max(72)`
 conta unidades UTF-16: uma senha com acentos ou emoji passa na tela e é
-recusada (ou truncada) pelo servidor. Sugestão para o PR #5:
-`.refine((s) => new TextEncoder().encode(s).length <= 72, ...)`. Também vale
-recusar senha só com espaços (`"        "` passa hoje). Ficou registrado como
-`test.todo` em `tests/seguranca-senha.test.ts`.
+recusada (ou truncada) pelo servidor. Senha nova só de espaços também passava.
+
+**Corrigido no PR #5:** `bytesSenha` mede em bytes UTF-8 e `novaSenhaSchema`
+recusa senha só de espaços. `tests/seguranca-senha.test.ts` cobre os dois casos.
 
 ### Baixa — Histórico de cargas editável pelo próprio usuário
 
@@ -199,7 +198,7 @@ caracteres). A entrada é a mensagem do Supabase Auth, não do usuário, então 
 | `tests/seguranca-entrada.test.ts` | Payloads XSS/SQL/fórmula em nomes de produto e oferta, filtro do PostgREST, `__proto__` em planilha, exportação do Clube, varredura de sinks de XSS                                 |
 | `tests/seguranca-sessao.test.ts`  | Bearer ausente/errado, token vazio/forjado/`alg: none`, claims sem `sub`, indisponibilidade do Auth, isolamento do cliente por requisição, aceite OAuth adulterado, cabeçalhos HTTP |
 | `tests/seguranca-rls.test.ts`     | Leitura estática das migrações: RLS em toda tabela, políticas por `auth.uid()`, nada para `anon`, sem `SECURITY DEFINER`, `search_path` fixo, RPCs sem id de usuário                |
-| `tests/seguranca-senha.test.ts`   | Regras do PR #5: mínimo, tipos inesperados, e-mail com CRLF/payload, strings enormes, mensagens fixas para senha vazada/fraca. Pulado até o PR #5 entrar na `main`                  |
+| `tests/seguranca-senha.test.ts`   | Regras do PR #5: mínimo, tipos inesperados, e-mail com CRLF/payload, strings enormes, mensagens fixas para senha vazada/fraca. Inclui o limite em bytes e senhas só de espaços      |
 
 Rodar: `pnpm test` (todos) ou
 `node --import ./tests/register.mjs --test tests/seguranca-*.test.ts`.

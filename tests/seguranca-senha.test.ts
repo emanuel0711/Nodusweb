@@ -9,32 +9,22 @@
  * Supabase Auth direto não passa por ela. O mínimo de 8 caracteres e a
  * proteção contra senhas vazadas precisam estar ligados também no painel do
  * Supabase (Authentication → Policies). Ver docs/seguranca/AUDITORIA-SEGURANCA.md.
- *
- * Enquanto o PR #5 não estiver na main, o módulo não existe e os testes são
- * pulados com aviso, sem falhar a suíte.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import {
+  TAMANHO_MAXIMO_SENHA,
+  TAMANHO_MINIMO_SENHA,
+  bytesSenha,
+  credenciaisCadastroSchema,
+  credenciaisLoginSchema,
+  mensagemErroSenha,
+  novaSenhaSchema,
+} from "../src/shared/senha";
 
-const existe = existsSync(join(import.meta.dirname, "../src/shared/senha.ts"));
-const pular = existe ? false : "src/shared/senha.ts ainda não está na main (PR #5)";
-
-type ModuloSenha = {
-  TAMANHO_MINIMO_SENHA: number;
-  TAMANHO_MAXIMO_SENHA: number;
-  novaSenhaSchema: { safeParse: (v: unknown) => { success: boolean } };
-  credenciaisLoginSchema: { safeParse: (v: unknown) => { success: boolean } };
-  credenciaisCadastroSchema: { safeParse: (v: unknown) => { success: boolean } };
-  mensagemErroSenha: (mensagem: string) => string | null;
-};
-// Caminho montado em tempo de execução para o typecheck não exigir o módulo.
-const caminho = "../src/shared/" + "senha";
-const senha = existe ? ((await import(caminho)) as ModuloSenha) : null;
-
-test("senha: cadastro recusa senha curta, vazia ou de tipo inesperado", { skip: pular }, () => {
-  const { credenciaisCadastroSchema: cadastro, TAMANHO_MINIMO_SENHA: minimo } = senha!;
+test("senha: cadastro recusa senha curta, vazia ou de tipo inesperado", () => {
+  const cadastro = credenciaisCadastroSchema;
+  const minimo = TAMANHO_MINIMO_SENHA;
   assert.ok(minimo >= 8);
   for (const password of [
     "",
@@ -58,14 +48,15 @@ test("senha: cadastro recusa senha curta, vazia ou de tipo inesperado", { skip: 
   );
 });
 
-test("senha: redefinição usa o mesmo mínimo do cadastro", { skip: pular }, () => {
-  const { novaSenhaSchema, TAMANHO_MINIMO_SENHA: minimo } = senha!;
+test("senha: redefinição usa o mesmo mínimo do cadastro", () => {
+  const minimo = TAMANHO_MINIMO_SENHA;
   assert.equal(novaSenhaSchema.safeParse("x".repeat(minimo - 1)).success, false);
   assert.equal(novaSenhaSchema.safeParse("x".repeat(minimo)).success, true);
 });
 
-test("senha: login aceita senha antiga curta, mas não vazia nem gigante", { skip: pular }, () => {
-  const { credenciaisLoginSchema: login, TAMANHO_MAXIMO_SENHA: maximo } = senha!;
+test("senha: login aceita senha antiga curta, mas não vazia nem gigante", () => {
+  const login = credenciaisLoginSchema;
+  const maximo = TAMANHO_MAXIMO_SENHA;
   assert.equal(login.safeParse({ email: "a@b.com", password: "123456" }).success, true);
   assert.equal(login.safeParse({ email: "a@b.com", password: "" }).success, false);
   assert.equal(
@@ -75,65 +66,66 @@ test("senha: login aceita senha antiga curta, mas não vazia nem gigante", { ski
   assert.equal(login.safeParse({ email: "a@b.com", password: "x".repeat(100_000) }).success, false);
 });
 
-test(
-  "senha: e-mail com payload de injeção é recusado antes de chegar ao Auth",
-  { skip: pular },
-  () => {
-    const { credenciaisLoginSchema: login, credenciaisCadastroSchema: cadastro } = senha!;
-    for (const email of [
-      "a@b.com\r\nBcc: vitima@exemplo.com",
-      "a@b.com\nX-Header: x",
-      "' OR '1'='1",
-      "<script>alert(1)</script>@exemplo.com",
-      "a@b",
-      "@exemplo.com",
-      `${"a".repeat(250)}@exemplo.com`,
-    ]) {
-      for (const schema of [login, cadastro]) {
-        assert.equal(
-          schema.safeParse({ email, password: "senhaForte#2026" }).success,
-          false,
-          email,
-        );
-      }
+test("senha: e-mail com payload de injeção é recusado antes de chegar ao Auth", () => {
+  const login = credenciaisLoginSchema;
+  const cadastro = credenciaisCadastroSchema;
+  for (const email of [
+    "a@b.com\r\nBcc: vitima@exemplo.com",
+    "a@b.com\nX-Header: x",
+    "' OR '1'='1",
+    "<script>alert(1)</script>@exemplo.com",
+    "a@b",
+    "@exemplo.com",
+    `${"a".repeat(250)}@exemplo.com`,
+  ]) {
+    for (const schema of [login, cadastro]) {
+      assert.equal(schema.safeParse({ email, password: "senhaForte#2026" }).success, false, email);
     }
-  },
-);
+  }
+});
 
-test(
-  "senha: mensagens de senha vazada/fraca são fixas, sem refletir texto externo",
-  { skip: pular },
-  () => {
-    const { mensagemErroSenha } = senha!;
-    const vazada = mensagemErroSenha(
-      "Password has been found in a data breach <img src=x onerror=alert(1)>",
-    );
-    assert.ok(vazada);
-    assert.doesNotMatch(vazada, /<|onerror/);
-    const fraca = mensagemErroSenha("Password is known to be weak and easy to guess");
-    assert.ok(fraca);
-    assert.notEqual(fraca, vazada);
-    assert.equal(mensagemErroSenha("<script>alert(1)</script>"), null);
-  },
-);
+test("senha: mensagens de senha vazada/fraca são fixas, sem refletir texto externo", () => {
+  const vazada = mensagemErroSenha(
+    "Password has been found in a data breach <img src=x onerror=alert(1)>",
+  );
+  assert.ok(vazada);
+  assert.doesNotMatch(vazada, /<|onerror/);
+  const fraca = mensagemErroSenha("Password is known to be weak and easy to guess");
+  assert.ok(fraca);
+  assert.notEqual(fraca, vazada);
+  assert.equal(mensagemErroSenha("<script>alert(1)</script>"), null);
+});
 
-test(
-  "senha: tradução de mensagens é rápida no tamanho real das respostas do Auth",
-  { skip: pular },
-  () => {
-    // As mensagens vêm do Supabase Auth (não do usuário) e têm menos de 200
-    // caracteres. O regex atual é quadrático (`.*` com alternativas): ~0,3 s com
-    // 50 mil caracteres. Aceitável hoje; ver todo abaixo.
-    const { mensagemErroSenha } = senha!;
-    const inicio = performance.now();
-    mensagemErroSenha("password " + "a".repeat(5_000) + " x");
-    mensagemErroSenha("weak ".repeat(1_000));
-    assert.ok(performance.now() - inicio < 200);
-  },
-);
+test("senha: tradução de mensagens é rápida no tamanho real das respostas do Auth", () => {
+  // As mensagens vêm do Supabase Auth (não do usuário) e têm menos de 200
+  // caracteres. O regex atual é quadrático (`.*` com alternativas): ~0,3 s com
+  // 50 mil caracteres. Aceitável hoje; ver todo abaixo.
+  const inicio = performance.now();
+  mensagemErroSenha("password " + "a".repeat(5_000) + " x");
+  mensagemErroSenha("weak ".repeat(1_000));
+  assert.ok(performance.now() - inicio < 200);
+});
 
 test.todo("senha: mensagemErroSenha deveria usar o código `weak_password` do Auth em vez de regex");
 
-test.todo(
-  "senha: limite de 72 deveria contar bytes UTF-8 (bcrypt), não caracteres — achado do PR #5",
-);
+test("senha: limite de 72 conta bytes UTF-8, como o bcrypt do Supabase", () => {
+  // 36 "á" = 36 caracteres, mas 72 bytes: no limite exato.
+  assert.equal(bytesSenha("á".repeat(36)), 72);
+  assert.equal(novaSenhaSchema.safeParse("á".repeat(36)).success, true);
+  // 37 "á" = 74 bytes: o Auth recusaria, então a tela recusa antes.
+  assert.equal(novaSenhaSchema.safeParse("á".repeat(37)).success, false);
+  // 20 emojis = 20 "caracteres" visíveis, 80 bytes.
+  assert.equal(novaSenhaSchema.safeParse("🔒".repeat(20)).success, false);
+  assert.equal(
+    credenciaisLoginSchema.safeParse({ email: "a@b.com", password: "🔒".repeat(20) }).success,
+    false,
+  );
+});
+
+test("senha: senha nova feita só de espaços ou quebras de linha é recusada", () => {
+  for (const senha of [" ".repeat(8), "\t".repeat(10), "\n".repeat(12), " \u00a0".repeat(6)]) {
+    assert.equal(novaSenhaSchema.safeParse(senha).success, false, JSON.stringify(senha));
+  }
+  // Espaços dentro de uma senha real continuam permitidos e não são removidos.
+  assert.equal(novaSenhaSchema.safeParse("frase com espaços").success, true);
+});
