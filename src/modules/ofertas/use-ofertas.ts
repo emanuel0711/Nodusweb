@@ -14,6 +14,7 @@ import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos
 
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
+import { precisaRevisao } from "./pendencias";
 import {
   processarLinhasOfertasEmLotes,
   alterarAgrupamentoOfertas,
@@ -788,7 +789,7 @@ export function useOfertas(usuarioId: string) {
     if (custoAcima.length) {
       toast.error(
         custoAcima.length +
-          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.',
+          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Preço ou custo") antes de exportar.',
       );
       return;
     }
@@ -849,15 +850,7 @@ export function useOfertas(usuarioId: string) {
     notaMinima,
     setNotaMinima,
     nomeArquivo,
-    precisamRevisao: ofertas.filter(
-      (item) =>
-        semPrecoClube(item) ||
-        custoAcimaDoClube(item) ||
-        (!item.revisadoManualmente &&
-          ((!item.imagemRevisadaManualmente && !item.imagem?.trim()) ||
-            (!item.codigoRevisadoManualmente &&
-              (item.nota < notaMinima || !item.codigos.length || Boolean(item.motivoRevisao))))),
-    ).length,
+    precisamRevisao: ofertas.filter((item) => precisaRevisao(item, notaMinima)).length,
     alterar,
     alterarAgrupamento,
     renomear,

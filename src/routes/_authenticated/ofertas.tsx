@@ -47,6 +47,12 @@ import {
   TAMANHO_MAXIMO_NOME,
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
+import {
+  correspondeFiltro,
+  opcoesFiltro,
+  precisaRevisao,
+  type FiltroPendencia,
+} from "@/modules/ofertas/pendencias";
 import { LoadingState } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -130,33 +136,8 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
   );
 }
 
-type FiltroPendencia =
-  | "todas"
-  | "pendentes"
-  | "sem_imagem"
-  | "sem_codigo"
-  | "com_duvida"
-  | "sem_preco_clube"
-  | "custo_acima";
-
 function moeda(valor: number): string {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
-function itemPrecisaRevisao(
-  item: ReturnType<typeof useOfertas>["ofertas"][number],
-  notaMinima: number,
-) {
-  // Sem preço promocional não sai no Clube: não há revisão manual que libere.
-  if (semPrecoClube(item)) return true;
-  // Custo acima do preço Clube só sai da lista com a conferência do custo.
-  if (custoAcimaDoClube(item)) return true;
-  if (item.revisadoManualmente) return false;
-  const codigoPendente =
-    !item.codigoRevisadoManualmente &&
-    (!item.codigos.length || Boolean(item.motivoRevisao) || item.nota < notaMinima);
-  const imagemPendente = !item.imagemRevisadaManualmente && !item.imagem?.trim();
-  return codigoPendente || imagemPendente;
 }
 
 function PainelPendencias({
@@ -170,55 +151,27 @@ function PainelPendencias({
   filtro: FiltroPendencia;
   setFiltro: (filtro: FiltroPendencia) => void;
 }) {
-  const opcoes: Array<[FiltroPendencia, string, number]> = [
-    ["todas", "Todas", ofertas.length],
-    [
-      "pendentes",
-      "Com pendência",
-      ofertas.filter((item) => itemPrecisaRevisao(item, notaMinima)).length,
-    ],
-    [
-      "sem_imagem",
-      "Sem imagem",
-      ofertas.filter(
-        (item) =>
-          !item.revisadoManualmente && !item.imagemRevisadaManualmente && !item.imagem?.trim(),
-      ).length,
-    ],
-    [
-      "sem_codigo",
-      "Sem código",
-      ofertas.filter(
-        (item) =>
-          !item.revisadoManualmente && !item.codigoRevisadoManualmente && !item.codigos.length,
-      ).length,
-    ],
-    [
-      "com_duvida",
-      "Com dúvida",
-      ofertas.filter(
-        (item) =>
-          !item.revisadoManualmente &&
-          !item.codigoRevisadoManualmente &&
-          (Boolean(item.motivoRevisao) || item.nota < notaMinima),
-      ).length,
-    ],
-    ["sem_preco_clube", "Sem preço clube", ofertas.filter(semPrecoClube).length],
-    ["custo_acima", "Custo acima do Clube", ofertas.filter(custoAcimaDoClube).length],
-  ];
-
+  const opcoes = opcoesFiltro(ofertas, notaMinima, filtro);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2">
+    <div
+      className="offers-review-filters mt-3 flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label="Revisar"
+    >
       <span className="mr-1 text-sm font-medium">Revisar:</span>
-      {opcoes.map(([valor, rotulo, total]) => (
+      {opcoes.map(({ valor, rotulo, total, dica }) => (
         <Button
           key={valor}
           type="button"
           size="sm"
+          title={dica}
+          aria-pressed={filtro === valor}
           variant={filtro === valor ? "default" : "outline"}
+          className="h-7 gap-1.5 rounded-full px-3 text-xs"
           onClick={() => setFiltro(valor)}
         >
-          {rotulo} ({total})
+          {rotulo}
+          <span className="tabular-nums opacity-70">{total}</span>
         </Button>
       ))}
     </div>
@@ -433,20 +386,9 @@ function TabelaOfertas({
     setPagina(nova);
     tabelaRef.current?.scrollTo({ top: 0 });
   };
-  const ofertasVisiveis = ofertas.filter((item) => {
-    if (filtroPendencia === "pendentes") return itemPrecisaRevisao(item, notaMinima);
-    if (filtroPendencia === "sem_preco_clube") return semPrecoClube(item);
-    if (filtroPendencia === "custo_acima") return custoAcimaDoClube(item);
-    if (filtroPendencia === "sem_imagem")
-      return !item.revisadoManualmente && !item.imagemRevisadaManualmente && !item.imagem?.trim();
-    if (filtroPendencia === "sem_codigo")
-      return !item.revisadoManualmente && !item.codigoRevisadoManualmente && !item.codigos.length;
-    if (filtroPendencia === "com_duvida")
-      return (
-        !item.codigoRevisadoManualmente && (Boolean(item.motivoRevisao) || item.nota < notaMinima)
-      );
-    return true;
-  });
+  const ofertasVisiveis = ofertas.filter((item) =>
+    correspondeFiltro(item, filtroPendencia, notaMinima),
+  );
   const porPagina = 20;
   const totalPaginas = Math.max(1, Math.ceil(ofertasVisiveis.length / porPagina));
   const ofertasDaPagina = ofertasVisiveis.slice((pagina - 1) * porPagina, pagina * porPagina);
@@ -490,7 +432,7 @@ function TabelaOfertas({
               return (
                 <TableRow
                   key={`${item.nome}-${item.origemId ?? ""}-${index}`}
-                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
+                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : precisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input,button,select")) return;
                     if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
@@ -894,7 +836,7 @@ function DialogVisualizacao({
     ? resumirProdutosEncontrados(nomesSelecionados)
     : modalVisualizacao?.encontrado || "Não encontrado";
   const indicesProblematicas = ofertas
-    .map((item, index) => (itemPrecisaRevisao(item, notaMinima) ? index : -1))
+    .map((item, index) => (precisaRevisao(item, notaMinima) ? index : -1))
     .filter((index) => index >= 0);
   const indiceProblematica = indicesProblematicas.indexOf(indice);
   const indiceAnterior =

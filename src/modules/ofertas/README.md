@@ -45,7 +45,7 @@ Todas valem para qualquer planilha. Testes: `tests/regras-qa-planilhas.test.ts` 
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Limite em KG num produto vendido por bandeja (`UVA BANDEJA 500G`, `LIMITE DE 05KG`)     | O peso no nome manda: vendido por unidade, limite = 5 bandejas.                                                                                                                                                                                                                                                                                                                           |
 | `A CADA 100G` (também `CADA 100 G`, `POR 100GR`)                                        | O `100G` sai do cruzamento (é a fração do preço, não o tamanho) e `a granel` conta como Kg. O Clube recebe preço por Kg: se o preço da planilha estiver mais perto do preço por Kg do catálogo vezes 1/10, ele é da fração e vira `preço x 1000 / gramas`, arredondado em centavos (2,29 a cada 100g = 22,90/kg). Sem preço de referência no catálogo, mantém o valor e pede conferência. |
-| Sem preço promocional                                                                   | Linha em vermelho, filtro "Sem preço clube" e exportação bloqueada até remover ou corrigir.                                                                                                                                                                                                                                                                                               |
+| Sem preço promocional                                                                   | Linha em vermelho, filtro "Preço ou custo" e exportação bloqueada até remover ou corrigir.                                                                                                                                                                                                                                                                                                |
 | Sem limite                                                                              | Sai sem limite por cliente; a tabela mostra "sem limite".                                                                                                                                                                                                                                                                                                                                 |
 | Variantes na mesma linha (`LEITE DALIA 1L INTE, SEMI E DESN`, `COCA 200ML TRAD E ZERO`) | Separadas, cada uma com o limite da linha; o seletor Automático / Manter agrupado / Separar continua em todas as linhas.                                                                                                                                                                                                                                                                  |
 | Erros de digitação                                                                      | Dicionário em `ALIASES` (`codigos-oferta.ts`), aplicado à oferta e ao catálogo: `aborinha` → abobrinha, `fugi` → fuji. Acrescente novos casos ali.                                                                                                                                                                                                                                        |
@@ -62,7 +62,7 @@ Todas valem para qualquer planilha. Testes: `tests/regras-qa-planilhas.test.ts` 
 
 O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para cada código da oferta, compara o custo cadastrado no catálogo com o preço Clube (preço promocional da planilha importada):
 
-- Custo **maior** que o preço Clube (igual não conta) marca a oferta: texto "Custo > Clube" na linha, filtro "Custo acima do Clube" e contagem em "Com pendência".
+- Custo **maior** que o preço Clube (igual não conta) marca a oferta: texto "Custo > Clube" na linha, filtro "Preço ou custo" e contagem em "Pendentes".
 - Ao abrir a oferta, o aviso lista cada código com o custo e o preço Clube. O botão **Custo conferido, manter na oferta** registra a conferência.
 - A exportação fica bloqueada enquanto houver oferta com custo acima do Clube sem conferência.
 - A conferência vale para os códigos e o preço Clube daquele momento: trocar códigos ou preço faz o aviso voltar. Ela continua valendo ao reabrir o rascunho, ao reagrupar e ao escolher o fardo.
@@ -70,5 +70,19 @@ O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para c
 - O custo não vai para o arquivo do Clube.
 
 Funções em `processar-ofertas.ts`: `itensComCustoAcimaDoClube`, `custoAcimaDoClube`, `conferirCusto`.
+
+### Filtros de revisão ("Revisar:")
+
+Contagem dos botões, filtro da tabela e total "precisam de revisão" saem da mesma regra, em `pendencias.ts` (`motivosPendencia`, `precisaRevisao`, `opcoesFiltro`). Testes: `tests/filtros-revisao.test.ts`.
+
+| Filtro         | O que mostra                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Todas          | Todas as ofertas.                                                                                                  |
+| Pendentes      | Qualquer item abaixo.                                                                                              |
+| Código         | Sem código, código com dúvida (motivo de revisão) ou nota abaixo da sensibilidade. Escolher o código à mão libera. |
+| Imagem         | Sem imagem. Conferir a imagem à mão libera.                                                                        |
+| Preço ou custo | Bloqueia a exportação: sem preço promocional (linha vermelha) ou custo acima do Clube sem conferência.             |
+
+"Revisado manualmente" libera Código e Imagem, nunca Preço ou custo. Motivos com zero itens ficam escondidos (salvo o filtro em uso); Todas e Pendentes aparecem sempre.
 
 Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja [`docs/validacoes/VALIDACAO-EANS.md`](../../../docs/validacoes/VALIDACAO-EANS.md) para evidências e limitações.
