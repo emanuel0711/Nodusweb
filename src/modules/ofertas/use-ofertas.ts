@@ -789,7 +789,7 @@ export function useOfertas(usuarioId: string) {
     if (custoAcima.length) {
       toast.error(
         custoAcima.length +
-          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Preço ou custo") antes de exportar.',
+          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.',
       );
       return;
     }

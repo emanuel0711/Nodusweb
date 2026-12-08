@@ -153,25 +153,18 @@ function PainelPendencias({
 }) {
   const opcoes = opcoesFiltro(ofertas, notaMinima, filtro);
   return (
-    <div
-      className="offers-review-filters mt-3 flex flex-wrap items-center gap-1.5"
-      role="group"
-      aria-label="Revisar"
-    >
+    <div className="mt-4 flex flex-wrap items-center gap-2">
       <span className="mr-1 text-sm font-medium">Revisar:</span>
-      {opcoes.map(({ valor, rotulo, total, dica }) => (
+      {opcoes.map(({ valor, rotulo, total }) => (
         <Button
           key={valor}
           type="button"
           size="sm"
-          title={dica}
           aria-pressed={filtro === valor}
           variant={filtro === valor ? "default" : "outline"}
-          className="h-7 gap-1.5 rounded-full px-3 text-xs"
           onClick={() => setFiltro(valor)}
         >
-          {rotulo}
-          <span className="tabular-nums opacity-70">{total}</span>
+          {rotulo} ({total})
         </Button>
       ))}
     </div>
