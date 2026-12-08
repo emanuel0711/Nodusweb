@@ -39,12 +39,32 @@ src/
 
 ## Desenvolvimento
 
+O projeto usa **pnpm** (o mesmo gerenciador da CI), com Node 24.
+
 ```bash
-bun install
-bun run dev
-bun run lint
-bun run build
+pnpm config set --location=project --json allowBuilds '{"sharp":true}'  # uma vez, libera o build nativo do sharp
+pnpm install --frozen-lockfile
+pnpm dev
 ```
+
+Antes de abrir um PR, rode as mesmas verificações da CI (`.github/workflows/build-and-validate.yml`):
+
+```bash
+pnpm test
+pnpm typecheck
+pnpm lint
+pnpm build
+```
+
+## Autenticação e senhas
+
+As regras de senha ficam em `src/shared/senha.ts` e são usadas por `src/routes/auth.tsx`:
+
+- **Cadastro e redefinição de senha:** mínimo de 8 e máximo de 72 caracteres (limite do bcrypt usado pelo Supabase Auth).
+- **Login:** aceita qualquer senha não vazia. Contas criadas quando o mínimo era 6 caracteres continuam entrando; a regra nova só vale quando a senha é criada ou trocada.
+- **Senha fraca ou vazada:** quando o Supabase Auth recusa a senha, a tela mostra uma mensagem em português em vez do texto original em inglês.
+
+O aceite dos Termos e da Política de Privacidade é gravado nos metadados de cada conta (`terms_version` e `privacy_version`). No login com Google, o aceite pendente fica em `sessionStorage` com um nonce de uso único (`src/shared/aceite-oauth.ts`).
 
 ## Documentação
 
