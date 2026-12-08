@@ -5,7 +5,8 @@
  * verificam as regras que impedem um usuário de ler ou alterar dados de outro:
  * - toda tabela do schema public tem RLS ligado e política por `auth.uid()`;
  * - nenhuma política ou concessão vale para `anon`/`public` ou é `using (true)`;
- * - nenhuma função roda como SECURITY DEFINER (que ignoraria o RLS);
+ * - nenhuma função roda como SECURITY DEFINER (que ignoraria o RLS), exceto as
+ *   duas do acesso restrito, que só leem a lista de acesso em `private`;
  * - toda função fixa `search_path` (evita sequestro por objetos homônimos);
  * - RPCs expostas a `authenticated` foram retiradas de `public` e de `anon`;
  * - RPCs usam `auth.uid()` e não aceitam o id do usuário como parâmetro.
@@ -120,9 +121,25 @@ test("RLS: candidatos de imagem só podem apontar para produtos do próprio usu�
   );
 });
 
-test("funções: nenhuma usa SECURITY DEFINER", () => {
+/**
+ * Únicas funções SECURITY DEFINER permitidas: leem só `private.*` (a lista de
+ * acesso), que nenhum papel da API alcança, e não tocam tabelas do app.
+ */
+const DEFINER_PERMITIDAS = new Set(["nodus_usuario_autorizado", "bloquear_novas_contas"]);
+
+test("funções: nenhuma usa SECURITY DEFINER fora do acesso restrito", () => {
   assert.ok(funcoes.length >= 4, "esperava encontrar as funções das migrações");
-  assert.doesNotMatch(sql, /security definer/);
+  const definer = [
+    ...sql.matchAll(
+      /create (?:or replace )?function (?:public|private)\.(\w+)\s*\([^;]*?as \$\w*\$/g,
+    ),
+  ].filter(([bloco]) => /security definer/.test(bloco));
+  assert.equal(definer.length, sql.match(/security definer/g)?.length ?? 0);
+  for (const [bloco, nome] of definer) {
+    assert.ok(DEFINER_PERMITIDAS.has(nome!), `${nome} usa SECURITY DEFINER`);
+    assert.match(bloco, /set search_path = ''/, `${nome} sem search_path vazio`);
+    assert.doesNotMatch(bloco, /public\.(products|offer_runs)/);
+  }
 });
 
 test("funções: todas fixam search_path", () => {
@@ -134,6 +151,11 @@ test("funções: todas fixam search_path", () => {
 test("funções: RPCs não recebem o id do usuário e conferem auth.uid()", () => {
   for (const { nome, parametros, bloco } of funcoes) {
     if (nome === "update_updated_at_column" || nome === "catalog_product_match_key") continue;
+    // Sem sessão, auth.uid() é nulo e a função responde false (nega o acesso).
+    if (nome === "nodus_usuario_autorizado") {
+      assert.match(bloco, /where a\.user_id = \(select auth\.uid\(\)\)/);
+      continue;
+    }
     assert.doesNotMatch(parametros, /user_id|usuario|owner/, `${nome} aceita id de usuário`);
     assert.match(bloco, /auth\.uid\(\)/, `${nome} não confere a sessão`);
     assert.match(bloco, /is null then\s+raise exception/, `${nome} não recusa sessão anônima`);

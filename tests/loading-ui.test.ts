@@ -12,14 +12,15 @@ test("loading compartilhado comunica o estado para leitores de tela", async () =
   assert.match(componente, /aria-busy="true"/);
 });
 
-test("sessão tem loading antes de exibir páginas públicas ou protegidas", async () => {
+test("sessão tem loading antes de exibir o login ou páginas protegidas", async () => {
   const [inicio, autenticacao, protegida] = await Promise.all([
     ler("src/routes/index.tsx"),
     ler("src/routes/auth.tsx"),
     ler("src/routes/_authenticated/route.tsx"),
   ]);
 
-  assert.match(inicio, /verificandoSessao[\s\S]*?<PageLoading/);
+  // A raiz não tem mais página pública: só redireciona para o login.
+  assert.match(inicio, /redirect\(\{ to: "\/auth"/);
   assert.match(autenticacao, /verificandoSessao[\s\S]*?<PageLoading/);
   assert.match(protegida, /pendingComponent:[\s\S]*?<PageLoading/);
 });

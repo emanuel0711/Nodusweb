@@ -11,12 +11,21 @@ import { registerHooks } from "node:module";
 
 const start = `export function createMiddleware() { return { server: fn => ({ run: fn }) }; }`;
 const supabase = `export function createClient(url, key, options) {
-  const registro = { url, key, options, claimsPedidas: [] };
+  const registro = { url, key, options, claimsPedidas: [], rpcs: [] };
   globalThis.__clientes.push(registro);
-  return { auth: { getClaims: async token => {
+  const token = options.global.headers.Authorization.slice(7);
+  return { rpc: async nome => {
+    registro.rpcs.push(nome);
+    if (token === 'valido.token.ok') return { data: true, error: null };
+    if (token === 'semfuncao.token.ok') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+    if (token === 'rpcfora.token.ok') return { data: null, error: { status: 503, message: 'upstream' } };
+    if (token === 'rpcerro.token.ok') throw new TypeError('fetch failed');
+    return { data: false, error: null };
+  }, auth: { getClaims: async token => {
     registro.claimsPedidas.push(token);
     if (token === 'valido.token.ok') return { data: { claims: { sub: 'usuario-a', role: 'authenticated' } }, error: null };
     if (token === 'semsub.token.ok') return { data: { claims: { role: 'authenticated' } }, error: null };
+    if (['outraconta.token.ok', 'semfuncao.token.ok', 'rpcfora.token.ok', 'rpcerro.token.ok'].includes(token)) return { data: { claims: { sub: 'usuario-b', role: 'authenticated' } }, error: null };
     if (token === 'fora.do.ar') return { data: null, error: { name: 'AuthApiError', status: 503 } };
     return { data: null, error: { name: 'AuthApiError', status: 401, message: 'invalid JWT: signature is invalid' } };
   } } };
@@ -45,6 +54,7 @@ type Cliente = {
     auth: { persistSession: boolean; autoRefreshToken: boolean; storage: unknown };
   };
   claimsPedidas: string[];
+  rpcs: string[];
 };
 const global = globalThis as unknown as { __clientes: Cliente[]; __requisicao?: Request };
 global.__clientes = [];
@@ -61,7 +71,6 @@ const { requireSupabaseAuth } =
   };
 const { aplicarCabecalhosSeguranca, CABECALHOS_SEGURANCA } =
   await import("../src/lib/cabecalhos-seguranca");
-const { concluirAceiteOAuth, iniciarAceiteOAuth } = await import("../src/shared/aceite-oauth");
 
 async function executar(authorization?: string) {
   global.__clientes = [];
@@ -151,30 +160,31 @@ test("sessão: cada requisição cria um cliente isolado (sem vazamento entre us
   assert.equal(segundo?.options.global.headers["Authorization"], "Bearer forjado.token.x");
 });
 
-test("aceite OAuth: registro adulterado no sessionStorage é ignorado", async () => {
-  const memoria = new Map<string, string>();
-  const storage = {
-    getItem: (k: string) => memoria.get(k) ?? null,
-    setItem: (k: string, v: string) => void memoria.set(k, v),
-    removeItem: (k: string) => void memoria.delete(k),
-  };
-  let registros = 0;
-  const registrar = async () => void registros++;
-  for (const adulterado of [
-    "{",
-    "null",
-    '{"nonce":123,"criadoEm":1}',
-    '{"nonce":"abc"}',
-    '{"nonce":"abc","criadoEm":"1"}',
-    '{"__proto__":{"nonce":"abc","criadoEm":1}}',
-  ]) {
-    memoria.set("nodus:aceite-oauth-pendente", adulterado);
-    assert.equal(await concluirAceiteOAuth(storage, "?aceite=abc", registrar, 2), false);
+test("acesso: token válido de conta fora da lista não chega ao handler", async () => {
+  await assert.rejects(
+    executar("Bearer outraconta.token.ok"),
+    /Forbidden: account is not authorized/,
+  );
+  assert.deepEqual(global.__clientes[0]?.rpcs, ["nodus_usuario_autorizado"]);
+});
+
+test("acesso: banco sem a função de acesso nega (falha fechada)", async () => {
+  await assert.rejects(executar("Bearer semfuncao.token.ok"), /Forbidden/);
+});
+
+test("acesso: falha ao consultar a lista nega sem vazar detalhes", async () => {
+  for (const token of ["rpcfora.token.ok", "rpcerro.token.ok"]) {
+    await assert.rejects(executar(`Bearer ${token}`), (erro: Error) => {
+      assert.match(erro.message, /Não foi possível validar sua sessão/);
+      assert.doesNotMatch(erro.message, /upstream|503|fetch failed/);
+      return true;
+    });
   }
-  // Registro criado "no futuro" (relógio adulterado) também não vale.
-  iniciarAceiteOAuth(storage, "abc", 10_000);
-  assert.equal(await concluirAceiteOAuth(storage, "?aceite=abc", registrar, 5_000), false);
-  assert.equal(registros, 0);
+});
+
+test("acesso: conta autorizada consulta a lista com o próprio token", async () => {
+  await executar("Bearer valido.token.ok");
+  assert.deepEqual(global.__clientes[0]?.rpcs, ["nodus_usuario_autorizado"]);
 });
 
 test("cabeçalhos: respostas recebem proteção contra clickjacking e sniffing", async () => {

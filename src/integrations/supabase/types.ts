@@ -222,6 +222,7 @@ export type Database = {
         };
         Returns: string;
       };
+      nodus_usuario_autorizado: { Args: never; Returns: boolean };
       import_catalog: {
         Args: {
           p_category: string;

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { definirUsuarioDoCatalogo } from "@/lib/catalogo";
 import { supabase } from "@/integrations/supabase/client";
 import { PageLoading } from "@/components/LoadingState";
+import { MENSAGENS_ACESSO, RPC_ACESSO, verificarAcesso } from "@/shared/acesso";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -13,6 +14,16 @@ export const Route = createFileRoute("/_authenticated")({
       context.queryClient.clear();
     }
     if (error || !data.user) throw redirect({ to: "/auth" });
+    // Sessão válida não basta: a conta precisa estar na lista de acesso do banco.
+    const acesso = await verificarAcesso(() => supabase.rpc(RPC_ACESSO));
+    if (acesso === "indisponivel") throw new Error(MENSAGENS_ACESSO.indisponivel);
+    if (acesso !== "autorizado") {
+      definirUsuarioDoCatalogo(null);
+      await context.queryClient.cancelQueries();
+      context.queryClient.clear();
+      await supabase.auth.signOut().catch(() => undefined);
+      throw redirect({ href: `/auth?acesso=${acesso}`, replace: true });
+    }
     return { user: data.user };
   },
   pendingComponent: () => (
