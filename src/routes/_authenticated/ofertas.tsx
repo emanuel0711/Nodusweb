@@ -9,6 +9,8 @@ import {
   Download,
   ImageIcon,
   Loader2,
+  Pencil,
+  RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -37,7 +39,12 @@ import type {
   ModoAgrupamento,
 } from "@/modules/ofertas/agrupamento-oferta";
 import type { FardoManual } from "@/modules/ofertas/fardos";
-import { semPrecoClube } from "@/modules/ofertas/processar-ofertas";
+import {
+  nomeExibido,
+  semPrecoClube,
+  TAMANHO_MAXIMO_NOME,
+  type Oferta,
+} from "@/modules/ofertas/processar-ofertas";
 import { LoadingState } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -397,6 +404,7 @@ function TabelaOfertas({
   alterar,
   alterarAgrupamento,
   alterarFardo,
+  renomear,
   remover,
   setModalVisualizacao,
   setSelecaoExpandida,
@@ -496,9 +504,7 @@ function TabelaOfertas({
                     )}
                   </TableCell>
                   <TableCell className="w-[15%] max-w-52 break-words font-medium">
-                    <span className="line-clamp-2" title={item.nome}>
-                      {item.nome}
-                    </span>
+                    <NomeEditavel item={item} renomear={renomear} />
                     <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
                     <ControleFardo item={item} alterarFardo={alterarFardo} />
                   </TableCell>
@@ -595,6 +601,90 @@ function TabelaOfertas({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Nome da oferta com edição na própria tabela. Enter ou sair do campo salva,
+ * Esc desfaz. Nome vazio não é aceito e volta ao anterior. O selo "editado"
+ * mostra o nome da planilha e permite restaurá-lo.
+ */
+function NomeEditavel({
+  item,
+  renomear,
+}: {
+  item: Oferta;
+  renomear: (alvo: Oferta, digitado: string) => boolean;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState("");
+  const nome = nomeExibido(item);
+  const abrir = () => {
+    setRascunho(nome);
+    setEditando(true);
+  };
+  const salvar = () => {
+    if (!editando) return;
+    setEditando(false);
+    if (rascunho !== nome) renomear(item, rascunho);
+  };
+
+  if (editando)
+    return (
+      <input
+        autoFocus
+        aria-label="Nome da oferta"
+        value={rascunho}
+        maxLength={TAMANHO_MAXIMO_NOME}
+        onChange={(e) => setRascunho(e.target.value)}
+        onBlur={salvar}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") salvar();
+          if (e.key === "Escape") setEditando(false);
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs font-medium outline-none focus:border-primary"
+      />
+    );
+
+  return (
+    <div className="flex items-start gap-1">
+      <span
+        className="line-clamp-2"
+        title={item.nomeManual ? `Nome na planilha: ${item.nome}` : nome}
+      >
+        {nome}
+      </span>
+      <button
+        type="button"
+        aria-label={`Editar nome de ${nome}`}
+        title="Editar nome"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          abrir();
+        }}
+        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <Pencil className="size-3" />
+      </button>
+      {item.nomeManual ? (
+        <button
+          type="button"
+          aria-label="Restaurar nome da planilha"
+          title={`Editado. Restaurar "${item.nome}"`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            renomear(item, item.nome);
+          }}
+          className="flex shrink-0 items-center gap-0.5 rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground hover:text-foreground"
+        >
+          editado <RotateCcw className="size-2.5" />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -878,7 +968,7 @@ function DialogVisualizacao({
         <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
             <div>
-              <DialogTitle>{modalVisualizacao?.nome}</DialogTitle>
+              <DialogTitle>{modalVisualizacao ? nomeExibido(modalVisualizacao) : null}</DialogTitle>
               <DialogDescription>Conferência completa do item importado.</DialogDescription>
             </div>
             {modalVisualizacao && (
@@ -957,6 +1047,9 @@ function DialogVisualizacao({
                 label="Agrupamento"
                 value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
               />
+              {modalVisualizacao.nomeManual ? (
+                <Info label="Nome na planilha" value={modalVisualizacao.nome} />
+              ) : null}
               <Info
                 label="Origem"
                 value={

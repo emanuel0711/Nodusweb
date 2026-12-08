@@ -2,6 +2,7 @@ import { lerPreco, normalizarTexto } from "@/shared/texto";
 import { limparCodigo } from "@/shared/codigos";
 import type { Produto } from "@/modules/catalogo/catalogo";
 import { valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
+import type { OfertaParaExportar } from "@/modules/planilhas/planilha";
 import {
   aplicarRegras,
   converterParaKg,
@@ -65,6 +66,55 @@ export interface Oferta extends RegraOferta {
   fardo?: InfoFardo;
   /** Escolha manual de fardo; vence as regras automáticas e sobrevive a recálculos. */
   fardoManual?: FardoManual;
+  /**
+   * Nome editado pelo usuário na aba Ofertas. Só muda o que aparece na tabela e
+   * o "Nome" exportado para o Clube: `nome` continua sendo o da planilha e é ele
+   * que alimenta o cruzamento com o catálogo, os fardos, a unidade e o limite.
+   */
+  nomeManual?: string;
+}
+
+/** Limite do nome editado, folgado para os nomes do Clube. */
+export const TAMANHO_MAXIMO_NOME = 150;
+
+/** Nome mostrado na tabela e exportado: o editado, se houver, senão o da planilha. */
+export function nomeExibido(oferta: Pick<Oferta, "nome" | "nomeManual">): string {
+  return oferta.nomeManual?.trim() || oferta.nome;
+}
+
+/**
+ * Aplica um nome digitado pelo usuário. Devolve `null` quando o nome é vazio
+ * (só espaços), para a tela desfazer a edição. Igual ao nome da planilha, o
+ * nome manual é removido. Nada além do nome muda: códigos, preço, limite,
+ * fardo e revisões ficam como estavam.
+ */
+export function renomearOferta(oferta: Oferta, digitado: string): Oferta | null {
+  const nome = digitado.replace(/\s+/g, " ").trim().slice(0, TAMANHO_MAXIMO_NOME);
+  if (!nome) return null;
+  const { nomeManual: _anterior, ...semNomeManual } = oferta;
+  return nome === oferta.nome ? semNomeManual : { ...semNomeManual, nomeManual: nome };
+}
+
+/** Linha do arquivo do Clube: usa o nome editado, se houver. */
+export function ofertaParaExportar(oferta: Oferta): OfertaParaExportar {
+  return {
+    name: nomeExibido(oferta),
+    price: oferta.preco,
+    promotionalPrice: oferta.precoClube,
+    limit: oferta.limite,
+    imageUrl: oferta.imagem,
+    code: normalizarCodigos(oferta.codigos.length ? oferta.codigos : [oferta.codigo]).join(";"),
+    codeType: oferta.porQuilo ? "Interno" : "EAN",
+    unidade: oferta.unidade,
+  };
+}
+
+/** Leva o nome editado para a oferta recalculada (fardo, reagrupamento, rascunho). */
+export function manterNomeManual<T extends Oferta>(
+  anterior: Pick<Oferta, "nomeManual">,
+  nova: T,
+): T {
+  return anterior.nomeManual ? { ...nova, nomeManual: anterior.nomeManual } : nova;
 }
 
 /**
@@ -374,6 +424,9 @@ export function alterarAgrupamentoOfertas(
       erro: "Não encontrei produtos distintos suficientes para separar esta oferta com segurança.",
     };
   if (!novas.length) return { ofertas, novas: [] };
+  // Um nome editado descreve a oferta inteira: continua quando o resultado é uma
+  // oferta só; ao separar em produtos distintos, cada um volta ao próprio nome.
+  if (novas.length === 1 && alvo.nomeManual) novas[0] = manterNomeManual(alvo, novas[0]!);
   const irmas = new Set(
     alvo.origemId ? ofertas.filter((o) => o.origemId === alvo.origemId) : [alvo],
   );
@@ -416,6 +469,7 @@ export function aplicarFardoManual(
   const { fardoManual: _anterior, ...semEscolha } = recalculada;
   return {
     ...semEscolha,
+    ...(oferta.nomeManual ? { nomeManual: oferta.nomeManual } : {}),
     ...(escolha ? { fardoManual: escolha } : {}),
     imagem: oferta.imagem || recalculada.imagem,
     ...(oferta.origemId ? { origemId: oferta.origemId } : {}),
