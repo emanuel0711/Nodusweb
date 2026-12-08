@@ -9,7 +9,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import type { OfertaParaExportar } from "@/lib/planilha";
 import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
 
@@ -21,6 +20,9 @@ import {
   aplicarFardoManual,
   cruzarLinhaComAgrupamento,
   cruzarOferta,
+  manterNomeManual,
+  ofertaParaExportar,
+  renomearOferta,
   semPrecoClube,
   validarCodigosNoCatalogo,
   type Oferta,
@@ -413,7 +415,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
       oferta.fardoManual,
     );
     if (unida && !oferta.codigosEditados)
-      return { ...unida, imagem: oferta.imagem || unida.imagem };
+      return manterNomeManual(oferta, { ...unida, imagem: oferta.imagem || unida.imagem });
   }
   const agrupamento = Object.fromEntries(
     CAMPOS_AGRUPAMENTO.filter((campo) => oferta[campo] !== undefined).map((campo) => [
@@ -435,7 +437,11 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     oferta.fardoManual,
   );
   if (!atualizada) return oferta;
-  const conferida = { ...atualizada, ...agrupamento, imagem: oferta.imagem || atualizada.imagem };
+  const conferida = manterNomeManual(oferta, {
+    ...atualizada,
+    ...agrupamento,
+    imagem: oferta.imagem || atualizada.imagem,
+  });
   return oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida;
 }
 
@@ -650,6 +656,22 @@ export function useOfertas(usuarioId: string) {
     setModalVisualizacao((aberta) => (aberta === alvo ? null : aberta));
   }
 
+  /**
+   * Troca o nome mostrado e exportado da oferta. Devolve `false` (e nada muda)
+   * quando o nome digitado é vazio, para a tabela voltar ao nome anterior.
+   */
+  function renomear(alvo: Oferta, digitado: string): boolean {
+    const renomeada = renomearOferta(alvo, digitado);
+    if (!renomeada) {
+      toast.error("O nome da oferta não pode ficar vazio.");
+      return false;
+    }
+    if (renomeada.nomeManual === alvo.nomeManual) return true;
+    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? renomeada : oferta)));
+    setModalVisualizacao((aberta) => (aberta === alvo ? renomeada : aberta));
+    return true;
+  }
+
   /** Grava a escolha manual de fardo (ou volta ao automático com `null`). */
   async function alterarFardo(alvo: Oferta, escolha: FardoManual | null) {
     let catalogo: Produto[];
@@ -757,16 +779,7 @@ export function useOfertas(usuarioId: string) {
       );
       return;
     }
-    const linhas: OfertaParaExportar[] = ofertas.map((oferta) => ({
-      name: oferta.nome,
-      price: oferta.preco,
-      promotionalPrice: oferta.precoClube,
-      limit: oferta.limite,
-      imageUrl: oferta.imagem,
-      code: normalizarCodigos(oferta.codigos.length ? oferta.codigos : [oferta.codigo]).join(";"),
-      codeType: oferta.porQuilo ? "Interno" : "EAN",
-      unidade: oferta.unidade,
-    }));
+    const linhas = ofertas.map(ofertaParaExportar);
     if (!montado.current) return;
     const { exportarModeloDoClube } = await import("@/lib/planilha");
     if (!montado.current) return;
@@ -826,6 +839,7 @@ export function useOfertas(usuarioId: string) {
     ).length,
     alterar,
     alterarAgrupamento,
+    renomear,
     alterarFardo,
     remover,
     limparOfertas,
