@@ -11,19 +11,20 @@ ou a Vercel de produção (sem acesso a partir do ambiente da auditoria).
 
 ## Resumo por severidade
 
-| Severidade | Achado                                                          | Situação                                 |
-| ---------- | --------------------------------------------------------------- | ---------------------------------------- |
-| Alta       | Política de senha só no navegador (PR #5)                       | Ação manual no painel do Supabase        |
-| Média      | SSRF na busca de imagens                                        | Corrigido neste PR                       |
-| Média      | `xlsx` 0.18.5 com CVEs conhecidas                               | Recomendação (troca de origem do pacote) |
-| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança | Corrigido neste PR                       |
-| Baixa      | RPCs executáveis pelo papel `anon`                              | Corrigido (migração)                     |
-| Baixa      | Filtro `or()` do PostgREST montado com texto da busca           | Corrigido neste PR                       |
-| Baixa      | Cabeçalho `__proto__` em planilha some do registro              | Corrigido neste PR                       |
-| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                | Recomendação ao PR #5                    |
-| Baixa      | Histórico de cargas editável pelo próprio usuário               | Recomendação                             |
-| Baixa      | Mensagens de erro do Auth exibidas sem tradução                 | Recomendação                             |
-| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)               | Recomendação                             |
+| Severidade | Achado                                                               | Situação                                         |
+| ---------- | -------------------------------------------------------------------- | ------------------------------------------------ |
+| Alta       | `@tanstack/react-start` 1.168.32 com XSS conhecido (CVE-2026-102989) | Atualizar para 1.168.60+ (em andamento no PR #5) |
+| Alta       | Política de senha só no navegador (PR #5)                            | Ação manual no painel do Supabase                |
+| Média      | SSRF na busca de imagens                                             | Corrigido neste PR                               |
+| Média      | `xlsx` 0.18.5 com CVEs conhecidas                                    | Recomendação (troca de origem do pacote)         |
+| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança      | Corrigido neste PR                               |
+| Baixa      | RPCs executáveis pelo papel `anon`                                   | Corrigido (migração)                             |
+| Baixa      | Filtro `or()` do PostgREST montado com texto da busca                | Corrigido neste PR                               |
+| Baixa      | Cabeçalho `__proto__` em planilha some do registro                   | Corrigido neste PR                               |
+| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                     | Recomendação ao PR #5                            |
+| Baixa      | Histórico de cargas editável pelo próprio usuário                    | Recomendação                                     |
+| Baixa      | Mensagens de erro do Auth exibidas sem tradução                      | Recomendação                                     |
+| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)                    | Recomendação                                     |
 
 Sem achados: isolamento entre usuários (RLS), validação de token nas server
 functions, CSRF das server functions, fluxo de aceite OAuth por nonce, XSS na
@@ -31,6 +32,18 @@ interface e injeção de fórmula na planilha exportada. Os testes novos travam
 esses comportamentos para não regredirem.
 
 ## Achados
+
+### Alta — `@tanstack/react-start` 1.168.32 com XSS conhecido
+
+O build da Vercel do PR #5 (08/12/2026) foi bloqueado com: "@tanstack/react-start@1.168.32
+contains a known cross-site scripting vulnerability (CVE-2026-102989). Update to 1.168.60 or
+later" (advisory GHSA-qx66-fv34-fjm8). É por isso que os previews falham em ~2 s em todos os PRs,
+inclusive este. A `main` tem a mesma versão fixada em `package.json`.
+
+**Ação:** subir `@tanstack/react-start` para 1.168.60 ou mais nova (junto com
+`@tanstack/react-router` e `@tanstack/router-plugin` compatíveis) e regenerar o
+`pnpm-lock.yaml`. A atualização está sendo feita no PR #5; não use a variável
+`DANGEROUSLY_DEPLOY_VULNERABLE_TANSTACK_START_XSS=1`.
 
 ### Alta — Política de senha só no navegador (PR #5)
 
