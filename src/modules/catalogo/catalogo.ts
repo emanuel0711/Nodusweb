@@ -35,6 +35,27 @@ export function codigoExatoDaBusca(valor: string): string {
   return limparCodigo(termo);
 }
 
+/**
+ * Prepara o texto digitado na busca do catálogo para entrar num filtro `or()`
+ * do PostgREST.
+ *
+ * O filtro é montado como texto (`description.ilike.%termo%,ean.ilike...`), então
+ * caracteres com significado na gramática do PostgREST precisam sair:
+ * - `,` separa condições (permitiria acrescentar filtros novos);
+ * - `(` `)` abrem/fecham grupos `and()`/`or()`;
+ * - `"` e `\` mudam o quoting do valor;
+ * - `%` e `*` são curingas do `ilike`.
+ * Esses caracteres viram espaço. O RLS continua limitando o resultado às
+ * linhas do usuário; isto evita erros de parsing e filtros inesperados.
+ */
+export function termoBuscaCatalogo(valor: string): string {
+  return valor
+    .replace(/[,()"\\%*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
 export const COLUNAS_PRODUTO_BASE =
   "id, updated_at, internal_code, promotion_code, ean, additional_eans, description, unit, unit_price, category, image_url";
 export const COLUNAS_PRODUTO = `${COLUNAS_PRODUTO_BASE}, cost, stock_quantity, stock_updated_at`;

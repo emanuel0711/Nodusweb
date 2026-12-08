@@ -1,17 +1,61 @@
 export type ResultadoDownloadLimitado = {
-  estado: "sucesso" | "timeout" | "cancelado" | "limite" | "erro";
+  estado: "sucesso" | "timeout" | "cancelado" | "limite" | "bloqueado" | "erro";
   duracaoMs: number;
   bytesRecebidos: number;
   statusHttp: number | null;
 };
 
-/** Limita tempo e memória durante todo o download, inclusive após os cabeçalhos. */
+/** Opções de segurança do download. */
+export type OpcoesDownloadLimitado = {
+  /**
+   * Validação aplicada à URL inicial e a cada destino de redirecionamento.
+   * Quando informada, os redirecionamentos passam a ser seguidos manualmente
+   * para que um 302 não leve o servidor a um endereço interno (SSRF).
+   * Retornar `false` interrompe o download com estado `"bloqueado"`.
+   */
+  validarUrl?: (url: string) => boolean;
+  /** Máximo de redirecionamentos seguidos quando `validarUrl` está ativo. Padrão: 5. */
+  maxRedirecionamentos?: number;
+};
+
+const STATUS_REDIRECIONAMENTO = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Faz o fetch seguindo redirecionamentos manualmente e validando cada destino.
+ * Retorna `null` quando algum destino é recusado ou há redirecionamentos demais.
+ */
+async function buscarComRedirecionamentoValidado(
+  url: string,
+  init: RequestInit,
+  validarUrl: (url: string) => boolean,
+  maxRedirecionamentos: number,
+): Promise<Response | null> {
+  let atual = url;
+  for (let salto = 0; salto <= maxRedirecionamentos; salto++) {
+    if (!validarUrl(atual)) return null;
+    const resposta = await fetch(atual, { ...init, redirect: "manual" });
+    const destino = resposta.headers.get("location");
+    if (!STATUS_REDIRECIONAMENTO.has(resposta.status) || !destino) return resposta;
+    await resposta.body?.cancel();
+    atual = new URL(destino, atual).href;
+  }
+  return null;
+}
+
+/**
+ * Limita tempo e memória durante todo o download, inclusive após os cabeçalhos.
+ *
+ * Retorna `null` (e informa o motivo em `observar`) quando o download expira,
+ * é cancelado, passa de `maxBytes`, falha na rede ou, com `opcoes.validarUrl`,
+ * quando a URL ou um redirecionamento aponta para um destino recusado.
+ */
 export async function baixarRespostaLimitada(
   url: string,
   timeoutMs: number,
   maxBytes: number,
   init?: RequestInit,
   observar?: (resultado: ResultadoDownloadLimitado) => void,
+  opcoes: OpcoesDownloadLimitado = {},
 ): Promise<Response | null> {
   const inicio = globalThis.performance?.now() ?? Date.now();
   const controller = new AbortController();
@@ -24,7 +68,18 @@ export async function baixarRespostaLimitada(
   let bytesRecebidos = 0;
   let statusHttp: number | null = null;
   try {
-    const resposta = await fetch(url, { ...init, signal, redirect: "follow" });
+    const resposta = opcoes.validarUrl
+      ? await buscarComRedirecionamentoValidado(
+          url,
+          { ...init, signal },
+          opcoes.validarUrl,
+          opcoes.maxRedirecionamentos ?? 5,
+        )
+      : await fetch(url, { ...init, signal, redirect: "follow" });
+    if (!resposta) {
+      estado = "bloqueado";
+      return null;
+    }
     statusHttp = resposta.status;
     if (Number(resposta.headers.get("content-length")) > maxBytes) {
       await resposta.body?.cancel();

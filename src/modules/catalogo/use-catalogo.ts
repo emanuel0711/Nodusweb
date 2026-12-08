@@ -13,6 +13,7 @@ import {
   COLUNAS_PRODUTO_BASE,
   carregarTodosProdutos,
   codigoExatoDaBusca,
+  termoBuscaCatalogo,
   erroCategoriaDaImportacao,
   erroDeCustoAusente,
   invalidarCacheCatalogo,
@@ -169,7 +170,7 @@ export function useCatalogo() {
   const produtos = useQuery({
     queryKey: ["products", busca, categoria, filtroImagem, pagina],
     queryFn: async () => {
-      const termo = busca.trim().replace(/[,%]/g, " ");
+      const termo = termoBuscaCatalogo(busca);
       const codigoExato = codigoExatoDaBusca(termo);
       const consultar = async (colunas: string, somenteCodigoExato = false) => {
         let consulta = supabase

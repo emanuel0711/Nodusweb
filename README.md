@@ -50,6 +50,7 @@ bun run build
 
 - [Auditorias técnicas](docs/auditorias/)
 - [Validações funcionais](docs/validacoes/)
+- [Auditoria de segurança](docs/seguranca/AUDITORIA-SEGURANCA.md): achados, correções e testes `tests/seguranca-*.test.ts`
 
 ## Evolução
 
