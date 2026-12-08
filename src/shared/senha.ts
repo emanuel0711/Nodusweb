@@ -17,22 +17,35 @@ import { z } from "zod";
 export const TAMANHO_MINIMO_SENHA = 8;
 
 /**
- * Máximo aceito. O bcrypt usado pelo Supabase Auth ignora o que passa de 72
- * bytes, então senhas maiores dariam uma falsa sensação de segurança.
+ * Máximo aceito, em **bytes UTF-8** (não em caracteres). O Supabase Auth usa
+ * bcrypt e recusa senhas com mais de 72 bytes; letras acentuadas ocupam 2 bytes
+ * e emojis 4, então 72 caracteres podem passar de 72 bytes.
  */
 export const TAMANHO_MAXIMO_SENHA = 72;
 
+/** Tamanho da senha em bytes UTF-8, a unidade em que o Supabase Auth mede o limite. */
+export function bytesSenha(senha: string): number {
+  return new TextEncoder().encode(senha).length;
+}
+
+const mensagemMaximo = `A senha deve ter no máximo ${TAMANHO_MAXIMO_SENHA} bytes (acentos e emojis contam mais de 1)`;
+
 const emailSchema = z.string().trim().email({ message: "Informe um e-mail válido" }).max(255);
 
-/** Senha nova, usada no cadastro e na redefinição: aplica o mínimo atual. */
+/**
+ * Senha nova, usada no cadastro e na redefinição: aplica o mínimo atual, o
+ * limite de bytes do Supabase e recusa senhas feitas só de espaços. Espaços
+ * dentro da senha continuam permitidos e não são removidos.
+ */
 export const novaSenhaSchema = z
   .string()
   .min(TAMANHO_MINIMO_SENHA, {
     message: `A senha deve ter ao menos ${TAMANHO_MINIMO_SENHA} caracteres`,
   })
-  .max(TAMANHO_MAXIMO_SENHA, {
-    message: `A senha deve ter no máximo ${TAMANHO_MAXIMO_SENHA} caracteres`,
-  });
+  .refine((senha) => senha.trim().length > 0, {
+    message: "A senha não pode ter só espaços",
+  })
+  .refine((senha) => bytesSenha(senha) <= TAMANHO_MAXIMO_SENHA, { message: mensagemMaximo });
 
 /**
  * Credenciais de login. Só exige senha não vazia, para não bloquear contas
@@ -40,7 +53,10 @@ export const novaSenhaSchema = z
  */
 export const credenciaisLoginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, { message: "Informe sua senha" }).max(TAMANHO_MAXIMO_SENHA),
+  password: z
+    .string()
+    .min(1, { message: "Informe sua senha" })
+    .refine((senha) => bytesSenha(senha) <= TAMANHO_MAXIMO_SENHA, { message: mensagemMaximo }),
 });
 
 /** Credenciais de cadastro: e-mail válido e senha nova ({@link novaSenhaSchema}). */

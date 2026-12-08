@@ -60,7 +60,7 @@ pnpm build
 
 As regras de senha ficam em `src/shared/senha.ts` e são usadas por `src/routes/auth.tsx`:
 
-- **Cadastro e redefinição de senha:** mínimo de 8 e máximo de 72 caracteres (limite do bcrypt usado pelo Supabase Auth).
+- **Cadastro e redefinição de senha:** mínimo de 8 caracteres e máximo de 72 bytes (limite do bcrypt usado pelo Supabase Auth; acentos ocupam 2 bytes e emojis 4). Senhas feitas só de espaços são recusadas.
 - **Login:** aceita qualquer senha não vazia. Contas criadas quando o mínimo era 6 caracteres continuam entrando; a regra nova só vale quando a senha é criada ou trocada.
 - **Senha fraca ou vazada:** quando o Supabase Auth recusa a senha, a tela mostra uma mensagem em português em vez do texto original em inglês.
 

@@ -41,3 +41,22 @@ test("traduz recusas de senha vazada ou fraca do Supabase", () => {
   );
   assert.equal(mensagemErroSenha("Invalid login credentials"), null);
 });
+
+test("limite de 72 é medido em bytes, como no Supabase", () => {
+  assert.equal(novaSenhaSchema.safeParse("a".repeat(72)).success, true);
+  // 40 "é" = 40 caracteres, mas 80 bytes.
+  assert.equal(novaSenhaSchema.safeParse("é".repeat(40)).success, false);
+  // 18 emojis = 18 caracteres, 72 bytes: no limite.
+  assert.equal(novaSenhaSchema.safeParse("🔒".repeat(18)).success, true);
+  assert.equal(novaSenhaSchema.safeParse("🔒".repeat(19)).success, false);
+  assert.equal(
+    credenciaisLoginSchema.safeParse({ email: "a@b.com", password: "é".repeat(40) }).success,
+    false,
+  );
+});
+
+test("senha nova só de espaços é recusada, espaços internos são aceitos", () => {
+  assert.equal(novaSenhaSchema.safeParse("        ").success, false);
+  assert.equal(novaSenhaSchema.safeParse(" \t  \n   ").success, false);
+  assert.equal(novaSenhaSchema.safeParse("minha senha boa").success, true);
+});
