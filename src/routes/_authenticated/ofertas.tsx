@@ -37,6 +37,7 @@ import type {
   ModoAgrupamento,
 } from "@/modules/ofertas/agrupamento-oferta";
 import type { FardoManual } from "@/modules/ofertas/fardos";
+import { semPrecoClube } from "@/modules/ofertas/processar-ofertas";
 import { LoadingState } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -120,12 +121,15 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
   );
 }
 
-type FiltroPendencia = "todas" | "pendentes" | "sem_imagem" | "sem_codigo" | "com_duvida";
+type FiltroPendencia =
+  "todas" | "pendentes" | "sem_imagem" | "sem_codigo" | "com_duvida" | "sem_preco_clube";
 
 function itemPrecisaRevisao(
   item: ReturnType<typeof useOfertas>["ofertas"][number],
   notaMinima: number,
 ) {
+  // Sem preço promocional não sai no Clube: não há revisão manual que libere.
+  if (semPrecoClube(item)) return true;
   if (item.revisadoManualmente) return false;
   const codigoPendente =
     !item.codigoRevisadoManualmente &&
@@ -178,6 +182,7 @@ function PainelPendencias({
           (Boolean(item.motivoRevisao) || item.nota < notaMinima),
       ).length,
     ],
+    ["sem_preco_clube", "Sem preço clube", ofertas.filter(semPrecoClube).length],
   ];
 
   return (
@@ -401,6 +406,7 @@ function TabelaOfertas({
   const [pagina, setPagina] = useState(1);
   const ofertasVisiveis = ofertas.filter((item) => {
     if (filtroPendencia === "pendentes") return itemPrecisaRevisao(item, notaMinima);
+    if (filtroPendencia === "sem_preco_clube") return semPrecoClube(item);
     if (filtroPendencia === "sem_imagem")
       return !item.revisadoManualmente && !item.imagemRevisadaManualmente && !item.imagem?.trim();
     if (filtroPendencia === "sem_codigo")
@@ -453,7 +459,7 @@ function TabelaOfertas({
             return (
               <TableRow
                 key={`${item.nome}-${item.origemId ?? ""}-${index}`}
-                className={`${itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
+                className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("input,button,select")) return;
                   if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
@@ -498,8 +504,24 @@ function TabelaOfertas({
                   )}
                 </TableCell>
                 <TableCell>{Math.round(item.nota * 100)}%</TableCell>
-                <TableCell>{item.preco ?? "—"}</TableCell>
-                <TableCell>{item.limite ?? "—"}</TableCell>
+                <TableCell>
+                  {item.preco ?? "—"}
+                  {semPrecoClube(item) ? (
+                    <span className="mt-1 block text-[11px] font-medium text-destructive">
+                      Sem preço clube
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell>
+                  {item.limite ?? (
+                    <span
+                      className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
+                      title="A planilha não traz limite: a oferta sai sem limite por cliente."
+                    >
+                      sem limite
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell>{item.unidade}</TableCell>
                 <TableCell className="offers-table__remove-cell">
                   <CodigoInput

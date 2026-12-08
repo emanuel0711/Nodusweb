@@ -296,6 +296,11 @@ tbody tr:hover {
     box-shadow 140ms ease;
 }
 
+/* Oferta sem preço promocional: faixa vermelha à esquerda, não sai no Clube. */
+.offers-table-wrap tbody tr.offers-row--sem-preco td:first-child {
+  box-shadow: inset 4px 0 0 var(--destructive);
+}
+
 .offers-table-wrap tbody tr:hover {
   box-shadow: inset 3px 0 0 var(--color-primary);
 }

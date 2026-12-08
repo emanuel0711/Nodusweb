@@ -2,7 +2,15 @@ import { lerPreco, normalizarTexto } from "@/shared/texto";
 import { limparCodigo } from "@/shared/codigos";
 import type { Produto } from "@/modules/catalogo/catalogo";
 import { valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
-import { aplicarRegras, ehPorQuilo, type RegraOferta } from "./regras-oferta";
+import {
+  aplicarRegras,
+  converterParaKg,
+  ehPorQuilo,
+  gramasDaFracaoDePreco,
+  lerPrecoPorKg,
+  semFracaoDePreco,
+  type RegraOferta,
+} from "./regras-oferta";
 import {
   selecionarCodigosOferta,
   codigoProduto,
@@ -59,6 +67,16 @@ export interface Oferta extends RegraOferta {
   fardoManual?: FardoManual;
 }
 
+/**
+ * Oferta sem preço promocional (coluna CLUBE / PRECO PROMOCIONAL vazia).
+ * Decisão do QA (Clube do Horti, item 3): a linha fica em vermelho na tabela e
+ * a exportação para o Clube é bloqueada até ela ser removida ou corrigida na
+ * planilha, para não sair um item pela metade.
+ */
+export function semPrecoClube(oferta: Pick<Oferta, "precoClube">): boolean {
+  return oferta.precoClube == null || !(oferta.precoClube > 0);
+}
+
 export function itemComEstoqueZerado(item: Oferta): boolean {
   return (
     item.codigos.length > 0 &&
@@ -105,8 +123,11 @@ export function cruzarOferta(
 ): Oferta | null {
   const nome = nomeAlternativo ?? String(valorDoCampo(linha, NOMES) || "").trim();
   if (!nome) return null;
-  const preco = lerPreco(valorExato(linha, PRECOS)),
+  let preco = lerPreco(valorExato(linha, PRECOS)),
     precoClube = lerPreco(valorExato(linha, PRECOS_CLUBE));
+  // "ALHO A GRANEL A CADA 100G": o 100G é a fração do preço, não o tamanho.
+  const gramasDoPreco = gramasDaFracaoDePreco(nome);
+  const nomeBusca = semFracaoDePreco(nome);
   const limiteBruto = String(
     valorDoCampo(linha, ["Limite por cliente", "Limite por CPF", "LIMITE", "Limite"]) ?? "",
   ).trim();
@@ -129,7 +150,7 @@ export function cruzarOferta(
     base = catalogo.filter((p) => limparCodigo(p.internal_code) === limparCodigo(internoOrigem));
   let porQuilo = ehPorQuilo(nome, limiteBruto, "", "");
   let { selecao, fardo } = selecionarComFardos(
-    nome,
+    nomeBusca,
     base,
     porQuilo,
     excecoes,
@@ -143,7 +164,13 @@ export function cruzarOferta(
     selecao.motivo?.startsWith("Nenhum código")
   ) {
     const porPeso = base.filter((p) => /^(kg|quilo|quilograma)$/i.test(p.unit ?? ""));
-    const alternativa = selecionarCodigosOferta(nome, porPeso, true, excecoes, precoClube ?? preco);
+    const alternativa = selecionarCodigosOferta(
+      nomeBusca,
+      porPeso,
+      true,
+      excecoes,
+      precoClube ?? preco,
+    );
     if (alternativa.codigos.length) {
       selecao = alternativa;
       fardo = null;
@@ -152,6 +179,17 @@ export function cruzarOferta(
   }
   const itemComImagem = selecao.produtos.find((produto) => produto.image_url?.trim());
   const item = itemComImagem ?? selecao.produtos[0];
+  // O Clube recebe preço por Kg: converte quando a planilha trouxe o preço da fração.
+  let motivoPreco: string | null = null;
+  if (gramasDoPreco) {
+    const referencia = selecao.produtos.find((p) => (p.unit_price ?? 0) > 0)?.unit_price;
+    const leitura = lerPrecoPorKg(preco ?? precoClube, gramasDoPreco, referencia);
+    if (leitura.porFracao) {
+      preco = converterParaKg(preco, gramasDoPreco);
+      precoClube = converterParaKg(precoClube, gramasDoPreco);
+    } else if (leitura.duvida)
+      motivoPreco = `Preço "a cada ${gramasDoPreco}g" sem preço de referência no catálogo: confira se é por Kg.`;
+  }
   const candidatos = selecao.candidatos ?? selecao.produtos;
   const regras = aplicarRegras(
     nome,
@@ -180,7 +218,7 @@ export function cruzarOferta(
         .filter((v, i, a) => a.indexOf(v) === i)
         .join(" / ") || null,
     nota: selecao.nota,
-    motivoRevisao: selecao.motivo,
+    motivoRevisao: selecao.motivo ?? motivoPreco,
     linhaOrigem: linha,
     nomesPorCodigo: Object.fromEntries(
       candidatos

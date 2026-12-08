@@ -20,6 +20,8 @@ export function extrairNumeroLimite(valor: unknown): number | null {
  * Multiplicador padrão de um fardo aberto, em unidades avulsas.
  *
  * - Powerade: 6
+ * - Cerveja 473ml (latão): 12 (decisão do QA, só para cerveja: energético 473ml segue 6)
+ * - Água 500ml: 12 (decisão do QA)
  * - Chopp 1L: 6
  * - Energético 473ml: 6
  * - Refri 3L: 6
@@ -32,8 +34,13 @@ export function extrairNumeroLimite(valor: unknown): number | null {
 export function unidadesPorFardo(nome: string): number {
   const texto = normalizarTexto(nome);
   if (/\bpowerade\b/.test(texto)) return 6;
+  if (/\b(?:cerveja|cerv)\b/.test(texto) && /\b473\s?ml\b/.test(texto)) return 12;
+  if (/\bagua\b/.test(texto) && /\b500\s?ml\b/.test(texto)) return 12;
   if (/\b(?:chopp|chope)\b/.test(texto) && /\b1\s?l\b|\b1000\s?ml\b/.test(texto)) return 6;
-  if (/\benergetico\b|\bred horse\b|\bmonster\b|\bred bull\b/.test(texto) && /\b473\b/.test(texto))
+  if (
+    /\benergetico\b|\bred horse\b|\bmonster\b|\bred bull\b/.test(texto) &&
+    /\b473(?:\s?ml)?\b/.test(texto)
+  )
     return 6;
   if (/\b3\s?l\b|\b3000\s?ml\b/.test(texto)) return 6;
   if (/\b2\s?l\b|\b2000\s?ml\b/.test(texto)) return 8;
@@ -69,7 +76,8 @@ export function ehPorQuilo(
   )
     return true;
   if (/\d+(?:[.,]\d+)?\s*(kg|g|ml|l)\b/i.test(nome)) return false;
-  if (/\bkg\b|\bkilo\b|\bquilo\b|\bquilograma\b/.test(normalizarTexto(limiteTexto))) return true;
+  // "LIMITE DE 06KG POR": o KG costuma vir colado ao número e o texto pode vir cortado.
+  if (/(?:\b|\d)(?:kg|kilo|quilo|quilograma)s?\b/.test(normalizarTexto(limiteTexto))) return true;
   if (
     /\bfardo\b|\bfardos\b|\bfd\b|\bund\b|\bunidade\b|\bun\b|\bcx\b|\bcaixa\b|\bpct\b|\bpcte\b/.test(
       texto,
@@ -79,6 +87,52 @@ export function ehPorQuilo(
   const interno = String(codigoInterno ?? "").trim();
   const barras = String(ean ?? "").replace(/\D/g, "");
   return !barras && /^\d{1,7}$/.test(interno);
+}
+
+/**
+ * Ofertas "A CADA 100G" (também "CADA 100 G", "POR 100G"): a planilha pode trazer
+ * o preço dessa fração, mas a exportação para o Clube precisa do preço por Kg.
+ */
+const FRACAO_DO_PRECO = /\b(?:a\s+)?(?:cada|por)\s+(\d{2,3})\s*(?:g|gr|grs|gramas)\b/i;
+
+/** Gramas da fração de preço declarada no nome (100 em "A CADA 100G"), ou null. */
+export function gramasDaFracaoDePreco(nome: string): number | null {
+  const gramas = Number(normalizarTexto(nome).match(FRACAO_DO_PRECO)?.[1]);
+  return Number.isInteger(gramas) && gramas > 0 && gramas < 1000 ? gramas : null;
+}
+
+/** Tira "A CADA 100G" do nome para o cruzamento: 100g é a fração do preço, não o tamanho. */
+export function semFracaoDePreco(nome: string): string {
+  return gramasDaFracaoDePreco(nome)
+    ? normalizarTexto(nome).replace(FRACAO_DO_PRECO, " ").replace(/\s+/g, " ").trim()
+    : nome;
+}
+
+/**
+ * Decide se o preço de uma oferta "A CADA 100G" já é por Kg ou é da fração.
+ *
+ * Regra global (QA Clube do Horti, item 2): compara o preço com o preço por Kg
+ * do catálogo e fica com a leitura mais próxima dele, em razão (log). Ex.: alho
+ * a R$ 38,99/kg no catálogo: R$ 22,90 fica como está (já é por Kg); R$ 2,29
+ * vira 2,29 x 10 = R$ 22,90/kg. O fator é 1000 / gramas e o resultado é
+ * arredondado para centavos (Math.round), sem somar 0,09. Sem preço de
+ * referência, mantém o valor e pede conferência (`duvida`).
+ */
+export function lerPrecoPorKg(
+  preco: number | null,
+  gramas: number,
+  referenciaKg: number | null | undefined,
+): { porFracao: boolean; duvida: boolean } {
+  if (preco == null || preco <= 0) return { porFracao: false, duvida: false };
+  if (referenciaKg == null || !(referenciaKg > 0)) return { porFracao: false, duvida: true };
+  const fator = 1000 / gramas;
+  const distancia = (valor: number) => Math.abs(Math.log(valor / referenciaKg));
+  return { porFracao: distancia(preco * fator) < distancia(preco), duvida: false };
+}
+
+/** Converte o preço de uma fração (ex.: 100 g) para Kg, em centavos exatos. */
+export function converterParaKg(preco: number | null, gramas: number): number | null {
+  return preco == null ? null : Math.round(preco * (1000 / gramas) * 100) / 100;
 }
 
 export interface RegraOferta {
