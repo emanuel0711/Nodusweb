@@ -16,18 +16,30 @@ export function extrairNumeroLimite(valor: unknown): number | null {
   return Number.isFinite(resultado) ? resultado : null;
 }
 
-/** Quantidade de unidades em um fardo, conforme o tamanho e a família do produto. */
+/**
+ * Multiplicador padrão de um fardo aberto, em unidades avulsas.
+ *
+ * - Powerade: 6
+ * - Chopp 1L: 6
+ * - Energético 473ml: 6
+ * - Refri 3L: 6
+ * - Refri 2L: 8
+ * - Refri 1,5L: 6
+ * - Refri 200ml: 12
+ * - Latas (269ml, 350ml, 473ml...): 12
+ * - Demais bebidas: 12
+ */
 export function unidadesPorFardo(nome: string): number {
   const texto = normalizarTexto(nome);
-  const tamanho473 = /\b473\s?ml\b|\b473\b/.test(texto);
-  const tamanho330 = /\b(330|350|355)\s?ml\b|\b(330|350|355)\b/.test(texto);
-  if (/\benergetico\b|\bred horse\b|\bmonster\b|\bred bull\b/.test(texto) && tamanho473) return 6;
-  if (/\bcerveja\b|\bbeer\b/.test(texto)) {
-    if (tamanho473) return 12;
-    if (tamanho330) return 24;
-  }
+  if (/\bpowerade\b/.test(texto)) return 6;
+  if (/\b(?:chopp|chope)\b/.test(texto) && /\b1\s?l\b|\b1000\s?ml\b/.test(texto)) return 6;
+  if (/\benergetico\b|\bred horse\b|\bmonster\b|\bred bull\b/.test(texto) && /\b473\b/.test(texto))
+    return 6;
+  if (/\b3\s?l\b|\b3000\s?ml\b/.test(texto)) return 6;
   if (/\b2\s?l\b|\b2000\s?ml\b/.test(texto)) return 8;
-  if (/\b1\s?5\s?l\b|\b1500\s?ml\b/.test(texto)) return 6;
+  if (/\b1\s5\s?l\b|\b1500\s?ml\b/.test(texto)) return 6;
+  if (/\b200\s?ml\b/.test(texto)) return 12;
+  if (/\b(?:lata|latas|lt)\b|\b(?:269|310|330|350|355|473)\s?ml\b/.test(texto)) return 12;
   return 12;
 }
 
@@ -75,13 +87,19 @@ export interface RegraOferta {
   limite: number | null;
 }
 
-/** Aplica todas as regras de unidade e limite em um único ponto do sistema. */
+/**
+ * Aplica todas as regras de unidade e limite em um único ponto do sistema.
+ * Um limite em fardos ("2 fardos", "1 cx") é convertido em unidades pelo
+ * multiplicador do fardo; no fardo fechado (`unidadesFardo = 1`) não há conversão.
+ */
 export function aplicarRegras(
   nome: string,
   limiteBruto: unknown,
   codigoInterno: string,
   ean: string,
   unidadeCatalogo = "",
+  /** Unidades do sistema por fardo; 1 quando o SKU é o fardo fechado. */
+  unidadesFardo?: number,
 ): RegraOferta {
   const limiteTexto = String(limiteBruto ?? "").trim();
   const porQuilo = ehPorQuilo(nome, limiteTexto, codigoInterno, ean, unidadeCatalogo);
@@ -89,7 +107,7 @@ export function aplicarRegras(
   if (numero == null) return { porQuilo, unidade: porQuilo ? "Kg" : "Unidade", limite: null };
   const normalizado = normalizarTexto(limiteTexto);
   const ehFardo = /\bfardo\b|\bfardos\b|\bfd\b|\bcaixa\b|\bcx\b/.test(normalizado);
-  const limite = ehFardo ? numero * unidadesPorFardo(nome) : numero;
+  const limite = ehFardo ? numero * (unidadesFardo ?? unidadesPorFardo(nome)) : numero;
   return {
     porQuilo,
     unidade: porQuilo ? "Kg" : "Unidade",

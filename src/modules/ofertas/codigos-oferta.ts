@@ -439,7 +439,7 @@ function vinhoCompativel(nome: string, descricao: string): boolean {
   return castasDesejadas.every((casta) => produto.split(" ").includes(casta));
 }
 
-function saboresSolicitados(nome: string): boolean {
+export function saboresSolicitados(nome: string): boolean {
   const texto = semExcecoes(nome);
   if (/\bsabores\b/.test(texto)) return true;
   const variedadesMencionadas = texto

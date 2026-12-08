@@ -6,12 +6,19 @@ import { aplicarRegras, ehPorQuilo, type RegraOferta } from "./regras-oferta";
 import {
   selecionarCodigosOferta,
   codigoProduto,
-  separarVariantesOferta,
-  separarMarcasOferta,
   normalizarCodigos,
   extrairExcecoes,
   chaveBaseOferta,
 } from "./codigos-oferta";
+import {
+  classificarAgrupamento,
+  nomesSeparadosDaOferta,
+  MOTIVO_AGRUPAMENTO_MANUAL,
+  MOTIVO_SEPARACAO_MANUAL,
+  type ClassificacaoAgrupamento,
+  type ModoAgrupamento,
+} from "./agrupamento-oferta";
+import { selecionarComFardos, type FardoManual, type InfoFardo } from "./fardos";
 
 export interface Oferta extends RegraOferta {
   nome: string;
@@ -39,6 +46,17 @@ export interface Oferta extends RegraOferta {
     string,
     { nome: string; status: "incluido" | "descartado"; motivos: string[] }
   >;
+  /** Linha da planilha que originou a oferta; une as variantes separadas dela. */
+  origemId?: string;
+  /** Nome da linha antes de qualquer separação. */
+  nomeOriginal?: string;
+  modoAgrupamento?: ModoAgrupamento;
+  agrupamentoDetectado?: ClassificacaoAgrupamento;
+  motivoAgrupamento?: string;
+  /** Como a oferta foi lida em relação a fardos de bebida (fechado = 1 und). */
+  fardo?: InfoFardo;
+  /** Escolha manual de fardo; vence as regras automáticas e sobrevive a recálculos. */
+  fardoManual?: FardoManual;
 }
 
 export function itemComEstoqueZerado(item: Oferta): boolean {
@@ -73,11 +91,17 @@ function valorExato(linha: LinhaPlanilha, nomes: string[]): unknown {
   return null;
 }
 
+/**
+ * Cruza uma linha (ou um dos nomes separados dela) com o catálogo: códigos,
+ * imagem, preço, limite e unidade. Bebidas passam pelas regras de fardo de
+ * `fardos.ts`, que definem se o limite em fardos é multiplicado.
+ */
 export function cruzarOferta(
   linha: LinhaPlanilha,
   catalogo: Produto[],
   nomeAlternativo?: string,
   excecoesAdicionais: string[][] = [],
+  fardoManual?: FardoManual,
 ): Oferta | null {
   const nome = nomeAlternativo ?? String(valorDoCampo(linha, NOMES) || "").trim();
   if (!nome) return null;
@@ -104,7 +128,14 @@ export function cruzarOferta(
   } else if (internoOrigem)
     base = catalogo.filter((p) => limparCodigo(p.internal_code) === limparCodigo(internoOrigem));
   let porQuilo = ehPorQuilo(nome, limiteBruto, "", "");
-  let selecao = selecionarCodigosOferta(nome, base, porQuilo, excecoes, precoClube ?? preco);
+  let { selecao, fardo } = selecionarComFardos(
+    nome,
+    base,
+    porQuilo,
+    excecoes,
+    precoClube ?? preco,
+    fardoManual,
+  );
   if (
     !selecao.codigos.length &&
     !eanOrigem &&
@@ -115,6 +146,7 @@ export function cruzarOferta(
     const alternativa = selecionarCodigosOferta(nome, porPeso, true, excecoes, precoClube ?? preco);
     if (alternativa.codigos.length) {
       selecao = alternativa;
+      fardo = null;
       porQuilo = true;
     }
   }
@@ -127,6 +159,7 @@ export function cruzarOferta(
     porQuilo ? (selecao.codigos[0] ?? "") : "",
     porQuilo ? "" : (selecao.codigos[0] ?? ""),
     porQuilo ? "KG" : "UN",
+    fardo?.unidadesPorFardo,
   );
   return {
     nome,
@@ -165,8 +198,30 @@ export function cruzarOferta(
         .filter(([codigo]) => Boolean(codigo)),
     ),
     ...(selecao.decisoesPorCodigo ? { decisoesPorCodigo: selecao.decisoesPorCodigo } : {}),
+    ...(fardo ? { fardo } : {}),
+    ...(fardoManual ? { fardoManual } : {}),
   };
 }
+/** Une duas ofertas em uma, somando códigos únicos e mantendo a menor nota. */
+function mesclarOfertas(anterior: Oferta | undefined, oferta: Oferta): Oferta {
+  const codigos = normalizarCodigos([...(anterior?.codigos ?? []), ...oferta.codigos]);
+  return {
+    ...(anterior ?? oferta),
+    codigos,
+    codigo: codigos.join(";"),
+    nomesPorCodigo: { ...anterior?.nomesPorCodigo, ...oferta.nomesPorCodigo },
+    imagemPorCodigo: { ...anterior?.imagemPorCodigo, ...oferta.imagemPorCodigo },
+    estoquePorCodigo: { ...anterior?.estoquePorCodigo, ...oferta.estoquePorCodigo },
+    decisoesPorCodigo: { ...anterior?.decisoesPorCodigo, ...oferta.decisoesPorCodigo },
+    nota: Math.min(anterior?.nota ?? 1, oferta.nota),
+    motivoRevisao: anterior?.motivoRevisao || oferta.motivoRevisao || null,
+  };
+}
+
+/**
+ * Junta linhas irmãs da mesma oferta base, com mesmo preço, limite e exceções.
+ * Ofertas com códigos editados ou sem código nunca são fundidas.
+ */
 export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
   const grupos = new Map<string, Oferta>();
   for (const oferta of ofertas) {
@@ -182,32 +237,174 @@ export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
             oferta.unidade,
             oferta.excecoes,
           ]);
-    const anterior = grupos.get(chave);
-    const codigos = normalizarCodigos([...(anterior?.codigos ?? []), ...oferta.codigos]);
-    grupos.set(chave, {
-      ...(anterior ?? oferta),
-      codigos,
-      codigo: codigos.join(";"),
-      nomesPorCodigo: { ...anterior?.nomesPorCodigo, ...oferta.nomesPorCodigo },
-      imagemPorCodigo: { ...anterior?.imagemPorCodigo, ...oferta.imagemPorCodigo },
-      estoquePorCodigo: { ...anterior?.estoquePorCodigo, ...oferta.estoquePorCodigo },
-      decisoesPorCodigo: { ...anterior?.decisoesPorCodigo, ...oferta.decisoesPorCodigo },
-      nota: Math.min(anterior?.nota ?? 1, oferta.nota),
-      motivoRevisao: anterior?.motivoRevisao || oferta.motivoRevisao || null,
-    });
+    grupos.set(chave, mesclarOfertas(grupos.get(chave), oferta));
   }
   return [...grupos.values()];
 }
-function processarLinha(linha: LinhaPlanilha, catalogo: Produto[]): Oferta[] {
-  const nome = String(valorDoCampo(linha, NOMES) || "").trim();
-  return separarVariantesOferta(nome)
-    .flatMap((n) => separarMarcasOferta(n, catalogo))
-    .map((n) => cruzarOferta(linha, catalogo, n))
+
+/**
+ * Cruza uma linha da planilha respeitando o modo de agrupamento.
+ * "auto" e "split" separam variantes explícitas; "grouped" reúne os códigos
+ * de todas elas em uma única oferta com o nome original.
+ */
+export function cruzarLinhaComAgrupamento(
+  linha: LinhaPlanilha,
+  catalogo: Produto[],
+  origemId: string,
+  modo: ModoAgrupamento = "auto",
+  nomeOriginal = String(valorDoCampo(linha, NOMES) || "").trim(),
+  fardoManual?: FardoManual,
+): Oferta[] {
+  if (!nomeOriginal) return [];
+  const separadas = nomesSeparadosDaOferta(nomeOriginal, catalogo)
+    .map((nome) => cruzarOferta(linha, catalogo, nome, [], fardoManual))
     .filter((o): o is Oferta => o !== null);
+  const metadados = (classificacao: ClassificacaoAgrupamento, motivo: string): Partial<Oferta> => ({
+    origemId,
+    nomeOriginal,
+    modoAgrupamento: modo,
+    agrupamentoDetectado: classificacao,
+    motivoAgrupamento: motivo,
+  });
+
+  if (modo === "grouped" && separadas.length > 1) {
+    const unida = separadas.reduce<Oferta | undefined>(mesclarOfertas, undefined)!;
+    const encontrado = [...new Set(separadas.map((o) => o.encontrado).filter(Boolean))];
+    return [
+      {
+        ...unida,
+        nome: nomeOriginal,
+        imagem: separadas.find((o) => o.imagem)?.imagem ?? "",
+        encontrado: encontrado.join(" / ") || null,
+        ...metadados("grouped", MOTIVO_AGRUPAMENTO_MANUAL),
+      },
+    ];
+  }
+
+  const lida = classificarAgrupamento(nomeOriginal, separadas);
+  // Um fardo que o catálogo não confirma com segurança vai para "Revisar separação".
+  const fardoAmbiguo = separadas.find((o) => o.fardo?.ambiguo)?.fardo?.ambiguo;
+  const { classificacao, motivo } = fardoAmbiguo
+    ? { classificacao: "review" as const, motivo: fardoAmbiguo }
+    : lida;
+  const motivoFinal =
+    modo === "split" && separadas.length > 1
+      ? MOTIVO_SEPARACAO_MANUAL
+      : modo === "grouped"
+        ? MOTIVO_AGRUPAMENTO_MANUAL
+        : motivo;
+  return separadas.map((oferta) => ({
+    ...oferta,
+    ...metadados(classificacao, motivoFinal),
+    motivoRevisao:
+      oferta.motivoRevisao || (classificacao === "review" && modo === "auto" ? motivo : null),
+  }));
+}
+
+/**
+ * Troca o modo de agrupamento de uma oferta e de suas irmãs da mesma linha.
+ * Retorna a lista atualizada ou um erro quando não é possível separar.
+ */
+export function alterarAgrupamentoOfertas(
+  ofertas: Oferta[],
+  alvo: Oferta,
+  modo: ModoAgrupamento,
+  catalogo: Produto[],
+): { ofertas: Oferta[]; novas: Oferta[]; erro?: string } {
+  const indice = ofertas.indexOf(alvo);
+  if (indice < 0) return { ofertas, novas: [] };
+  const origemId = alvo.origemId ?? `manual-${indice}-${Date.now()}`;
+  const nomeOriginal = alvo.nomeOriginal ?? alvo.nome;
+  const linha: LinhaPlanilha = alvo.linhaOrigem ?? {
+    PRODUTO: nomeOriginal,
+    OFERTA: alvo.preco,
+    CLUBE: alvo.precoClube,
+    LIMITE: alvo.limiteBruto,
+  };
+  const novas = cruzarLinhaComAgrupamento(
+    linha,
+    catalogo,
+    origemId,
+    modo,
+    nomeOriginal,
+    alvo.fardoManual,
+  );
+  if (modo === "split" && novas.length < 2)
+    return {
+      ofertas,
+      novas: [],
+      erro: "Não encontrei produtos distintos suficientes para separar esta oferta com segurança.",
+    };
+  if (!novas.length) return { ofertas, novas: [] };
+  const irmas = new Set(
+    alvo.origemId ? ofertas.filter((o) => o.origemId === alvo.origemId) : [alvo],
+  );
+  const primeiro = ofertas.findIndex((o) => irmas.has(o));
+  const resultado = ofertas.filter((o) => !irmas.has(o));
+  resultado.splice(primeiro, 0, ...novas);
+  return { ofertas: resultado, novas };
+}
+
+/**
+ * Aplica (ou remove, com `null`) a escolha manual de fardo de uma oferta.
+ * Recalcula códigos e limite com a escolha, preserva os dados de agrupamento
+ * e tira a linha de "Revisar separação" quando a dúvida era só do fardo.
+ */
+export function aplicarFardoManual(
+  oferta: Oferta,
+  escolha: FardoManual | null,
+  catalogo: Produto[],
+): Oferta {
+  const linha: LinhaPlanilha = {
+    ...oferta.linhaOrigem,
+    PRODUTO: oferta.nome,
+    OFERTA: oferta.preco,
+    CLUBE: oferta.precoClube,
+    LIMITE: oferta.limiteBruto,
+  };
+  const recalculada = cruzarOferta(
+    linha,
+    catalogo,
+    oferta.nome,
+    oferta.excecoes,
+    escolha ?? undefined,
+  );
+  if (!recalculada) return oferta;
+  const duvidaEraDoFardo =
+    oferta.agrupamentoDetectado === "review" &&
+    Boolean(oferta.fardo?.ambiguo) &&
+    oferta.motivoAgrupamento === oferta.fardo?.ambiguo;
+  const novaDuvida = recalculada.fardo?.ambiguo;
+  const { fardoManual: _anterior, ...semEscolha } = recalculada;
+  return {
+    ...semEscolha,
+    ...(escolha ? { fardoManual: escolha } : {}),
+    imagem: oferta.imagem || recalculada.imagem,
+    ...(oferta.origemId ? { origemId: oferta.origemId } : {}),
+    ...(oferta.nomeOriginal ? { nomeOriginal: oferta.nomeOriginal } : {}),
+    ...(oferta.modoAgrupamento ? { modoAgrupamento: oferta.modoAgrupamento } : {}),
+    agrupamentoDetectado: novaDuvida
+      ? "review"
+      : duvidaEraDoFardo
+        ? "single"
+        : (oferta.agrupamentoDetectado ?? "single"),
+    motivoAgrupamento: novaDuvida
+      ? novaDuvida
+      : duvidaEraDoFardo
+        ? "Fardo definido manualmente."
+        : (oferta.motivoAgrupamento ?? ""),
+    motivoRevisao: recalculada.motivoRevisao || novaDuvida || null,
+  };
+}
+
+function processarLinha(linha: LinhaPlanilha, catalogo: Produto[], indice: number): Oferta[] {
+  return cruzarLinhaComAgrupamento(linha, catalogo, `linha-${indice}`);
 }
 
 export function processarLinhasOfertas(linhas: LinhaPlanilha[], catalogo: Produto[]): Oferta[] {
-  return agruparOfertasIrmas(linhas.flatMap((linha) => processarLinha(linha, catalogo)));
+  return agruparOfertasIrmas(
+    linhas.flatMap((linha, indice) => processarLinha(linha, catalogo, indice)),
+  );
 }
 
 /** Preserva o contrato síncrono e cede a thread entre linhas na importação da UI. */
@@ -217,11 +414,11 @@ export async function processarLinhasOfertasEmLotes(
   signal?: AbortSignal,
 ): Promise<Oferta[]> {
   const ofertas: Oferta[] = [];
-  for (const linha of linhas) {
+  for (const [indice, linha] of linhas.entries()) {
     signal?.throwIfAborted();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     signal?.throwIfAborted();
-    ofertas.push(...processarLinha(linha, catalogo));
+    ofertas.push(...processarLinha(linha, catalogo, indice));
   }
   return agruparOfertasIrmas(ofertas);
 }
