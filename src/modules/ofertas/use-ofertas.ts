@@ -14,9 +14,11 @@ import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
 
 import type { ModoAgrupamento } from "./agrupamento-oferta";
+import type { FardoManual } from "./fardos";
 import {
   processarLinhasOfertasEmLotes,
   alterarAgrupamentoOfertas,
+  aplicarFardoManual,
   cruzarLinhaComAgrupamento,
   cruzarOferta,
   validarCodigosNoCatalogo,
@@ -407,6 +409,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
       oferta.origemId,
       "grouped",
       oferta.nomeOriginal,
+      oferta.fardoManual,
     );
     if (unida && !oferta.codigosEditados)
       return { ...unida, imagem: oferta.imagem || unida.imagem };
@@ -428,6 +431,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     catalogo,
     oferta.nome,
     oferta.excecoes,
+    oferta.fardoManual,
   );
   if (!atualizada) return oferta;
   const conferida = { ...atualizada, ...agrupamento, imagem: oferta.imagem || atualizada.imagem };
@@ -645,6 +649,21 @@ export function useOfertas(usuarioId: string) {
     setModalVisualizacao((aberta) => (aberta === alvo ? null : aberta));
   }
 
+  /** Grava a escolha manual de fardo (ou volta ao automático com `null`). */
+  async function alterarFardo(alvo: Oferta, escolha: FardoManual | null) {
+    let catalogo: Produto[];
+    try {
+      catalogo = await carregarTodosProdutos();
+    } catch {
+      toast.error("Não foi possível carregar o catálogo para recalcular o fardo.");
+      return;
+    }
+    if (!montado.current) return;
+    const atualizada = aplicarFardoManual(alvo, escolha, catalogo);
+    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? atualizada : oferta)));
+    setModalVisualizacao((aberta) => (aberta === alvo ? atualizada : aberta));
+  }
+
   async function processar(arquivo: File) {
     if (processamentoEmCurso.current) return;
     processamentoEmCurso.current = true;
@@ -797,6 +816,7 @@ export function useOfertas(usuarioId: string) {
     ).length,
     alterar,
     alterarAgrupamento,
+    alterarFardo,
     remover,
     limparOfertas,
     setModalAberto,

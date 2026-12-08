@@ -18,7 +18,7 @@ import {
   type ClassificacaoAgrupamento,
   type ModoAgrupamento,
 } from "./agrupamento-oferta";
-import { selecionarComFardos, type InfoFardo } from "./fardos";
+import { selecionarComFardos, type FardoManual, type InfoFardo } from "./fardos";
 
 export interface Oferta extends RegraOferta {
   nome: string;
@@ -55,6 +55,8 @@ export interface Oferta extends RegraOferta {
   motivoAgrupamento?: string;
   /** Como a oferta foi lida em relação a fardos de bebida (fechado = 1 und). */
   fardo?: InfoFardo;
+  /** Escolha manual de fardo; vence as regras automáticas e sobrevive a recálculos. */
+  fardoManual?: FardoManual;
 }
 
 export function itemComEstoqueZerado(item: Oferta): boolean {
@@ -99,6 +101,7 @@ export function cruzarOferta(
   catalogo: Produto[],
   nomeAlternativo?: string,
   excecoesAdicionais: string[][] = [],
+  fardoManual?: FardoManual,
 ): Oferta | null {
   const nome = nomeAlternativo ?? String(valorDoCampo(linha, NOMES) || "").trim();
   if (!nome) return null;
@@ -125,7 +128,14 @@ export function cruzarOferta(
   } else if (internoOrigem)
     base = catalogo.filter((p) => limparCodigo(p.internal_code) === limparCodigo(internoOrigem));
   let porQuilo = ehPorQuilo(nome, limiteBruto, "", "");
-  let { selecao, fardo } = selecionarComFardos(nome, base, porQuilo, excecoes, precoClube ?? preco);
+  let { selecao, fardo } = selecionarComFardos(
+    nome,
+    base,
+    porQuilo,
+    excecoes,
+    precoClube ?? preco,
+    fardoManual,
+  );
   if (
     !selecao.codigos.length &&
     !eanOrigem &&
@@ -189,6 +199,7 @@ export function cruzarOferta(
     ),
     ...(selecao.decisoesPorCodigo ? { decisoesPorCodigo: selecao.decisoesPorCodigo } : {}),
     ...(fardo ? { fardo } : {}),
+    ...(fardoManual ? { fardoManual } : {}),
   };
 }
 /** Une duas ofertas em uma, somando códigos únicos e mantendo a menor nota. */
@@ -242,10 +253,11 @@ export function cruzarLinhaComAgrupamento(
   origemId: string,
   modo: ModoAgrupamento = "auto",
   nomeOriginal = String(valorDoCampo(linha, NOMES) || "").trim(),
+  fardoManual?: FardoManual,
 ): Oferta[] {
   if (!nomeOriginal) return [];
   const separadas = nomesSeparadosDaOferta(nomeOriginal, catalogo)
-    .map((nome) => cruzarOferta(linha, catalogo, nome))
+    .map((nome) => cruzarOferta(linha, catalogo, nome, [], fardoManual))
     .filter((o): o is Oferta => o !== null);
   const metadados = (classificacao: ClassificacaoAgrupamento, motivo: string): Partial<Oferta> => ({
     origemId,
@@ -309,7 +321,14 @@ export function alterarAgrupamentoOfertas(
     CLUBE: alvo.precoClube,
     LIMITE: alvo.limiteBruto,
   };
-  const novas = cruzarLinhaComAgrupamento(linha, catalogo, origemId, modo, nomeOriginal);
+  const novas = cruzarLinhaComAgrupamento(
+    linha,
+    catalogo,
+    origemId,
+    modo,
+    nomeOriginal,
+    alvo.fardoManual,
+  );
   if (modo === "split" && novas.length < 2)
     return {
       ofertas,
@@ -324,6 +343,58 @@ export function alterarAgrupamentoOfertas(
   const resultado = ofertas.filter((o) => !irmas.has(o));
   resultado.splice(primeiro, 0, ...novas);
   return { ofertas: resultado, novas };
+}
+
+/**
+ * Aplica (ou remove, com `null`) a escolha manual de fardo de uma oferta.
+ * Recalcula códigos e limite com a escolha, preserva os dados de agrupamento
+ * e tira a linha de "Revisar separação" quando a dúvida era só do fardo.
+ */
+export function aplicarFardoManual(
+  oferta: Oferta,
+  escolha: FardoManual | null,
+  catalogo: Produto[],
+): Oferta {
+  const linha: LinhaPlanilha = {
+    ...oferta.linhaOrigem,
+    PRODUTO: oferta.nome,
+    OFERTA: oferta.preco,
+    CLUBE: oferta.precoClube,
+    LIMITE: oferta.limiteBruto,
+  };
+  const recalculada = cruzarOferta(
+    linha,
+    catalogo,
+    oferta.nome,
+    oferta.excecoes,
+    escolha ?? undefined,
+  );
+  if (!recalculada) return oferta;
+  const duvidaEraDoFardo =
+    oferta.agrupamentoDetectado === "review" &&
+    Boolean(oferta.fardo?.ambiguo) &&
+    oferta.motivoAgrupamento === oferta.fardo?.ambiguo;
+  const novaDuvida = recalculada.fardo?.ambiguo;
+  const { fardoManual: _anterior, ...semEscolha } = recalculada;
+  return {
+    ...semEscolha,
+    ...(escolha ? { fardoManual: escolha } : {}),
+    imagem: oferta.imagem || recalculada.imagem,
+    ...(oferta.origemId ? { origemId: oferta.origemId } : {}),
+    ...(oferta.nomeOriginal ? { nomeOriginal: oferta.nomeOriginal } : {}),
+    ...(oferta.modoAgrupamento ? { modoAgrupamento: oferta.modoAgrupamento } : {}),
+    agrupamentoDetectado: novaDuvida
+      ? "review"
+      : duvidaEraDoFardo
+        ? "single"
+        : (oferta.agrupamentoDetectado ?? "single"),
+    motivoAgrupamento: novaDuvida
+      ? novaDuvida
+      : duvidaEraDoFardo
+        ? "Fardo definido manualmente."
+        : (oferta.motivoAgrupamento ?? ""),
+    motivoRevisao: recalculada.motivoRevisao || novaDuvida || null,
+  };
 }
 
 function processarLinha(linha: LinhaPlanilha, catalogo: Produto[], indice: number): Oferta[] {

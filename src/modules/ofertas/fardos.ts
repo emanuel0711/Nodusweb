@@ -20,6 +20,12 @@
  * para "Revisar separação".
  *
  * As regras só valem para bebidas; outros produtos seguem a seleção normal.
+ *
+ * **Escolha manual** ({@link FardoManual}): quando a regra automática não serve
+ * (ex.: cerveja 350ml em fardo de 24 em vez de 12, ou um fardo que deve ser
+ * tratado como fechado), o usuário escolhe na tabela. A escolha fica gravada na
+ * oferta, vence as heurísticas e é reaplicada sempre que a linha é recalculada
+ * (reabrir o rascunho, reagrupar).
  */
 import { normalizarTexto } from "@/shared/texto";
 import type { Produto } from "@/modules/catalogo/catalogo";
@@ -38,7 +44,16 @@ export interface InfoFardo {
   quantidadeInterna: number | null;
   /** Motivo para revisão quando o catálogo não confirma a leitura com segurança. */
   ambiguo?: string;
+  /** Verdadeiro quando a leitura veio da escolha manual do usuário. */
+  manual?: boolean;
 }
+
+/** Escolha manual do usuário para o fardo de uma oferta. */
+export type FardoManual =
+  /** O SKU é o fardo inteiro: 1 fardo = 1 und, sem multiplicar o limite. */
+  | { modo: "fechado" }
+  /** O fardo é aberto em unidades avulsas; `unidades` substitui o multiplicador padrão. */
+  | { modo: "avulso"; unidades?: number };
 
 const PALAVRAS_BEBIDA =
   /\b(?:refrig|refri|refrigerante|refrigerantes|cerv|cerveja|cervejas|chopp|chope|agua|suco|energetico|isotonico|powerade|gatorade|tonica|refresco|bebida|coca|guarana|pepsi|fanta|sprite|kuat|brahma|skol|heineken|antarctica|itaipava|budweiser|amstel|stella|lata|latas|lt)\b/;
@@ -183,9 +198,10 @@ export function selecionarComFardos(
   porQuilo: boolean,
   excecoes: string[][] = [],
   preco: number | null = null,
+  manual?: FardoManual,
 ): { selecao: SelecaoCodigos; fardo: InfoFardo | null } {
   const normal = () => selecionarCodigosOferta(nome, catalogo, porQuilo, excecoes, preco);
-  if (porQuilo || !ehBebida(nome)) return { selecao: normal(), fardo: null };
+  if (porQuilo || (!ehBebida(nome) && !manual)) return { selecao: normal(), fardo: null };
 
   const indice = indiceDeFardos(catalogo);
   const declarado = fardoDeclarado(nome);
@@ -196,6 +212,51 @@ export function selecionarComFardos(
     const selecao = selecionarCodigosOferta(nomeLimpo, lista, false, excecoes, preco);
     return selecao.codigos.length ? comProdutosOriginais(selecao, indice) : null;
   };
+
+  if (manual) return selecionarComEscolhaManual(manual);
+
+  /** A escolha do usuário vence as heurísticas; só pede revisão se o catálogo não tiver o que foi escolhido. */
+  function selecionarComEscolhaManual(escolha: FardoManual): {
+    selecao: SelecaoCodigos;
+    fardo: InfoFardo;
+  } {
+    const quantidadeDeclarada = declarado?.quantidade ?? null;
+    if (escolha.modo === "fechado") {
+      const fechado = selecionarFechados(quantidadeDeclarada) ?? selecionarFechados(null);
+      if (fechado)
+        return {
+          selecao: fechado,
+          fardo: {
+            tipo: "fechado",
+            unidadesPorFardo: 1,
+            quantidadeInterna: quantidadeDeclarada ?? quantidadeDosSelecionados(fechado, indice),
+            manual: true,
+          },
+        };
+      const avulso = selecionarCodigosOferta(nomeLimpo, indice.avulsos, false, excecoes, preco);
+      return {
+        selecao: avulso.codigos.length ? avulso : normal(),
+        fardo: {
+          tipo: "fechado",
+          unidadesPorFardo: 1,
+          quantidadeInterna: quantidadeDeclarada,
+          manual: true,
+          ambiguo:
+            "Você escolheu fardo fechado, mas o catálogo não tem o fardo cadastrado como um produto. Confira o código.",
+        },
+      };
+    }
+    const avulso = selecionarCodigosOferta(nomeLimpo, indice.avulsos, false, excecoes, preco);
+    return {
+      selecao: avulso.codigos.length ? avulso : normal(),
+      fardo: {
+        tipo: "avulso",
+        unidadesPorFardo: escolha.unidades ?? quantidadeDeclarada ?? unidadesPorFardo(nome),
+        quantidadeInterna: escolha.unidades ?? quantidadeDeclarada,
+        manual: true,
+      },
+    };
+  }
 
   if (declarado) {
     // 1º: o fardo fechado com a mesma quantidade — 1 fardo = 1 und.

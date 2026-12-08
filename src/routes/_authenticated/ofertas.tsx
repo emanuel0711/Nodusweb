@@ -36,6 +36,7 @@ import type {
   ClassificacaoAgrupamento,
   ModoAgrupamento,
 } from "@/modules/ofertas/agrupamento-oferta";
+import type { FardoManual } from "@/modules/ofertas/fardos";
 import { LoadingState } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -326,11 +327,71 @@ function ControleAgrupamento({
   );
 }
 
+const OPCOES_FARDO: Array<[string, string]> = [
+  ["auto", "Fardo: automático"],
+  ["fechado", "Fardo fechado (1 und)"],
+  ["avulso:6", "Fardo aberto: 6 und"],
+  ["avulso:8", "Fardo aberto: 8 und"],
+  ["avulso:12", "Fardo aberto: 12 und"],
+  ["avulso:24", "Fardo aberto: 24 und"],
+];
+
+function valorDoFardo(escolha: FardoManual | undefined): string {
+  if (!escolha) return "auto";
+  if (escolha.modo === "fechado") return "fechado";
+  return `avulso:${escolha.unidades ?? 12}`;
+}
+
+function escolhaDoFardo(valor: string): FardoManual | null {
+  if (valor === "fechado") return { modo: "fechado" };
+  if (valor.startsWith("avulso:")) return { modo: "avulso", unidades: Number(valor.slice(7)) };
+  return null;
+}
+
+/**
+ * Escolha manual do fardo de uma bebida. Aparece só quando as regras de fardo
+ * se aplicam e vence a leitura automática (ex.: cerveja 350ml em fardo de 24).
+ */
+function ControleFardo({
+  item,
+  alterarFardo,
+}: {
+  item: ReturnType<typeof useOfertas>["ofertas"][number];
+  alterarFardo: ReturnType<typeof useOfertas>["alterarFardo"];
+}) {
+  if (!item.fardo && !item.fardoManual) return null;
+  const automatico = item.fardo
+    ? item.fardo.tipo === "fechado"
+      ? "fechado (1 und)"
+      : `aberto: ${item.fardo.unidadesPorFardo} und`
+    : "";
+  return (
+    <select
+      aria-label="Fardo"
+      title={item.fardoManual ? "Escolha manual" : `Leitura automática: ${automatico}`}
+      value={valorDoFardo(item.fardoManual)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => void alterarFardo(item, escolhaDoFardo(e.target.value))}
+      className="mt-1 h-6 max-w-40 rounded border border-input bg-background px-1 text-[11px] font-normal outline-none"
+    >
+      {OPCOES_FARDO.map(([valor, rotulo]) => (
+        <option key={valor} value={valor}>
+          {valor === "auto" && automatico && !item.fardoManual
+            ? `${rotulo} (${automatico})`
+            : rotulo}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function TabelaOfertas({
   ofertas,
   notaMinima,
   alterar,
   alterarAgrupamento,
+  alterarFardo,
   remover,
   setModalVisualizacao,
   setSelecaoExpandida,
@@ -426,6 +487,7 @@ function TabelaOfertas({
                     {item.nome}
                   </span>
                   <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
+                  <ControleFardo item={item} alterarFardo={alterarFardo} />
                 </TableCell>
                 <TableCell className="w-[17%] max-w-56 break-words text-xs text-muted-foreground">
                   <span className="line-clamp-2" title={resumirProdutoDaOferta(item)}>
@@ -879,9 +941,10 @@ function DialogVisualizacao({
                 <Info
                   label="Fardo"
                   value={
-                    modalVisualizacao.fardo.tipo === "fechado"
+                    (modalVisualizacao.fardo.tipo === "fechado"
                       ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
-                      : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`
+                      : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`) +
+                    (modalVisualizacao.fardoManual ? " · escolha manual" : "")
                   }
                 />
               )}

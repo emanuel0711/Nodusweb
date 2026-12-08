@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { processarLinhasOfertas } from "../src/modules/ofertas/processar-ofertas.ts";
+import {
+  alterarAgrupamentoOfertas,
+  aplicarFardoManual,
+  cruzarOferta,
+  processarLinhasOfertas,
+} from "../src/modules/ofertas/processar-ofertas.ts";
 import { aplicarRegras, unidadesPorFardo } from "../src/modules/ofertas/regras-oferta.ts";
 import { ehBebida, fardoDeclarado, semFardo } from "../src/modules/ofertas/fardos.ts";
 import type { Produto } from "../src/modules/catalogo/catalogo.ts";
@@ -153,4 +158,69 @@ test("regras de fardo não se aplicam a produtos que não são bebida", () => {
     [produto("20", "FRALDA POM POM JUMBO G C/30")],
   );
   assert.equal(item?.fardo, undefined);
+});
+
+test("escolha manual: cerveja 350ml em fardo aberto de 24 vence a regra Lata = 12", () => {
+  const [item] = oferta("CERVEJA BRAHMA LATA 350ML", "2 fardos");
+  assert.equal(item?.limite, 24);
+  const manual = aplicarFardoManual(item!, { modo: "avulso", unidades: 24 }, catalogo);
+  assert.deepEqual(manual.codigos, [ean("1")]);
+  assert.equal(manual.limite, 48);
+  assert.equal(manual.fardo?.manual, true);
+  assert.deepEqual(manual.fardoManual, { modo: "avulso", unidades: 24 });
+  assert.equal(manual.origemId, item?.origemId);
+});
+
+test("escolha manual resolve o fardo ambíguo e tira a linha da revisão", () => {
+  const [item] = oferta("FARDO CERVEJA BRAHMA 350ML C/24", "1 fardo");
+  assert.equal(item?.agrupamentoDetectado, "review");
+
+  const fechado = aplicarFardoManual(item!, { modo: "fechado" }, catalogo);
+  assert.deepEqual(fechado.codigos, [ean("2")]);
+  assert.equal(fechado.limite, 1);
+  assert.equal(fechado.agrupamentoDetectado, "single");
+  assert.equal(fechado.motivoRevisao, null);
+
+  const aberto = aplicarFardoManual(item!, { modo: "avulso", unidades: 24 }, catalogo);
+  assert.deepEqual(aberto.codigos, [ean("1")]);
+  assert.equal(aberto.limite, 24);
+  assert.equal(aberto.agrupamentoDetectado, "single");
+});
+
+test("escolher fardo fechado sem cadastro fechado pede revisão", () => {
+  const [item] = oferta("GUARANA ANTARCTICA 2L", "2 fardos");
+  const manual = aplicarFardoManual(item!, { modo: "fechado" }, catalogo);
+  assert.equal(manual.limite, 2);
+  assert.equal(manual.agrupamentoDetectado, "review");
+  assert.match(manual.motivoRevisao ?? "", /fardo fechado/);
+});
+
+test("escolha manual sobrevive ao recálculo da linha e ao reagrupamento", () => {
+  const [item] = oferta("CERVEJA BRAHMA LATA 350ML", "1 fardo");
+  const manual = aplicarFardoManual(item!, { modo: "avulso", unidades: 24 }, catalogo);
+
+  // Recalcular a linha (como ao reabrir o rascunho) mantém a escolha.
+  const recalculada = cruzarOferta(
+    { ...manual.linhaOrigem, PRODUTO: manual.nome, LIMITE: manual.limiteBruto },
+    catalogo,
+    manual.nome,
+    manual.excecoes,
+    manual.fardoManual,
+  );
+  assert.equal(recalculada?.limite, 24);
+  assert.deepEqual(recalculada?.fardoManual, { modo: "avulso", unidades: 24 });
+
+  // Trocar o modo de agrupamento da linha também mantém a escolha.
+  const { ofertas } = alterarAgrupamentoOfertas([manual], manual, "auto", catalogo);
+  assert.equal(ofertas[0]?.limite, 24);
+  assert.deepEqual(ofertas[0]?.fardoManual, { modo: "avulso", unidades: 24 });
+});
+
+test("voltar ao automático remove a escolha manual", () => {
+  const [item] = oferta("CERVEJA BRAHMA LATA 350ML", "1 fardo");
+  const manual = aplicarFardoManual(item!, { modo: "avulso", unidades: 24 }, catalogo);
+  const automatico = aplicarFardoManual(manual, null, catalogo);
+  assert.equal(automatico.fardoManual, undefined);
+  assert.equal(automatico.fardo?.manual, undefined);
+  assert.equal(automatico.limite, 12);
 });

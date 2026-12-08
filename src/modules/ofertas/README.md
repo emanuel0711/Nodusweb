@@ -33,4 +33,8 @@ Um limite em fardos ("2 fardos", "1 cx") vira unidades conforme o fardo:
 
 Uma oferta de lata avulsa nunca recebe o código do fardo fechado. Uma oferta de fardo usa o fardo fechado com a mesma quantidade e, se ele não existir, a unidade avulsa. Vai para "Revisar separação" quando a quantidade citada difere do cadastro fechado ou do padrão, ou quando a oferta é avulsa e o catálogo só tem o fardo fechado.
 
+### Escolha manual do fardo
+
+Quando a regra automática não serve (ex.: cerveja 350ml vendida em fardo de 24, ou um fardo que deve contar como 1 und), a linha da bebida mostra um seletor de fardo na tabela: **automático**, **fardo fechado (1 und)** ou **fardo aberto com 6, 8, 12 ou 24 und**. A escolha fica em `fardoManual` na oferta e vence as heurísticas. Ela continua valendo quando a linha é recalculada (reabrir o rascunho, reagrupar) e tira a linha de "Revisar separação" quando a dúvida era só do fardo. Escolher fardo fechado sem o fardo cadastrado no catálogo mantém a linha em revisão. Voltar para "automático" remove a escolha.
+
 Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja [`docs/validacoes/VALIDACAO-EANS.md`](../../../docs/validacoes/VALIDACAO-EANS.md) para evidências e limitações.
