@@ -1,0 +1,244 @@
+/**
+ * Regressão com uma planilha real de ofertas (CLUBE DO HORTI 08.12-09.12.xlsx,
+ * modelo de cartaz: REFERENCIA = limite, EAN = aviso de vigência) cruzada com
+ * um recorte do catálogo real exportado em CSV (ponto e vírgula, Latin-1).
+ *
+ * O recorte em tests/fixtures/planilhas/catalogo traz só descrição, códigos,
+ * unidade, estoque e preço de venda dos produtos parecidos com as ofertas;
+ * custo e fornecedor ficaram de fora. Com ele, o cruzamento dá o mesmo
+ * resultado que com o catálogo completo (23.241 produtos), exceto o aviso de
+ * custo acima do preço, que depende do custo.
+ *
+ * Os itens 1 a 11 do relatório de QA já têm decisão e viraram testes; os itens
+ * ainda em aberto ficam como `todo`, sem fixar um comportamento que pode estar errado.
+ */
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { categoriaPeloNomeDoArquivo, lerPlanilha } from "../src/modules/planilhas/planilha.ts";
+import { linhaParaProdutos, type Produto } from "../src/modules/catalogo/catalogo.ts";
+import {
+  processarLinhasOfertas,
+  semPrecoClube,
+  type Oferta,
+} from "../src/modules/ofertas/processar-ofertas.ts";
+
+const PASTA = new URL("./fixtures/planilhas/", import.meta.url);
+const ARQUIVO_OFERTAS = "CLUBE DO HORTI 08.12-09.12.xlsx";
+
+function arquivo(nome: string, url: URL): File {
+  return new File([readFileSync(url)], nome);
+}
+
+async function lerOfertas() {
+  return lerPlanilha(arquivo(ARQUIVO_OFERTAS, new URL(ARQUIVO_OFERTAS, PASTA)), {
+    preservarColunaA: true,
+  });
+}
+
+async function lerCatalogo(): Promise<{ produtos: Produto[]; linhasSemProduto: number }> {
+  const pasta = new URL("catalogo/", PASTA);
+  const produtos: Produto[] = [];
+  let linhasSemProduto = 0;
+  for (const nome of readdirSync(pasta).sort()) {
+    const linhas = await lerPlanilha(arquivo(nome, new URL(encodeURIComponent(nome), pasta)));
+    for (const linha of linhas) {
+      const convertidos = linhaParaProdutos(linha, categoriaPeloNomeDoArquivo(nome), "2026-12-08");
+      if (!convertidos.length) linhasSemProduto++;
+      for (const p of convertidos)
+        produtos.push({ ...p, id: `${nome}-${produtos.length}`, image_url: p.image_url ?? "" });
+    }
+  }
+  return { produtos, linhasSemProduto };
+}
+
+let cache: Promise<Map<number, Oferta[]>> | null = null;
+/** Ofertas por linha da planilha (linha 1 = cabeçalho), cruzadas linha a linha. */
+function ofertasPorLinha() {
+  cache ??= (async () => {
+    const [linhas, { produtos }] = await Promise.all([lerOfertas(), lerCatalogo()]);
+    return new Map(linhas.map((linha, i) => [i + 2, processarLinhasOfertas([linha], produtos)]));
+  })();
+  return cache;
+}
+
+test("planilha do Clube do Horti: lê as 38 linhas de produto, sem perder nenhuma", async () => {
+  const linhas = await lerOfertas();
+  assert.equal(linhas.length, 38);
+  assert.deepEqual(Object.keys(linhas[0]!).slice(0, 5), [
+    "DESCRICAO",
+    "REFERENCIA",
+    "EAN",
+    "PRECO NORMAL",
+    "PRECO PROMOCIONAL",
+  ]);
+  const ofertas = processarLinhasOfertas(linhas, []);
+  // Leite (3 tipos) e Coca 200ml (2 sabores) viram variantes separadas.
+  assert.equal(ofertas.length, 41);
+  assert.ok(ofertas.every((o) => o.nome && o.preco != null));
+});
+
+test("catálogo em CSV Latin-1 com R$ e vírgula decimal importa sem linhas perdidas", async () => {
+  const { produtos, linhasSemProduto } = await lerCatalogo();
+  assert.equal(linhasSemProduto, 0);
+  assert.ok(produtos.length > 2800);
+  const alho = produtos.find((p) => p.description === "ALHO KG");
+  assert.equal(alho?.internal_code, "802");
+  assert.equal(alho?.unit, "KG");
+  assert.ok(produtos.some((p) => p.description === "ACUCAR ALTO ALEGRE 1KG REFINADO"));
+});
+
+test("aviso de vigência na coluna EAN não vira código de barras", async () => {
+  const porLinha = await ofertasPorLinha();
+  for (const ofertas of porLinha.values())
+    for (const oferta of ofertas) assert.ok(!/OFERTA/i.test(oferta.ean), oferta.nome);
+});
+
+/** Linhas já resolvidas: código, limite e unidade esperados. */
+const ESPERADO: [linha: number, codigos: string, limite: number | null, unidade: string][] = [
+  [2, "840", 5, "Kg"], // BANANA CATURRA KG
+  [3, "1380", 10, "Kg"], // MAMÃO FORMOSA KG
+  [5, "1083", 10, "Kg"], // LARANJA SUCO KG: "suco" não ativa regra de fardo em item por Kg
+  [7, "1458", 5, "Kg"], // MELÃO ESPANHOL KG
+  [8, "1663", 5, "Unidade"], // ABACAXI PÉROLA UND
+  [9, "742832316316", 4, "Unidade"], // MORANGO BANDEJA 250G, limite em bandejas
+  [10, "1335", 5, "Kg"], // MAÇÃ FUGI KG: o catálogo também grafa "FUGI"
+  [13, "864", 5, "Kg"], // BATATA DOCE KG
+  [14, "7898943152107", 5, "Unidade"], // BANDEJA DE BRÓCOLIS, preço promocional como texto
+  [15, "10399", 5, "Unidade"], // REPOLHO VERDE UND
+  [16, "1007", 5, "Kg"], // CENOURA KG
+  [19, "1533", 5, "Kg"], // PEPINO SALADA KG
+  [20, "857", 5, "Kg"], // BATATA BRANCA KG
+  [21, "5159", 5, "Kg"], // PEPINO JAPONÊS KG
+  [23, "7896534621957", 5, "Unidade"], // OVOS COM 20UN: bandeja não é fardo
+  [25, "7896275985318", 3, "Unidade"], // QUEIJO ... MUSSARELA FAT
+  [28, "7896049962101", 10, "Unidade"], // ARROZ TOP 1KG: peso da embalagem, vendido por unidade
+  [29, "7896508200034", 10, "Unidade"], // AÇUCAR ALTO ALEGRE 1KG REFINADO
+  [36, "7896279600538", 20, "Unidade"], // ÓLEO DE SOJA COAMO 900ML
+];
+
+for (const [linha, codigos, limite, unidade] of ESPERADO) {
+  test(`linha ${linha}: código ${codigos}, limite ${limite} ${unidade}`, async () => {
+    const ofertas = (await ofertasPorLinha()).get(linha)!;
+    assert.equal(ofertas.length, 1);
+    const [oferta] = ofertas;
+    assert.equal(oferta!.codigos.join(";"), codigos, oferta!.nome);
+    assert.equal(oferta!.limite, limite);
+    assert.equal(oferta!.unidade, unidade);
+  });
+}
+
+test("linha 32: Pepsi 2L com limite em fardos usa 8 por fardo (2L = 8)", async () => {
+  const [pepsi] = (await ofertasPorLinha()).get(32)!;
+  assert.equal(pepsi!.limite, 40);
+  assert.equal(pepsi!.fardo?.unidadesPorFardo, 8);
+});
+
+// Decisões do QA (itens 1 a 11 do relatório), aplicadas nesta planilha.
+
+test("item 1: uva em bandeja com limite '05KG' fica em 5 bandejas", async () => {
+  const [uva] = (await ofertasPorLinha()).get(6)!;
+  assert.equal(uva!.unidade, "Unidade");
+  assert.equal(uva!.limite, 5);
+});
+
+test("item 2: ALHO A GRANEL A CADA 100G acha ALHO KG e mantém o preço que já é por Kg", async () => {
+  const [alho] = (await ofertasPorLinha()).get(22)!;
+  assert.deepEqual(alho!.codigos, ["802"]);
+  assert.equal(alho!.unidade, "Kg");
+  assert.equal(alho!.limite, 5);
+  // 22,90 está mais perto dos R$ 38,99/kg do catálogo do que 229,00.
+  assert.equal(alho!.preco, 22.9);
+  assert.equal(alho!.precoClube, 19.9);
+});
+
+test("item 2: o mesmo alho com preço da fração (2,29 a cada 100g) vira R$ 22,90/kg", async () => {
+  const [linhas, { produtos }] = await Promise.all([lerOfertas(), lerCatalogo()]);
+  const linha = { ...linhas[20]!, "PRECO NORMAL": 2.29, "PRECO PROMOCIONAL": 1.99 };
+  const [alho] = processarLinhasOfertas([linha], produtos);
+  assert.equal(alho!.preco, 22.9);
+  assert.equal(alho!.precoClube, 19.9);
+});
+
+test("item 3: milho sem preço promocional fica marcado e não pode ser exportado", async () => {
+  const [milho] = (await ofertasPorLinha()).get(17)!;
+  assert.equal(milho!.precoClube, null);
+  assert.ok(semPrecoClube(milho!));
+  const outras = [...(await ofertasPorLinha()).entries()].filter(([linha]) => linha !== 17);
+  assert.ok(outras.every(([, ofertas]) => ofertas.every((o) => !semPrecoClube(o))));
+});
+
+test("item 4: linhas sem limite saem sem limite (11, 17, 24, 39)", async () => {
+  const porLinha = await ofertasPorLinha();
+  for (const linha of [11, 17, 24, 39]) assert.equal(porLinha.get(linha)![0]!.limite, null);
+});
+
+test("item 5: leite Dalia em 3 tipos fica separado, 12 cada", async () => {
+  const leites = (await ofertasPorLinha()).get(27)!;
+  assert.deepEqual(
+    leites.map((o) => o.nome),
+    ["LEITE DALIA 1L integral", "LEITE DALIA 1L semidesnatado", "LEITE DALIA 1L desnatado"],
+  );
+  assert.ok(leites.every((o) => o.limite === 12 && o.agrupamentoDetectado === "split"));
+});
+
+test("item 6: Coca 200ml tradicional e zero separadas, 5 fardos x 12 = 60 cada", async () => {
+  const cocas = (await ofertasPorLinha()).get(33)!;
+  assert.deepEqual(
+    cocas.map((o) => [o.codigos.join(";"), o.limite, o.fardo?.tipo]),
+    [
+      ["78908901", 60, "avulso"],
+      ["7894900702217", 60, "avulso"],
+    ],
+  );
+});
+
+test("item 7: água 500ml com e sem gás, 5 fardos x 12 = 60", async () => {
+  const porLinha = await ofertasPorLinha();
+  assert.deepEqual(
+    [34, 35].map((linha) => [
+      porLinha.get(linha)![0]!.codigos.join(";"),
+      porLinha.get(linha)![0]!.limite,
+    ]),
+    [
+      ["7898571360578", 60],
+      ["7898571360561", 60],
+    ],
+  );
+});
+
+test("item 8: cerveja 473ml usa 12 por fardo (Eisenbahn 10 fardos = 120, Schin 5 = 60)", async () => {
+  const porLinha = await ofertasPorLinha();
+  assert.equal(porLinha.get(37)![0]!.limite, 120);
+  assert.equal(porLinha.get(38)![0]!.limite, 60);
+  assert.equal(porLinha.get(38)![0]!.codigos.join(";"), "7896052602391");
+});
+
+test("item 9: ABORINHA (erro de digitação) acha ABOBRINHA ITALIA KG", async () => {
+  const [abobrinha] = (await ofertasPorLinha()).get(18)!;
+  assert.deepEqual(abobrinha!.codigos, ["772"]);
+  assert.equal(abobrinha!.motivoRevisao, null);
+});
+
+test("item 10: iogurte 1.150g acha os Pense Zero 1150G do catálogo", async () => {
+  const [iogurte] = (await ofertasPorLinha()).get(26)!;
+  assert.equal(iogurte!.codigos.length, 5);
+  assert.ok(
+    Object.values(iogurte!.nomesPorCodigo ?? {}).every((n) => /1150G PENSE ZERO/.test(n)),
+    JSON.stringify(iogurte!.nomesPorCodigo),
+  );
+});
+
+test("item 11: limite cortado 'LIMITE DE 06KG POR' vira 6 kg", async () => {
+  const [frango] = (await ofertasPorLinha()).get(30)!;
+  assert.deepEqual(frango!.codigos, ["581"]);
+  assert.equal(frango!.limite, 6);
+  assert.equal(frango!.unidade, "Kg");
+});
+
+// Itens 12 a 16 do relatório ainda aguardam decisão.
+test.todo("linha 32: kit Guaraná+Pepsi não deve entrar na oferta de Pepsi 2L (item 12)");
+test.todo("linha 37: Eisenbahn 473ml com Pilsen e American IPA (item 13)");
+test.todo("linha 24: farinha sem marca casa com várias marcas (item 14)");
+test.todo("linha 27: Dalia semidesnatado pega a linha Essencial (item 15)");
+test.todo("linhas 4, 12, 31, 39: nomes diferentes do catálogo (item 16)");

@@ -21,6 +21,7 @@ import {
   aplicarFardoManual,
   cruzarLinhaComAgrupamento,
   cruzarOferta,
+  semPrecoClube,
   validarCodigosNoCatalogo,
   type Oferta,
 } from "./processar-ofertas";
@@ -741,6 +742,14 @@ export function useOfertas(usuarioId: string) {
       toast.error("Não foi possível conferir os códigos no catálogo. Tente novamente.");
       return;
     }
+    const semPreco = ofertas.filter(semPrecoClube);
+    if (semPreco.length) {
+      toast.error(
+        semPreco.length +
+          " oferta(s) sem preço promocional (em vermelho). Remova ou corrija na planilha antes de exportar.",
+      );
+      return;
+    }
     const invalidas = ofertas.filter((o) => !validarCodigosNoCatalogo(o, catalogo));
     if (invalidas.length) {
       toast.error(
@@ -809,10 +818,11 @@ export function useOfertas(usuarioId: string) {
     nomeArquivo,
     precisamRevisao: ofertas.filter(
       (item) =>
-        !item.revisadoManualmente &&
-        ((!item.imagemRevisadaManualmente && !item.imagem?.trim()) ||
-          (!item.codigoRevisadoManualmente &&
-            (item.nota < notaMinima || !item.codigos.length || Boolean(item.motivoRevisao)))),
+        semPrecoClube(item) ||
+        (!item.revisadoManualmente &&
+          ((!item.imagemRevisadaManualmente && !item.imagem?.trim()) ||
+            (!item.codigoRevisadoManualmente &&
+              (item.nota < notaMinima || !item.codigos.length || Boolean(item.motivoRevisao))))),
     ).length,
     alterar,
     alterarAgrupamento,

@@ -54,6 +54,8 @@ const IGNORADOS = new Set([
   "nov",
   "jovem",
   "hibrido",
+  // "A granel" descreve a venda por peso, como "kg" (ALHO A GRANEL = ALHO KG).
+  "granel",
 ]);
 const SABORES = new Set([
   "alfazema",
@@ -206,6 +208,12 @@ const ALIASES: Record<string, string> = {
   temperados: "temperado",
   temperadas: "temperado",
   st: "santa",
+  // Erros de digitação vistos em planilhas de oferta. Vale para os dois lados
+  // do cruzamento (oferta e catálogo), então o catálogo pode manter a grafia
+  // errada ("MACA FUGI KG") sem perder o match. Acrescente aqui novos casos.
+  aborinha: "abobrinha",
+  abobrinha: "abobrinha",
+  fugi: "fuji",
 };
 const DESCRITORES_OPCIONAIS_NA_APROXIMACAO = new Set(["mini", "molho", "maco"]);
 const FORMATOS_DE_PRODUTO = new Set([
@@ -311,7 +319,11 @@ function textoCanonico(valor: string): string {
   const medidas = unidadesCompletas.replace(
     /(\d+(?:[.,]\d+)?)\s*(kg|ml|g|l)\b/g,
     (_, numero: string, unidade: string) => {
-      const n = Number(numero.replace(",", ".")) * (unidade === "kg" || unidade === "l" ? 1000 : 1);
+      // Em g e ml, separador seguido de 3 dígitos é de milhar: "1.150g" e
+      // "1,150g" = 1150g, igual a "1,15kg". Em kg e L continua decimal.
+      const milhar = (unidade === "g" || unidade === "ml") && /^\d{1,3}[.,]\d{3}$/.test(numero);
+      const valor = milhar ? numero.replace(/[.,]/, "") : numero.replace(",", ".");
+      const n = Number(valor) * (unidade === "kg" || unidade === "l" ? 1000 : 1);
       return (
         " " +
         Number(n.toFixed(6)).toString().replace(".", "d") +
