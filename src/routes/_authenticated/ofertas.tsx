@@ -404,6 +404,12 @@ function TabelaOfertas({
 }: ReturnType<typeof useOfertas> & { filtroPendencia: FiltroPendencia }) {
   const cliquePendente = useRef<number | null>(null);
   const [pagina, setPagina] = useState(1);
+  const tabelaRef = useRef<HTMLDivElement>(null);
+  /** Troca de página e volta a tabela para o topo, para a lista nova começar visível. */
+  const irParaPagina = (nova: number) => {
+    setPagina(nova);
+    tabelaRef.current?.scrollTo({ top: 0 });
+  };
   const ofertasVisiveis = ofertas.filter((item) => {
     if (filtroPendencia === "pendentes") return itemPrecisaRevisao(item, notaMinima);
     if (filtroPendencia === "sem_preco_clube") return semPrecoClube(item);
@@ -430,164 +436,165 @@ function TabelaOfertas({
   }, [pagina, totalPaginas]);
 
   return (
-    <div className="offers-table-wrap surface mt-4 overflow-hidden">
-      <Table className="offers-table w-full table-fixed text-xs [&_td]:px-2 [&_th]:px-2">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Img</TableHead>
-            <TableHead>Nome</TableHead>
-            <TableHead>Produto encontrado</TableHead>
-            <TableHead>Confiança</TableHead>
-            <TableHead>Preço</TableHead>
-            <TableHead>Limite</TableHead>
-            <TableHead>Tipo de produto</TableHead>
-            <TableHead>Códigos</TableHead>
-            <TableHead>URL da imagem</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {!ofertasVisiveis.length && (
+    <>
+      <div ref={tabelaRef} className="offers-table-wrap surface mt-4 overflow-hidden">
+        <Table className="offers-table w-full table-fixed text-xs [&_td]:px-2 [&_th]:px-2">
+          <TableHeader>
             <TableRow>
-              <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
-                Nenhuma oferta corresponde a este filtro.
-              </TableCell>
+              <TableHead>Img</TableHead>
+              <TableHead>Nome</TableHead>
+              <TableHead>Produto encontrado</TableHead>
+              <TableHead>Confiança</TableHead>
+              <TableHead>Preço</TableHead>
+              <TableHead>Limite</TableHead>
+              <TableHead>Tipo de produto</TableHead>
+              <TableHead>Códigos</TableHead>
+              <TableHead>URL da imagem</TableHead>
+              <TableHead />
             </TableRow>
-          )}
-          {ofertasDaPagina.map((item) => {
-            const index = ofertas.indexOf(item);
-            return (
-              <TableRow
-                key={`${item.nome}-${item.origemId ?? ""}-${index}`}
-                className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("input,button,select")) return;
-                  if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
-                  cliquePendente.current = window.setTimeout(() => {
-                    setSelecaoExpandida(false);
-                    setModalVisualizacao(item);
-                    cliquePendente.current = null;
-                  }, 220);
-                }}
-              >
-                <TableCell className="offers-table__image-cell">
-                  {item.imagem ? (
-                    <img
-                      src={item.imagem}
-                      alt={item.nome}
-                      loading="lazy"
-                      className="size-10 rounded-md object-contain bg-white"
-                    />
-                  ) : (
-                    <span
-                      className="flex min-h-10 min-w-16 flex-col items-center justify-center rounded-md bg-warn px-1 text-warn-foreground"
-                      title="Imagem ausente"
-                    >
-                      <ImageIcon className="size-4" />
-                      <span className="mt-0.5 text-[10px] font-medium">Sem imagem</span>
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="w-[15%] max-w-52 break-words font-medium">
-                  <span className="line-clamp-2" title={item.nome}>
-                    {item.nome}
-                  </span>
-                  <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
-                  <ControleFardo item={item} alterarFardo={alterarFardo} />
-                </TableCell>
-                <TableCell className="w-[17%] max-w-56 break-words text-xs text-muted-foreground">
-                  <span className="line-clamp-2" title={resumirProdutoDaOferta(item)}>
-                    {resumirProdutoDaOferta(item)}
-                  </span>
-                  {item.motivoRevisao && (
-                    <p className="mt-1 line-clamp-1 text-warn-foreground">{item.motivoRevisao}</p>
-                  )}
-                </TableCell>
-                <TableCell>{Math.round(item.nota * 100)}%</TableCell>
-                <TableCell>
-                  {item.preco ?? "—"}
-                  {semPrecoClube(item) ? (
-                    <span className="mt-1 block text-[11px] font-medium text-destructive">
-                      Sem preço clube
-                    </span>
-                  ) : null}
-                </TableCell>
-                <TableCell>
-                  {item.limite ?? (
-                    <span
-                      className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
-                      title="A planilha não traz limite: a oferta sai sem limite por cliente."
-                    >
-                      sem limite
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>{item.unidade}</TableCell>
-                <TableCell className="offers-table__remove-cell">
-                  <CodigoInput
-                    value={item.codigos.join(";")}
-                    onChange={(value) => {
-                      const codigos = separarCodigos(value, !item.porQuilo);
-                      alterar(index, {
-                        codigos,
-                        ...(item.porQuilo
-                          ? { codigo: codigos.join(";") }
-                          : { ean: codigos[0] || "", codigo: codigos.join(";") }),
-                      });
-                    }}
-                  />
-                </TableCell>
-                <TableCell>
-                  <CodigoInput
-                    value={item.imagem}
-                    maxLength={1000}
-                    onChange={(imagem) => alterar(index, { imagem })}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remover item"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remover(index);
-                    }}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+          </TableHeader>
+          <TableBody>
+            {!ofertasVisiveis.length && (
+              <TableRow>
+                <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
+                  Nenhuma oferta corresponde a este filtro.
                 </TableCell>
               </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {ofertasVisiveis.length > porPagina ? (
-        <div className="catalog-pagination offers-pagination mt-4 flex items-center justify-between px-4 pb-3 text-sm">
-          <span>{ofertasVisiveis.length} produto(s)</span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={pagina === 1}
-              onClick={() => setPagina((atual) => atual - 1)}
-            >
-              Anterior
-            </Button>
-            <span>
-              Página {pagina} de {totalPaginas}
-            </span>
-            <Button
-              variant="outline"
-              disabled={pagina === totalPaginas}
-              onClick={() => setPagina((atual) => atual + 1)}
-            >
-              Próxima
-            </Button>
-          </div>
+            )}
+            {ofertasDaPagina.map((item) => {
+              const index = ofertas.indexOf(item);
+              return (
+                <TableRow
+                  key={`${item.nome}-${item.origemId ?? ""}-${index}`}
+                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("input,button,select")) return;
+                    if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
+                    cliquePendente.current = window.setTimeout(() => {
+                      setSelecaoExpandida(false);
+                      setModalVisualizacao(item);
+                      cliquePendente.current = null;
+                    }, 220);
+                  }}
+                >
+                  <TableCell className="offers-table__image-cell">
+                    {item.imagem ? (
+                      <img
+                        src={item.imagem}
+                        alt={item.nome}
+                        loading="lazy"
+                        className="size-10 rounded-md object-contain bg-white"
+                      />
+                    ) : (
+                      <span
+                        className="flex min-h-10 min-w-16 flex-col items-center justify-center rounded-md bg-warn px-1 text-warn-foreground"
+                        title="Imagem ausente"
+                      >
+                        <ImageIcon className="size-4" />
+                        <span className="mt-0.5 text-[10px] font-medium">Sem imagem</span>
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="w-[15%] max-w-52 break-words font-medium">
+                    <span className="line-clamp-2" title={item.nome}>
+                      {item.nome}
+                    </span>
+                    <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
+                    <ControleFardo item={item} alterarFardo={alterarFardo} />
+                  </TableCell>
+                  <TableCell className="w-[17%] max-w-56 break-words text-xs text-muted-foreground">
+                    <span className="line-clamp-2" title={resumirProdutoDaOferta(item)}>
+                      {resumirProdutoDaOferta(item)}
+                    </span>
+                    {item.motivoRevisao && (
+                      <p className="mt-1 line-clamp-1 text-warn-foreground">{item.motivoRevisao}</p>
+                    )}
+                  </TableCell>
+                  <TableCell>{Math.round(item.nota * 100)}%</TableCell>
+                  <TableCell>
+                    {item.preco ?? "—"}
+                    {semPrecoClube(item) ? (
+                      <span className="mt-1 block text-[11px] font-medium text-destructive">
+                        Sem preço clube
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    {item.limite ?? (
+                      <span
+                        className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
+                        title="A planilha não traz limite: a oferta sai sem limite por cliente."
+                      >
+                        sem limite
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>{item.unidade}</TableCell>
+                  <TableCell className="offers-table__remove-cell">
+                    <CodigoInput
+                      value={item.codigos.join(";")}
+                      onChange={(value) => {
+                        const codigos = separarCodigos(value, !item.porQuilo);
+                        alterar(index, {
+                          codigos,
+                          ...(item.porQuilo
+                            ? { codigo: codigos.join(";") }
+                            : { ean: codigos[0] || "", codigo: codigos.join(";") }),
+                        });
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <CodigoInput
+                      value={item.imagem}
+                      maxLength={1000}
+                      onChange={(imagem) => alterar(index, { imagem })}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Remover item"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        remover(index);
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      {/* Fora da área com rolagem, como no Catálogo: sempre visível abaixo da tabela. */}
+      <div className="catalog-pagination offers-pagination mt-4 flex items-center justify-between text-sm">
+        <span>{ofertasVisiveis.length} produto(s)</span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={pagina === 1}
+            onClick={() => irParaPagina(pagina - 1)}
+          >
+            Anterior
+          </Button>
+          <span>
+            Página {pagina} de {totalPaginas}
+          </span>
+          <Button
+            variant="outline"
+            disabled={pagina === totalPaginas}
+            onClick={() => irParaPagina(pagina + 1)}
+          >
+            Próxima
+          </Button>
         </div>
-      ) : null}
-    </div>
+      </div>
+    </>
   );
 }
 
