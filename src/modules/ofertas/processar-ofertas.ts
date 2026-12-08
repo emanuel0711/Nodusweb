@@ -201,6 +201,87 @@ export function conferirCusto<T extends Oferta>(oferta: T): T {
 }
 
 /**
+ * Leva as marcações de revisão manual ("Marcar como revisado", código e imagem
+ * conferidos) para a oferta recalculada ao reabrir o rascunho. Só valem se a
+ * escolha conferida continua a mesma: códigos iguais para a revisão do código,
+ * imagem igual para a da imagem. Sem isso, recarregar a página apagava as
+ * revisões e os itens voltavam para os filtros.
+ */
+export function manterRevisoesManuais<T extends Oferta>(
+  anterior: Pick<
+    Oferta,
+    | "codigos"
+    | "imagem"
+    | "revisadoManualmente"
+    | "codigoRevisadoManualmente"
+    | "imagemRevisadaManualmente"
+  >,
+  nova: T,
+): T {
+  const mesmosCodigos =
+    JSON.stringify([...normalizarCodigos(anterior.codigos)].sort()) ===
+    JSON.stringify([...normalizarCodigos(nova.codigos)].sort());
+  const mesmaImagem = (anterior.imagem ?? "").trim() === (nova.imagem ?? "").trim();
+  return {
+    ...nova,
+    ...(anterior.revisadoManualmente && mesmosCodigos && mesmaImagem
+      ? { revisadoManualmente: true }
+      : {}),
+    ...(anterior.codigoRevisadoManualmente && mesmosCodigos
+      ? { codigoRevisadoManualmente: true }
+      : {}),
+    ...(anterior.imagemRevisadaManualmente && mesmaImagem
+      ? { imagemRevisadaManualmente: true }
+      : {}),
+  };
+}
+
+/**
+ * Acha na lista atual a oferta `alvo`. Primeiro pelo objeto; se a lista já foi
+ * trocada (catálogo recarregado, outra edição durante uma espera), pela mesma
+ * linha da planilha e o mesmo nome, como o modal faz. Sem isso a edição era
+ * descartada sem aviso.
+ */
+export function acharOferta(ofertas: readonly Oferta[], alvo: Oferta): Oferta | undefined {
+  if (ofertas.includes(alvo)) return alvo;
+  return ofertas.find(
+    (oferta) =>
+      oferta.nome === alvo.nome &&
+      (oferta.linhaOrigem === alvo.linhaOrigem ||
+        JSON.stringify(oferta.linhaOrigem ?? null) === JSON.stringify(alvo.linhaOrigem ?? null)),
+  );
+}
+
+/**
+ * Conferências de custo lembradas por oferta (nome base -> assinaturas de
+ * códigos + preço Clube conferidos). Reenviar a mesma planilha mantém o que
+ * já foi conferido; preço ou códigos diferentes pedem nova conferência.
+ */
+export type MemoriaCustos = Record<string, string[]>;
+
+export function lembrarConferenciaDeCusto(memoria: MemoriaCustos, oferta: Oferta): MemoriaCustos {
+  const chave = chaveBaseOferta(oferta.nome);
+  const assinatura = assinaturaDoCusto(oferta);
+  const atuais = memoria[chave] ?? [];
+  if (atuais.includes(assinatura)) return memoria;
+  // Guarda só as mais recentes, para a memória não crescer sem limite.
+  return { ...memoria, [chave]: [...atuais, assinatura].slice(-5) };
+}
+
+export function aplicarConferenciasDeCusto<T extends Oferta>(
+  memoria: MemoriaCustos,
+  ofertas: readonly T[],
+): T[] {
+  return ofertas.map((oferta) => {
+    if (!custoAcimaDoClube(oferta)) return oferta;
+    const assinatura = assinaturaDoCusto(oferta);
+    return memoria[chaveBaseOferta(oferta.nome)]?.includes(assinatura)
+      ? { ...oferta, custoConferido: assinatura }
+      : oferta;
+  });
+}
+
+/**
  * Confere o custo da oferta na posição `indice` da lista. Procura pela
  * posição, não pelo objeto: o modal guarda uma cópia da oferta (depois de
  * marcar como revisada ou trocar códigos), e comparar a cópia com a lista não

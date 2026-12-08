@@ -22,6 +22,11 @@ import {
   cruzarLinhaComAgrupamento,
   cruzarOferta,
   manterAjustesManuais,
+  manterRevisoesManuais,
+  acharOferta,
+  aplicarConferenciasDeCusto,
+  lembrarConferenciaDeCusto,
+  type MemoriaCustos,
   custoAcimaDoClube,
   conferirCusto,
   conferirCustoNaPosicao,
@@ -48,6 +53,7 @@ const STORAGE_KEY = "nodus:rascunho-ofertas";
 const MEMORY_KEY = "nodus:memoria-eans";
 const MEMORY_IMAGES_KEY = "nodus:memoria-imagens";
 const MEMORY_REVIEWS_KEY = "nodus:memoria-revisoes";
+const MEMORY_COSTS_KEY = "nodus:memoria-custos";
 
 export interface ItemMemoriaEans {
   codigos: string[];
@@ -70,9 +76,24 @@ function lerMemoriaRevisoes(escopo: EscopoOfertas): Set<string> {
   }
 }
 
+function lerMemoriaCustos(escopo: EscopoOfertas): MemoriaCustos {
+  try {
+    const salva = JSON.parse(escopo.local.getItem(MEMORY_COSTS_KEY) ?? "{}") as unknown;
+    if (!salva || typeof salva !== "object" || Array.isArray(salva)) return {};
+    return Object.fromEntries(
+      Object.entries(salva as Record<string, unknown>)
+        .filter(([, valor]) => Array.isArray(valor))
+        .map(([chave, valor]) => [chave, (valor as unknown[]).map(String)]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/** Revisões e conferências de custo lembradas neste navegador. */
 function aplicarMemoriaRevisoes(escopo: EscopoOfertas, ofertas: Oferta[]): Oferta[] {
   const memoria = lerMemoriaRevisoes(escopo);
-  return ofertas.map((oferta) =>
+  return aplicarConferenciasDeCusto(lerMemoriaCustos(escopo), ofertas).map((oferta) =>
     memoria.has(chaveBaseOferta(oferta.nome)) && !oferta.motivoRevisao
       ? { ...oferta, revisadoManualmente: true }
       : oferta,
@@ -419,7 +440,10 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
       oferta.fardoManual,
     );
     if (unida && !oferta.codigosEditados)
-      return manterAjustesManuais(oferta, { ...unida, imagem: oferta.imagem || unida.imagem });
+      return manterRevisoesManuais(
+        oferta,
+        manterAjustesManuais(oferta, { ...unida, imagem: oferta.imagem || unida.imagem }),
+      );
   }
   const agrupamento = Object.fromEntries(
     CAMPOS_AGRUPAMENTO.filter((campo) => oferta[campo] !== undefined).map((campo) => [
@@ -446,7 +470,10 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     ...agrupamento,
     imagem: oferta.imagem || atualizada.imagem,
   });
-  return oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida;
+  return manterRevisoesManuais(
+    oferta,
+    oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida,
+  );
 }
 
 export function useOfertas(usuarioId: string) {
@@ -492,13 +519,20 @@ export function useOfertas(usuarioId: string) {
     void sincronizarMemoriaDoServidor(escopo).catch(() => undefined);
   }, [escopo]);
 
+  // Gravação do rascunho com atraso curto, para não serializar a lista a cada
+  // tecla. A gravação pendente fica em `salvarPendente` e é feita na hora ao
+  // sair da página ou do componente: antes ela era descartada, e a última
+  // revisão (até 450 ms antes) se perdia ao recarregar ou trocar de tela.
+  const salvarPendente = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!ofertas.length && !nomeArquivo) {
+      salvarPendente.current = null;
       escopo.local.removeItem(STORAGE_KEY);
       escopo.sessao.removeItem(STORAGE_KEY);
       return;
     }
-    const temporizador = window.setTimeout(() => {
+    const salvar = () => {
+      salvarPendente.current = null;
       escopo.local.setItem(
         STORAGE_KEY,
         JSON.stringify({
@@ -510,9 +544,20 @@ export function useOfertas(usuarioId: string) {
           notaMinima,
         }),
       );
-    }, 450);
+    };
+    salvarPendente.current = salvar;
+    const temporizador = window.setTimeout(salvar, 450);
     return () => window.clearTimeout(temporizador);
   }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, notaMinima, escopo]);
+
+  useEffect(() => {
+    const salvarAgora = () => salvarPendente.current?.();
+    window.addEventListener("pagehide", salvarAgora);
+    return () => {
+      window.removeEventListener("pagehide", salvarAgora);
+      salvarAgora();
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -648,7 +693,9 @@ export function useOfertas(usuarioId: string) {
       return;
     }
     setOfertas((atuais) => {
-      const resultado = alterarAgrupamentoOfertas(atuais, alvo, modo, catalogo);
+      const atual = acharOferta(atuais, alvo);
+      if (!atual) return atuais;
+      const resultado = alterarAgrupamentoOfertas(atuais, atual, modo, catalogo);
       if (!resultado.novas.length) return resultado.ofertas;
       const preparadas = aplicarMemoriaRevisoes(
         escopo,
@@ -671,7 +718,12 @@ export function useOfertas(usuarioId: string) {
       return false;
     }
     if (renomeada.nomeManual === alvo.nomeManual) return true;
-    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? renomeada : oferta)));
+    setOfertas((atuais) => {
+      const atual = acharOferta(atuais, alvo);
+      if (!atual) return atuais;
+      const nova = atual === alvo ? renomeada : (renomearOferta(atual, digitado) ?? atual);
+      return atuais.map((oferta) => (oferta === atual ? nova : oferta));
+    });
     setModalVisualizacao((aberta) => (aberta === alvo ? renomeada : aberta));
     return true;
   }
@@ -683,7 +735,12 @@ export function useOfertas(usuarioId: string) {
    * oferta por identidade).
    */
   function conferirCustoDaOferta(indice: number) {
-    if (indice < 0) return;
+    const atual = ofertas[indice];
+    if (!atual) return;
+    escopo.local.setItem(
+      MEMORY_COSTS_KEY,
+      JSON.stringify(lembrarConferenciaDeCusto(lerMemoriaCustos(escopo), atual)),
+    );
     setOfertas((atuais) => conferirCustoNaPosicao(atuais, indice));
     setModalVisualizacao((aberta) => (aberta ? conferirCusto(aberta) : aberta));
   }
@@ -699,7 +756,12 @@ export function useOfertas(usuarioId: string) {
     }
     if (!montado.current) return;
     const atualizada = aplicarFardoManual(alvo, escolha, catalogo);
-    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? atualizada : oferta)));
+    setOfertas((atuais) => {
+      const atual = acharOferta(atuais, alvo);
+      if (!atual) return atuais;
+      const nova = atual === alvo ? atualizada : aplicarFardoManual(atual, escolha, catalogo);
+      return atuais.map((oferta) => (oferta === atual ? nova : oferta));
+    });
     setModalVisualizacao((aberta) => (aberta === alvo ? atualizada : aberta));
   }
 
