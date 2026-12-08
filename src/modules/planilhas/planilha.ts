@@ -87,7 +87,15 @@ export async function lerPlanilha(
     .map((linha) => {
       const registro: LinhaPlanilha = {};
       indicesAtivos.forEach((indice) => {
-        registro[colunas[indice]!] = linha[indice] ?? "";
+        // defineProperty, e não atribuição: um cabeçalho como "__proto__" ou
+        // "constructor" vindo da planilha vira coluna comum, sem trocar o
+        // protótipo do registro nem sumir silenciosamente.
+        Object.defineProperty(registro, colunas[indice]!, {
+          value: linha[indice] ?? "",
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       });
       Object.defineProperty(registro, "__valoresAtivos", {
         value: indicesAtivos.map((indice) => linha[indice] ?? ""),

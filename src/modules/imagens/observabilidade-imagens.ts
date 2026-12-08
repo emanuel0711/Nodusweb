@@ -173,7 +173,10 @@ export class MedidorBuscaImagem {
       if (resultado.estado === "timeout") atual.timeouts += 1;
       else if (resultado.estado === "cancelado") atual.cancelamentos += 1;
       else if (resultado.estado === "erro") atual.erros += 1;
-      else if (resultado.estado === "limite") {
+      else if (resultado.estado === "bloqueado") {
+        atual.rejeitados += 1;
+        atual.rejeicoes["destino_bloqueado"] = (atual.rejeicoes["destino_bloqueado"] ?? 0) + 1;
+      } else if (resultado.estado === "limite") {
         atual.rejeitados += 1;
         atual.rejeicoes["arquivo_muito_grande"] =
           (atual.rejeicoes["arquivo_muito_grande"] ?? 0) + 1;

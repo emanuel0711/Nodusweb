@@ -1,5 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { baixarRespostaLimitada } from "./download-limitado";
+import { urlExternaPermitida } from "@/shared/url-externa";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -156,6 +157,8 @@ function fetchComTimeout(
       signal: getRequest().signal,
     },
     medidor?.observarDownload(url, fonte),
+    // SSRF: recusa destinos internos, inclusive após redirecionamento.
+    { validarUrl: urlExternaPermitida },
   );
 }
 function atributo(tag: string, nome: string): string {
