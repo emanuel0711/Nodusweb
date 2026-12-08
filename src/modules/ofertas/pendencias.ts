@@ -2,23 +2,26 @@
  * Filtros de revisão da tabela de ofertas ("Revisar:").
  *
  * Uma fonte só para a contagem dos botões, o filtro da tabela e o total
- * "precisam de revisão", para os números nunca divergirem. São três motivos:
+ * "precisam de revisão", para os números nunca divergirem.
  *
- * - `codigo`: sem código, código com dúvida (motivo de revisão) ou nota abaixo
- *   da sensibilidade. Antes eram "Sem código" e "Com dúvida": as duas pedem a
- *   mesma ação (escolher o código na seta) e o item sem código quase sempre
- *   também tem motivo de revisão.
- * - `imagem`: sem imagem.
- * - `exportacao`: bloqueia o arquivo do Clube até corrigir (sem preço
- *   promocional) ou conferir (custo acima do preço Clube). Antes eram
- *   "Sem preço clube" e "Custo acima do Clube"; a linha continua dizendo qual é.
+ * - `sem_imagem`: sem imagem.
+ * - `sem_codigo`: nenhum código escolhido.
+ * - `com_duvida`: motivo de revisão ou nota abaixo da sensibilidade. Pode
+ *   coincidir com "Sem código" (oferta sem marca com várias marcas no
+ *   catálogo fica sem código e com dúvida).
+ * - `sem_preco_clube`: sem preço promocional; bloqueia a exportação.
+ * - `custo_acima`: custo acima do preço Clube sem conferência; bloqueia a
+ *   exportação. O botão só aparece quando há algum item (ou está em uso).
  *
- * Os bloqueios de exportação não somem com "revisado manualmente": só a
- * correção da planilha ou a conferência do custo liberam.
+ * "Revisado manualmente" libera imagem, código e dúvida, mas não os bloqueios
+ * de exportação: só a correção da planilha ou a conferência do custo liberam.
  */
 import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofertas";
 
-export type FiltroPendencia = "todas" | "codigo" | "imagem" | "exportacao";
+export type MotivoPendencia =
+  "sem_imagem" | "sem_codigo" | "com_duvida" | "sem_preco_clube" | "custo_acima";
+
+export type FiltroPendencia = "todas" | MotivoPendencia;
 
 type ItemPendencia = Pick<
   Oferta,
@@ -35,27 +38,22 @@ type ItemPendencia = Pick<
   | "nota"
 >;
 
-export interface MotivosPendencia {
-  codigo: boolean;
-  imagem: boolean;
-  exportacao: boolean;
-}
+export type MotivosPendencia = Record<MotivoPendencia, boolean>;
 
 export function motivosPendencia(item: ItemPendencia, notaMinima: number): MotivosPendencia {
-  const exportacao = semPrecoClube(item) || custoAcimaDoClube(item);
-  if (item.revisadoManualmente) return { codigo: false, imagem: false, exportacao };
+  const livre = !item.revisadoManualmente;
+  const codigoLivre = livre && !item.codigoRevisadoManualmente;
   return {
-    codigo:
-      !item.codigoRevisadoManualmente &&
-      (!item.codigos.length || Boolean(item.motivoRevisao) || item.nota < notaMinima),
-    imagem: !item.imagemRevisadaManualmente && !item.imagem?.trim(),
-    exportacao,
+    sem_imagem: livre && !item.imagemRevisadaManualmente && !item.imagem?.trim(),
+    sem_codigo: codigoLivre && !item.codigos.length,
+    com_duvida: codigoLivre && (Boolean(item.motivoRevisao) || item.nota < notaMinima),
+    sem_preco_clube: semPrecoClube(item),
+    custo_acima: custoAcimaDoClube(item),
   };
 }
 
 export function precisaRevisao(item: ItemPendencia, notaMinima: number): boolean {
-  const motivos = motivosPendencia(item, notaMinima);
-  return motivos.codigo || motivos.imagem || motivos.exportacao;
+  return Object.values(motivosPendencia(item, notaMinima)).some(Boolean);
 }
 
 export function correspondeFiltro(
@@ -71,28 +69,21 @@ export interface OpcaoFiltro {
   valor: FiltroPendencia;
   rotulo: string;
   total: number;
-  dica: string;
 }
 
 const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
-  { valor: "todas", rotulo: "Todas", dica: "Todas as ofertas da planilha." },
-  {
-    valor: "codigo",
-    rotulo: "Código",
-    dica: "Sem código, código com dúvida ou abaixo da sensibilidade. Use a seta para escolher.",
-  },
-  { valor: "imagem", rotulo: "Imagem", dica: "Ofertas sem imagem." },
-  {
-    valor: "exportacao",
-    rotulo: "Preço ou custo",
-    dica: "Bloqueiam o arquivo do Clube: sem preço promocional (linha vermelha) ou custo acima do preço Clube sem conferência.",
-  },
+  { valor: "todas", rotulo: "Todas" },
+  { valor: "sem_imagem", rotulo: "Sem imagem" },
+  { valor: "sem_codigo", rotulo: "Sem código" },
+  { valor: "com_duvida", rotulo: "Com dúvida" },
+  { valor: "sem_preco_clube", rotulo: "Sem preço clube" },
+  { valor: "custo_acima", rotulo: "Custo acima do Clube" },
 ];
 
 /**
- * Botões do filtro com as contagens. Esconde os motivos zerados, salvo o
- * filtro em uso, para a barra mostrar só o que ainda tem trabalho. "Todas"
- * fica sempre. O total de pendências aparece no aviso "precisam de revisão".
+ * Botões do filtro com as contagens. Todos aparecem sempre, mesmo zerados,
+ * exceto "Custo acima do Clube", que só aparece quando há item com custo
+ * acima (ou quando é o filtro em uso).
  */
 export function opcoesFiltro(
   ofertas: readonly ItemPendencia[],
@@ -101,17 +92,19 @@ export function opcoesFiltro(
 ): OpcaoFiltro[] {
   const totais: Record<FiltroPendencia, number> = {
     todas: ofertas.length,
-    codigo: 0,
-    imagem: 0,
-    exportacao: 0,
+    sem_imagem: 0,
+    sem_codigo: 0,
+    com_duvida: 0,
+    sem_preco_clube: 0,
+    custo_acima: 0,
   };
   for (const item of ofertas) {
     const motivos = motivosPendencia(item, notaMinima);
-    if (motivos.codigo) totais.codigo++;
-    if (motivos.imagem) totais.imagem++;
-    if (motivos.exportacao) totais.exportacao++;
+    for (const motivo of Object.keys(motivos) as MotivoPendencia[]) {
+      if (motivos[motivo]) totais[motivo]++;
+    }
   }
   return OPCOES.map((opcao) => ({ ...opcao, total: totais[opcao.valor] })).filter(
-    (opcao) => opcao.valor === "todas" || opcao.valor === filtroAtual || opcao.total > 0,
+    (opcao) => opcao.valor !== "custo_acima" || opcao.total > 0 || filtroAtual === "custo_acima",
   );
 }

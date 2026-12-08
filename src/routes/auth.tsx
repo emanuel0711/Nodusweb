@@ -1,9 +1,4 @@
-import {
-  VERSAO_TERMOS,
-  iniciarAceiteOAuth,
-  concluirAceiteOAuth,
-  limparAceiteOAuth,
-} from "@/shared/aceite-oauth";
+import { VERSAO_TERMOS, concluirAceiteOAuth, limparAceiteOAuth } from "@/shared/aceite-oauth";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ehRecuperacaoDeSenha, erroCallbackAuth } from "@/shared/callback-auth";
@@ -15,11 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageLoading } from "@/components/LoadingState";
 import {
   TAMANHO_MINIMO_SENHA,
-  credenciaisCadastroSchema,
   credenciaisLoginSchema,
   mensagemErroSenha,
   novaSenhaSchema,
@@ -212,80 +205,22 @@ function AuthPage() {
     };
   }, [navigate]);
 
-  async function submit(mode: "login" | "signup") {
-    const schema = mode === "login" ? credenciaisLoginSchema : credenciaisCadastroSchema;
-    const parsed = schema.safeParse({ email, password });
+  async function submit() {
+    const parsed = credenciaisLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       return;
     }
-    if (mode === "signup" && !acceptedLegal) {
-      toast.error("Aceite os Termos de Uso e a Política de Privacidade para criar a conta.");
-      return;
-    }
 
     setLoading(true);
     try {
-      if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword(parsed.data);
-        if (error) throw error;
-        toast.success("Bem-vindo de volta!");
-      } else {
-        const acceptedAt = new Date().toISOString();
-        const { data, error } = await supabase.auth.signUp({
-          ...parsed.data,
-          options: {
-            emailRedirectTo: `${window.location.origin}/auth`,
-            data: {
-              terms_accepted_at: acceptedAt,
-              terms_version: TERMS_VERSION,
-              privacy_accepted_at: acceptedAt,
-              privacy_version: TERMS_VERSION,
-            },
-          },
-        });
-        if (error) throw error;
-        setAcceptedLegal(true);
-        if (data.session) {
-          toast.success("Conta criada com sucesso!");
-        } else {
-          toast.success("Conta criada! Confirme seu e-mail para entrar.");
-        }
-      }
+      const { error } = await supabase.auth.signInWithPassword(parsed.data);
+      if (error) throw error;
+      toast.success("Bem-vindo de volta!");
     } catch (error) {
       console.error("[Auth] Erro de autenticação:", error);
       toast.error(getAuthErrorMessage(error));
     } finally {
-      setLoading(false);
-    }
-  }
-
-  async function signInWithGoogle() {
-    if (!acceptedLegal) {
-      toast.error(
-        "Aceite os Termos de Uso e a Política de Privacidade antes de continuar com Google.",
-      );
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const nonce = crypto.randomUUID();
-      iniciarAceiteOAuth(sessionStorage, nonce);
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth?aceite=${encodeURIComponent(nonce)}`,
-          queryParams: { prompt: "select_account" },
-        },
-      });
-      if (error) throw error;
-      if (!data.url) throw new Error("O serviço de autenticação não retornou a URL do Google.");
-      window.location.assign(data.url);
-    } catch (error) {
-      limparAceiteOAuth(sessionStorage);
-      console.error("[Auth] Erro no Google OAuth:", error);
-      toast.error(getAuthErrorMessage(error));
       setLoading(false);
     }
   }
@@ -455,150 +390,61 @@ function AuthPage() {
                     Acesso
                   </p>
                   <h2 className="font-serif text-4xl tracking-tight">Bem-vindo ao Nódus.</h2>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Entre na sua conta ou crie uma nova.
-                  </p>
+                  <p className="mt-2 text-sm text-muted-foreground">Entre na sua conta.</p>
                 </div>
 
-                <Tabs defaultValue="login" className="auth-tabs">
-                  <TabsList className="h-11 w-full rounded-xl bg-muted p-1">
-                    <TabsTrigger
-                      value="login"
-                      className="h-9 flex-1 rounded-lg data-[state=active]:bg-card"
-                    >
-                      Entrar
-                    </TabsTrigger>
-                    <TabsTrigger
-                      value="signup"
-                      className="h-9 flex-1 rounded-lg data-[state=active]:bg-card"
-                    >
-                      Criar conta
-                    </TabsTrigger>
-                  </TabsList>
-                  {(["login", "signup"] as const).map((mode) => (
-                    <TabsContent key={mode} value={mode} className="mt-7 space-y-5">
-                      <div className="space-y-2">
-                        <Label htmlFor={`${mode}-email`}>E-mail</Label>
-                        <Input
-                          id={`${mode}-email`}
-                          className="h-11 rounded-xl"
-                          type="email"
-                          autoComplete="email"
-                          maxLength={255}
-                          value={email}
-                          onChange={(event) => setEmail(event.target.value)}
-                          placeholder="voce@empresa.com.br"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <Label htmlFor={`${mode}-password`}>Senha</Label>
-                          {mode === "login" ? (
-                            <button
-                              type="button"
-                              onClick={() => setForgotMode(true)}
-                              className="text-xs text-primary hover:underline"
-                            >
-                              Esqueci minha senha
-                            </button>
-                          ) : null}
-                        </div>
-                        <Input
-                          id={`${mode}-password`}
-                          className="h-11 rounded-xl"
-                          type="password"
-                          autoComplete={mode === "login" ? "current-password" : "new-password"}
-                          maxLength={72}
-                          value={password}
-                          onChange={(event) => setPassword(event.target.value)}
-                          placeholder="••••••••"
-                        />
-                        {mode === "signup" ? (
-                          <p className="text-xs text-muted-foreground">
-                            Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres.
-                          </p>
-                        ) : null}
-                      </div>
-                      {mode === "signup" && !acceptedLegal ? (
-                        <LegalConsent checked={acceptedLegal} onChange={setAcceptedLegal} />
-                      ) : null}
-                      <Button
-                        className="h-11 w-full rounded-xl"
-                        disabled={loading}
-                        onClick={() => submit(mode)}
+                <form
+                  className="space-y-5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submit();
+                  }}
+                >
+                  <div className="space-y-2">
+                    <Label htmlFor="login-email">E-mail</Label>
+                    <Input
+                      id="login-email"
+                      className="h-11 rounded-xl"
+                      type="email"
+                      autoComplete="email"
+                      maxLength={255}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="voce@empresa.com.br"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="login-password">Senha</Label>
+                      <button
+                        type="button"
+                        onClick={() => setForgotMode(true)}
+                        className="text-xs text-primary hover:underline"
                       >
-                        {mode === "login" ? "Entrar" : "Criar conta"}
-                        <ArrowRight className="ml-1 size-4" />
-                      </Button>
-                    </TabsContent>
-                  ))}
-                </Tabs>
-
-                <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
-                  ou
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-                <div className="space-y-4">
-                  {!acceptedLegal ? (
-                    <LegalConsent checked={acceptedLegal} onChange={setAcceptedLegal} compact />
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    className="h-11 w-full rounded-xl"
-                    disabled={loading}
-                    onClick={signInWithGoogle}
-                  >
-                    Continuar com Google
+                        Esqueci minha senha
+                      </button>
+                    </div>
+                    <Input
+                      id="login-password"
+                      className="h-11 rounded-xl"
+                      type="password"
+                      autoComplete="current-password"
+                      maxLength={72}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <Button type="submit" className="h-11 w-full rounded-xl" disabled={loading}>
+                    Entrar
+                    <ArrowRight className="ml-1 size-4" />
                   </Button>
-                </div>
+                </form>
               </>
             )}
           </div>
         </section>
       </div>
     </main>
-  );
-}
-
-function LegalConsent({
-  checked,
-  onChange,
-  compact = false,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  compact?: boolean;
-}) {
-  return (
-    <label
-      className={`flex cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-muted/20 ${compact ? "p-3" : "p-4"}`}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="mt-1 size-4 shrink-0"
-      />
-      <span className="text-xs leading-5 text-muted-foreground">
-        Li e aceito os{" "}
-        <Link
-          to="/termos"
-          target="_blank"
-          className="font-medium text-foreground underline underline-offset-2"
-        >
-          Termos de Uso
-        </Link>{" "}
-        e a{" "}
-        <Link
-          to="/privacidade"
-          target="_blank"
-          className="font-medium text-foreground underline underline-offset-2"
-        >
-          Política de Privacidade
-        </Link>{" "}
-        do Nódus.
-      </span>
-    </label>
   );
 }

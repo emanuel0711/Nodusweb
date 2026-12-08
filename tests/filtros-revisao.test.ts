@@ -47,88 +47,89 @@ const custoAcima = oferta({ custoPorCodigo: { "7890000000001": 30 } });
 test("item pronto não aparece em nenhum filtro de revisão", () => {
   assert.equal(precisaRevisao(pronta, NOTA), false);
   assert.deepEqual(motivosPendencia(pronta, NOTA), {
-    codigo: false,
-    imagem: false,
-    exportacao: false,
+    sem_imagem: false,
+    sem_codigo: false,
+    com_duvida: false,
+    sem_preco_clube: false,
+    custo_acima: false,
   });
 });
 
-test("Código junta sem código, dúvida e nota abaixo da sensibilidade", () => {
-  for (const item of [semCodigo, comDuvida, notaBaixa]) {
-    assert.equal(correspondeFiltro(item, "codigo", NOTA), true);
-    assert.equal(precisaRevisao(item, NOTA), true);
+test("cada filtro pega o seu motivo", () => {
+  const casos: Array<[Oferta, FiltroPendencia]> = [
+    [semImagem, "sem_imagem"],
+    [semCodigo, "sem_codigo"],
+    [comDuvida, "com_duvida"],
+    [notaBaixa, "com_duvida"],
+    [semPreco, "sem_preco_clube"],
+    [custoAcima, "custo_acima"],
+  ];
+  for (const [item, filtro] of casos) {
+    assert.equal(correspondeFiltro(item, filtro, NOTA), true, filtro);
+    assert.equal(precisaRevisao(item, NOTA), true, filtro);
   }
-  assert.equal(correspondeFiltro(notaBaixa, "codigo", 0.3), false); // sensibilidade menor
-});
-
-test("Preço ou custo junta sem preço clube e custo acima do Clube", () => {
-  assert.equal(correspondeFiltro(semPreco, "exportacao", NOTA), true);
-  assert.equal(correspondeFiltro(custoAcima, "exportacao", NOTA), true);
-  // Custo igual ou menor que o Clube não é pendência.
+  // Sem código e com motivo de revisão conta nos dois.
+  assert.equal(correspondeFiltro(semCodigo, "com_duvida", NOTA), true);
+  assert.equal(correspondeFiltro(notaBaixa, "com_duvida", 0.3), false); // sensibilidade menor
+  // Custo igual ao Clube não é pendência; conferido, sai do filtro.
   assert.equal(
-    correspondeFiltro(oferta({ custoPorCodigo: { "7890000000001": 22.9 } }), "exportacao", NOTA),
+    correspondeFiltro(oferta({ custoPorCodigo: { "7890000000001": 22.9 } }), "custo_acima", NOTA),
     false,
   );
-  // Conferido, sai do filtro.
-  assert.equal(correspondeFiltro(conferirCusto(custoAcima), "exportacao", NOTA), false);
+  assert.equal(correspondeFiltro(conferirCusto(custoAcima), "custo_acima", NOTA), false);
 });
 
-test("revisão manual libera código e imagem, mas não os bloqueios de exportação", () => {
+test("revisão manual libera imagem, código e dúvida, mas não os bloqueios de exportação", () => {
   const revisado = { revisadoManualmente: true };
   assert.equal(precisaRevisao({ ...semCodigo, ...revisado }, NOTA), false);
   assert.equal(precisaRevisao({ ...semImagem, ...revisado }, NOTA), false);
+  assert.equal(precisaRevisao({ ...comDuvida, ...revisado }, NOTA), false);
   assert.equal(precisaRevisao({ ...semPreco, ...revisado }, NOTA), true);
   assert.equal(precisaRevisao({ ...custoAcima, ...revisado }, NOTA), true);
-  // Dúvida com código escolhido à mão sai de Código (o filtro antigo "Com dúvida" não respeitava isso).
   assert.equal(
-    correspondeFiltro({ ...comDuvida, codigoRevisadoManualmente: true }, "codigo", NOTA),
+    correspondeFiltro({ ...comDuvida, codigoRevisadoManualmente: true }, "com_duvida", NOTA),
     false,
   );
 });
 
-test("contagens batem com o filtro da tabela e escondem motivos zerados", () => {
+test("contagens batem com o filtro da tabela; zerados aparecem, menos o custo", () => {
   const ofertas = [pronta, semCodigo, comDuvida, notaBaixa, semImagem, semPreco, custoAcima];
   const opcoes = opcoesFiltro(ofertas, NOTA, "todas");
   assert.deepEqual(
     opcoes.map((o) => [o.valor, o.rotulo, o.total]),
     [
       ["todas", "Todas", 7],
-      ["codigo", "Código", 3],
-      ["imagem", "Imagem", 1],
-      ["exportacao", "Preço ou custo", 2],
+      ["sem_imagem", "Sem imagem", 1],
+      ["sem_codigo", "Sem código", 1],
+      ["com_duvida", "Com dúvida", 3],
+      ["sem_preco_clube", "Sem preço clube", 1],
+      ["custo_acima", "Custo acima do Clube", 1],
     ],
   );
-  assert.equal(ofertas.filter((o) => precisaRevisao(o, NOTA)).length, 6);
   for (const opcao of opcoes) {
     const filtradas = ofertas.filter((o) => correspondeFiltro(o, opcao.valor, NOTA));
     assert.equal(filtradas.length, opcao.total, opcao.valor);
   }
 
-  const semPendenciaDeImagem = [pronta, semCodigo];
   const valores = (filtro: FiltroPendencia) =>
-    opcoesFiltro(semPendenciaDeImagem, NOTA, filtro).map((o) => o.valor);
-  assert.deepEqual(valores("todas"), ["todas", "codigo"]);
-  // O filtro em uso continua visível mesmo zerado, para dar para voltar.
-  assert.deepEqual(valores("imagem"), ["todas", "codigo", "imagem"]);
-  // Sem pendência, só Todas.
-  assert.deepEqual(
-    opcoesFiltro([pronta], NOTA, "todas").map((o) => [o.valor, o.total]),
-    [["todas", 1]],
-  );
+    opcoesFiltro([pronta], NOTA, filtro).map((o) => [o.valor, o.total]);
+  assert.deepEqual(valores("todas"), [
+    ["todas", 1],
+    ["sem_imagem", 0],
+    ["sem_codigo", 0],
+    ["com_duvida", 0],
+    ["sem_preco_clube", 0],
+  ]);
+  // Em uso, o filtro de custo continua visível mesmo zerado, para dar para voltar.
+  assert.equal(valores("custo_acima").at(-1)?.[0], "custo_acima");
 });
 
-test("barra de revisão usa só os filtros simplificados", async () => {
+test("barra de revisão não tem o filtro Com pendência", async () => {
   const pagina = await readFile(
     new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
     "utf8",
   );
-  for (const antigo of [
-    "Com pendência",
-    "Pendentes",
-    "Sem código",
-    "Com dúvida",
-    "Custo acima do Clube",
-  ]) {
+  for (const antigo of ["Com pendência", "Pendentes", "Preço ou custo"]) {
     assert.equal(pagina.includes(`"${antigo}"`), false, antigo);
   }
   assert.match(pagina, /opcoesFiltro\(ofertas, notaMinima, filtro\)/);
