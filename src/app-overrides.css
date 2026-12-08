@@ -1102,14 +1102,21 @@ button[class*="bg-primary"]:hover {
   }
 }
 
+/*
+ * Ofertas no desktop (qualquer zoom): a tabela usa toda a largura do contêiner.
+ * Abaixo de 920px de largura útil ela rola na horizontal dentro do próprio
+ * contêiner (com a lixeira fixa à direita), em vez de cortar colunas.
+ */
 @media (min-width: 901px) {
   .offers-table-wrap {
-    overflow-x: hidden !important;
+    overflow: auto !important;
+    scrollbar-gutter: stable;
+    container-type: inline-size;
   }
 
   .offers-table-wrap .offers-table {
     width: 100% !important;
-    min-width: 0 !important;
+    min-width: 920px !important;
     table-layout: fixed !important;
   }
 
@@ -1120,14 +1127,36 @@ button[class*="bg-primary"]:hover {
     padding-left: 8px !important;
   }
 
+  /* Cabeçalhos longos quebram em duas linhas em vez de serem cortados. */
+  .offers-table-wrap .offers-table thead th {
+    height: auto;
+    min-height: 48px;
+    white-space: normal;
+    line-height: 1.25;
+    letter-spacing: 0.03em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Contêiner estreito (janela pequena ou zoom alto): cabeçalho mais compacto. */
+  @container (max-width: 1100px) {
+    .offers-table-wrap .offers-table thead th {
+      padding-right: 5px !important;
+      padding-left: 5px !important;
+      font-size: 0.66rem;
+      letter-spacing: 0.01em;
+    }
+  }
+
+  /* Colunas de texto livre ficam com a sobra; as de números ficam estreitas. */
   .offers-table-wrap .offers-table th:nth-child(1),
   .offers-table-wrap .offers-table td:nth-child(1) {
-    width: 7%;
+    width: 64px;
   }
 
   .offers-table-wrap .offers-table th:nth-child(2),
   .offers-table-wrap .offers-table td:nth-child(2) {
-    width: 15%;
+    width: 17%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(3),
@@ -1137,11 +1166,14 @@ button[class*="bg-primary"]:hover {
 
   .offers-table-wrap .offers-table th:nth-child(4),
   .offers-table-wrap .offers-table td:nth-child(4) {
-    width: 8%;
+    width: 9%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(5),
-  .offers-table-wrap .offers-table td:nth-child(5),
+  .offers-table-wrap .offers-table td:nth-child(5) {
+    width: 7%;
+  }
+
   .offers-table-wrap .offers-table th:nth-child(6),
   .offers-table-wrap .offers-table td:nth-child(6) {
     width: 7%;
@@ -1149,7 +1181,7 @@ button[class*="bg-primary"]:hover {
 
   .offers-table-wrap .offers-table th:nth-child(7),
   .offers-table-wrap .offers-table td:nth-child(7) {
-    width: 10%;
+    width: 8%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(8),
@@ -1159,12 +1191,64 @@ button[class*="bg-primary"]:hover {
 
   .offers-table-wrap .offers-table th:nth-child(9),
   .offers-table-wrap .offers-table td:nth-child(9) {
-    width: 10%;
+    width: 12%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(10),
   .offers-table-wrap .offers-table td:nth-child(10) {
-    width: 48px;
+    width: 52px;
+    min-width: 52px !important;
+  }
+
+  /*
+   * Página ajustada à janela (AppShell com `ajustarAJanela`): a coluna principal
+   * tem a altura exata da janela e a tabela estica para preencher o que sobra.
+   * Só a tabela rola. Se a janela for baixa demais para a altura mínima da
+   * tabela, o conteúdo transborda e a página volta a rolar normalmente.
+   */
+  .app-shell--ajustado .app-main {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .app-shell--ajustado .app-main__content {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    padding: 32px clamp(24px, 2.4vw, 44px) 12px;
+  }
+
+  .app-shell--ajustado .app-main__content > * {
+    flex-shrink: 0;
+  }
+
+  /* Cabeçalho e barras mais enxutos: sobra mais altura para as linhas. */
+  .app-shell--ajustado .app-main__content > div:first-child {
+    margin-bottom: 16px !important;
+  }
+
+  .app-shell--ajustado .app-main__content h1 {
+    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  }
+
+  .app-shell--ajustado .app-main__content > .mt-4 {
+    margin-top: 12px;
+  }
+
+  .app-shell--ajustado .offers-action-bar {
+    min-height: 0;
+    padding: 0.75rem 1rem;
+  }
+
+  .app-shell--ajustado .app-main__content > .offers-table-wrap {
+    flex: 1 1 0;
+    min-height: 240px;
+    max-height: none;
+  }
+
+  .app-shell--ajustado .app-footer {
+    padding: 8px clamp(24px, 2.4vw, 44px);
   }
 }
 
