@@ -9,6 +9,7 @@ import { selecionarCodigosOferta } from "../src/modules/ofertas/codigos-oferta.t
 import {
   alterarAgrupamentoOfertas,
   conferirCusto,
+  conferirCustoNaPosicao,
   cruzarOferta,
   custoAcimaDoClube,
   itensComCustoAcimaDoClube,
@@ -271,6 +272,37 @@ test("custo: a conferência sobrevive a recálculos com os mesmos códigos e pre
     produto("SABAO PO MARCA 800G", "7890000001501", { cost: 6.5 }),
   ]);
   assert.equal(custoAcimaDoClube(ofertas[0]!), false);
+});
+
+test("custo: a conferência é gravada na lista mesmo quando o modal guarda uma cópia", () => {
+  // O modal passa a guardar uma cópia depois de "Marcar como revisado" ou de
+  // trocar códigos. Antes, a conferência procurava a cópia na lista e não
+  // achava: o modal mostrava "conferido" mas a linha continuava "Custo > Clube".
+  const outra = ofertaComCusto(1);
+  const lista = [outra, ofertaComCusto(6.5)];
+  const copiaDoModal = { ...lista[1]!, revisadoManualmente: true };
+  assert.equal(lista.includes(copiaDoModal), false);
+  const atualizada = conferirCustoNaPosicao(lista, 1);
+  assert.equal(custoAcimaDoClube(atualizada[1]!), false);
+  assert.equal(atualizada[0], outra); // as outras ficam como estavam
+  // Gravada na lista, a conferência vai junto para o rascunho salvo.
+  const salva = JSON.parse(JSON.stringify(atualizada)) as Oferta[];
+  assert.equal(custoAcimaDoClube(salva[1]!), false);
+  assert.deepEqual(conferirCustoNaPosicao(lista, -1), lista);
+});
+
+test("custo: o botão confere pela posição da oferta, não pelo objeto do modal", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const pagina = await readFile(
+    new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(pagina, /conferir=\{\(\) => conferirCustoDaOferta\(indice\)\}/);
+  const hook = await readFile(
+    new URL("../src/modules/ofertas/use-ofertas.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(hook, /conferirCustoNaPosicao\(atuais, indice\)/);
 });
 
 test("custo: o arquivo do Clube não leva custo", () => {

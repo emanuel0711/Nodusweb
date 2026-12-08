@@ -200,6 +200,19 @@ export function conferirCusto<T extends Oferta>(oferta: T): T {
   return { ...oferta, custoConferido: assinaturaDoCusto(oferta) };
 }
 
+/**
+ * Confere o custo da oferta na posição `indice` da lista. Procura pela
+ * posição, não pelo objeto: o modal guarda uma cópia da oferta (depois de
+ * marcar como revisada ou trocar códigos), e comparar a cópia com a lista não
+ * achava nada, então a conferência sumia.
+ */
+export function conferirCustoNaPosicao<T extends Oferta>(
+  ofertas: readonly T[],
+  indice: number,
+): T[] {
+  return ofertas.map((oferta, i) => (i === indice ? conferirCusto(oferta) : oferta));
+}
+
 export function itemComEstoqueZerado(item: Oferta): boolean {
   return (
     item.codigos.length > 0 &&
