@@ -583,6 +583,8 @@ test("exportação XLSX conserva EANs, preço, unidade e campos do Clube", () =>
   assert.equal(r["URL da imagem"], "");
   assert.equal(r["Tipo do código"], "EAN");
   assert.equal(aba["N2"].t, "s");
+  assert.equal(r["Sobrescrever lojas"], "SIM");
+  assert.equal(aba["P2"].v, "SIM");
 });
 test("nenhuma variante é criada para lista de sabores", () => {
   assert.deepEqual(separarVariantesOferta("Frisco sabores 25g"), ["Frisco sabores 25g"]);

@@ -8,6 +8,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import {
+  executarExportacaoUnica,
+  mensagemSucessoExportacao,
+  type ResultadoTarefaExportacao,
+} from "./exportacao-clube";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
@@ -509,6 +514,8 @@ export function useOfertas(usuarioId: string) {
   );
   const [notaMinima, setNotaMinima] = useState(rascunho?.notaMinima ?? 0.55);
   const [modalAberto, setModalAberto] = useState(false);
+  const [gerandoPlanilha, setGerandoPlanilha] = useState(false);
+  const exportacaoEmCurso = useRef(false);
   const [modalVisualizacao, setModalVisualizacao] = useState<Oferta | null>(null);
   const [selecaoExpandida, setSelecaoExpandida] = useState(false);
   const [carrossel, setCarrossel] = useState(rascunho?.carrossel ?? "");
@@ -831,16 +838,33 @@ export function useOfertas(usuarioId: string) {
   }
 
   async function exportar() {
+    const resultado = await executarExportacaoUnica(
+      {
+        emAndamento: exportacaoEmCurso,
+        definirGerando: setGerandoPlanilha,
+        montado: () => montado.current,
+      },
+      gerarArquivoDoClube,
+    );
+    if (resultado.status === "gerada") {
+      if (montado.current) setModalAberto(false);
+      toast.success(mensagemSucessoExportacao(resultado.arquivo));
+    } else if (resultado.status === "erro") {
+      toast.error(resultado.mensagem);
+    }
+  }
+
+  async function gerarArquivoDoClube(): Promise<ResultadoTarefaExportacao> {
     if (!ofertas.length || !carrossel.trim() || !ativarEm || !inativarEm) {
       toast.error("Preencha Carrossel, Ativação automática e Inativar em.");
-      return;
+      return { status: "bloqueada" };
     }
     let catalogo: Produto[];
     try {
       catalogo = await carregarTodosProdutos();
     } catch {
       toast.error("Não foi possível conferir os códigos no catálogo. Tente novamente.");
-      return;
+      return { status: "bloqueada" };
     }
     const semPreco = ofertas.filter(semPrecoClube);
     if (semPreco.length) {
@@ -848,7 +872,7 @@ export function useOfertas(usuarioId: string) {
         semPreco.length +
           " oferta(s) sem preço promocional (em vermelho). Remova ou corrija na planilha antes de exportar.",
       );
-      return;
+      return { status: "bloqueada" };
     }
     const custoAcima = ofertas.filter(custoAcimaDoClube);
     if (custoAcima.length) {
@@ -856,26 +880,31 @@ export function useOfertas(usuarioId: string) {
         custoAcima.length +
           ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.',
       );
-      return;
+      return { status: "bloqueada" };
     }
     const invalidas = ofertas.filter((o) => !validarCodigosNoCatalogo(o, catalogo));
     if (invalidas.length) {
       toast.error(
         invalidas.length + " oferta(s) sem código válido no catálogo. Revise antes de exportar.",
       );
-      return;
+      return { status: "bloqueada" };
     }
     const linhas = ofertas.map(ofertaParaExportar);
-    if (!montado.current) return;
+    if (!montado.current) return { status: "cancelada" };
     const { exportarModeloDoClube } = await import("@/lib/planilha");
-    if (!montado.current) return;
-    exportarModeloDoClube(linhas, {
+    if (!montado.current) return { status: "cancelada" };
+    const arquivo = exportarModeloDoClube(linhas, {
       carrossel,
       ativarEm: dataParaClube(ativarEm),
       inativarEm: dataParaClube(inativarEm),
     });
-    setModalAberto(false);
-    toast.success("Planilha do Clube gerada.");
+    return { status: "gerada", arquivo };
+  }
+
+  /** Enquanto a planilha é gerada, o modal não fecha (evita ações conflitantes). */
+  function alterarModalAberto(aberto: boolean) {
+    if (!aberto && exportacaoEmCurso.current) return;
+    setModalAberto(aberto);
   }
 
   async function recuperarEntradaLegada() {
@@ -923,9 +952,10 @@ export function useOfertas(usuarioId: string) {
     alterarFardo,
     remover,
     limparOfertas,
-    setModalAberto,
+    setModalAberto: alterarModalAberto,
     processar,
     modalAberto,
+    gerandoPlanilha,
     carrossel,
     setCarrossel,
     ativarEm,

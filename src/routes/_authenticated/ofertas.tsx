@@ -708,6 +708,7 @@ function DialogExportacao({
   inativarEm,
   setInativarEm,
   exportar,
+  gerandoPlanilha,
 }: ReturnType<typeof useOfertas>) {
   return (
     <Dialog open={modalAberto} onOpenChange={setModalAberto}>
@@ -718,7 +719,11 @@ function DialogExportacao({
             Escolha o carrossel e defina o período da oferta. A ativação usa data e hora.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <fieldset
+          disabled={gerandoPlanilha}
+          aria-busy={gerandoPlanilha}
+          className="space-y-4 py-2 disabled:opacity-70"
+        >
           <label className="block text-sm font-medium">
             Carrossel
             <select
@@ -738,15 +743,37 @@ function DialogExportacao({
           <CampoDataHora rotulo="Inativar em" value={inativarEm} onChange={setInativarEm} />
           <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
             Check-In: <strong>Não</strong> · Dias para resgate: <strong>1</strong> · App:{" "}
-            <strong>Não exigir ativação</strong>
+            <strong>Não exigir ativação</strong> · Sobrescrever lojas: <strong>SIM</strong>
           </div>
-        </div>
+        </fieldset>
+        {gerandoPlanilha && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"
+          >
+            <Loader2 className="size-4 animate-spin text-primary" />
+            Gerando planilha... Conferindo códigos no catálogo e preparando o download.
+          </div>
+        )}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setModalAberto(false)}>
+          <Button
+            variant="outline"
+            disabled={gerandoPlanilha}
+            onClick={() => setModalAberto(false)}
+          >
             Cancelar
           </Button>
-          <Button onClick={exportar}>
-            <Download className="size-4" /> Gerar planilha
+          <Button onClick={exportar} disabled={gerandoPlanilha} aria-busy={gerandoPlanilha}>
+            {gerandoPlanilha ? (
+              <>
+                <Loader2 className="size-4 animate-spin" /> Gerando planilha...
+              </>
+            ) : (
+              <>
+                <Download className="size-4" /> Gerar planilha
+              </>
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>
