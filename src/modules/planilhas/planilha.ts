@@ -129,7 +129,13 @@ export function imagemQuadrada(url: string): string {
     : "";
 }
 
-const COLUNAS_DO_CLUBE = [
+/**
+ * Coluna P ("Sobrescrever lojas") vai sempre como "SIM", em todas as linhas,
+ * por decisão do emanuel (2026-12-08). Antes era "Não".
+ */
+export const SOBRESCREVER_LOJAS_CLUBE = "SIM";
+
+export const COLUNAS_DO_CLUBE = [
   "Nome",
   "Carrossel",
   "Check-In",
@@ -186,7 +192,7 @@ export function gerarPlanilhaDoClube(
     "Tipo do código": oferta.codeType,
     "Códigos dos produtos": normalizarCodigosParaExportacao(oferta.code),
     "Tipo Promocional": "De / por",
-    "Sobrescrever lojas": "Não",
+    "Sobrescrever lojas": SOBRESCREVER_LOJAS_CLUBE,
     Lojas: "",
   }));
   const aba = XLSX.utils.json_to_sheet(dados, { header: COLUNAS_DO_CLUBE });
@@ -207,7 +213,7 @@ export function exportarModeloDoClube(
   ofertas: OfertaParaExportar[],
   opcoes: OpcoesExportacaoClube,
   nomeArquivo = "modelo para o clube.xlsx",
-) {
+): string {
   const conteudo = gerarPlanilhaDoClube(ofertas, opcoes);
   const url = URL.createObjectURL(
     new Blob([conteudo], {
@@ -222,4 +228,5 @@ export function exportarModeloDoClube(
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return nomeArquivo;
 }
