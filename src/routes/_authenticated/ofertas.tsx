@@ -403,8 +403,21 @@ function TabelaOfertas({
 
   return (
     <>
-      <div ref={tabelaRef} className="offers-table-wrap surface mt-4 overflow-hidden">
-        <Table className="offers-table w-full table-fixed text-xs [&_td]:px-2 [&_th]:px-2">
+      {/* A rolagem (vertical e horizontal) fica toda neste contêiner, para o cabeçalho
+          grudar no topo e acompanhar as colunas. */}
+      <div
+        ref={tabelaRef}
+        className="offers-table-wrap surface mt-4"
+        onScroll={(e) => {
+          const rolou = String(e.currentTarget.scrollTop > 0);
+          if (e.currentTarget.getAttribute("data-rolado") !== rolou)
+            e.currentTarget.setAttribute("data-rolado", rolou);
+        }}
+      >
+        <Table
+          containerClassName="overflow-visible"
+          className="offers-table w-full table-fixed text-xs [&_td]:px-2 [&_th]:px-2"
+        >
           <TableHeader>
             <TableRow>
               <TableHead>Img</TableHead>
