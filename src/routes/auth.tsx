@@ -17,6 +17,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageLoading } from "@/components/LoadingState";
+import {
+  TAMANHO_MINIMO_SENHA,
+  credenciaisCadastroSchema,
+  credenciaisLoginSchema,
+  mensagemErroSenha,
+  novaSenhaSchema,
+} from "@/shared/senha";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -32,17 +39,14 @@ export const Route = createFileRoute("/auth")({
 
 const TERMS_VERSION = VERSAO_TERMOS;
 
-const credentialsSchema = z.object({
-  email: z.string().trim().email({ message: "Informe um e-mail válido" }).max(255),
-  password: z.string().min(6, { message: "A senha deve ter ao menos 6 caracteres" }).max(72),
-});
-
 function getAuthErrorMessage(error: unknown) {
   if (!error) return "Não foi possível continuar";
   const value = error as { message?: string; code?: string; status?: number };
   const message = value.message || String(error);
   if (/invalid login credentials/i.test(message)) return "E-mail ou senha incorretos";
   if (/email not confirmed/i.test(message)) return "Confirme seu e-mail antes de entrar";
+  const erroSenha = mensagemErroSenha(message);
+  if (erroSenha) return erroSenha;
   if (/email rate limit|rate limit/i.test(message))
     return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
   if (/failed to fetch|network|fetch/i.test(message))
@@ -209,7 +213,8 @@ function AuthPage() {
   }, [navigate]);
 
   async function submit(mode: "login" | "signup") {
-    const parsed = credentialsSchema.safeParse({ email, password });
+    const schema = mode === "login" ? credenciaisLoginSchema : credenciaisCadastroSchema;
+    const parsed = schema.safeParse({ email, password });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       return;
@@ -307,13 +312,14 @@ function AuthPage() {
   }
 
   async function atualizarSenha() {
-    if (newPassword.length < 6 || newPassword.length > 72) {
-      toast.error("A nova senha deve ter entre 6 e 72 caracteres.");
+    const novaSenha = novaSenhaSchema.safeParse(newPassword);
+    if (!novaSenha.success) {
+      toast.error(novaSenha.error.issues[0]?.message ?? "Senha inválida.");
       return;
     }
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await supabase.auth.updateUser({ password: novaSenha.data });
       if (error) throw error;
       toast.success("Senha atualizada com sucesso.");
       setRecoveryMode(false);
@@ -390,6 +396,9 @@ function AuthPage() {
                     onChange={(event) => setNewPassword(event.target.value)}
                     placeholder="••••••••"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres.
+                  </p>
                 </div>
                 <Button
                   className="h-11 w-full rounded-xl"
@@ -504,6 +513,11 @@ function AuthPage() {
                           onChange={(event) => setPassword(event.target.value)}
                           placeholder="••••••••"
                         />
+                        {mode === "signup" ? (
+                          <p className="text-xs text-muted-foreground">
+                            Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres.
+                          </p>
+                        ) : null}
                       </div>
                       {mode === "signup" && !acceptedLegal ? (
                         <LegalConsent checked={acceptedLegal} onChange={setAcceptedLegal} />
