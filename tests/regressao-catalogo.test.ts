@@ -130,7 +130,10 @@ test("descricao generica sem marca continua exigindo revisao", () => {
   ];
   const resultado = selecionarCodigosOferta("AMACIANTE 5L", itens, false);
   assert.deepEqual(resultado.codigos, []);
-  assert.match(resultado.motivo!, /Mais de uma família/);
+  assert.match(
+    resultado.motivo!,
+    /não informa a marca e 2 marcas são compatíveis \(YPE, COMFORT\)/,
+  );
 });
 
 test("tradicional e extra forte geram ofertas separadas", () => {
