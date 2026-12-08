@@ -56,7 +56,7 @@ test("item pronto não aparece em nenhum filtro de revisão", () => {
 test("Código junta sem código, dúvida e nota abaixo da sensibilidade", () => {
   for (const item of [semCodigo, comDuvida, notaBaixa]) {
     assert.equal(correspondeFiltro(item, "codigo", NOTA), true);
-    assert.equal(correspondeFiltro(item, "pendentes", NOTA), true);
+    assert.equal(precisaRevisao(item, NOTA), true);
   }
   assert.equal(correspondeFiltro(notaBaixa, "codigo", 0.3), false); // sensibilidade menor
 });
@@ -93,12 +93,12 @@ test("contagens batem com o filtro da tabela e escondem motivos zerados", () => 
     opcoes.map((o) => [o.valor, o.rotulo, o.total]),
     [
       ["todas", "Todas", 7],
-      ["pendentes", "Pendentes", 6],
       ["codigo", "Código", 3],
       ["imagem", "Imagem", 1],
       ["exportacao", "Preço ou custo", 2],
     ],
   );
+  assert.equal(ofertas.filter((o) => precisaRevisao(o, NOTA)).length, 6);
   for (const opcao of opcoes) {
     const filtradas = ofertas.filter((o) => correspondeFiltro(o, opcao.valor, NOTA));
     assert.equal(filtradas.length, opcao.total, opcao.valor);
@@ -107,16 +107,13 @@ test("contagens batem com o filtro da tabela e escondem motivos zerados", () => 
   const semPendenciaDeImagem = [pronta, semCodigo];
   const valores = (filtro: FiltroPendencia) =>
     opcoesFiltro(semPendenciaDeImagem, NOTA, filtro).map((o) => o.valor);
-  assert.deepEqual(valores("todas"), ["todas", "pendentes", "codigo"]);
+  assert.deepEqual(valores("todas"), ["todas", "codigo"]);
   // O filtro em uso continua visível mesmo zerado, para dar para voltar.
-  assert.deepEqual(valores("imagem"), ["todas", "pendentes", "codigo", "imagem"]);
-  // Todas e Pendentes ficam sempre.
+  assert.deepEqual(valores("imagem"), ["todas", "codigo", "imagem"]);
+  // Sem pendência, só Todas.
   assert.deepEqual(
     opcoesFiltro([pronta], NOTA, "todas").map((o) => [o.valor, o.total]),
-    [
-      ["todas", 1],
-      ["pendentes", 0],
-    ],
+    [["todas", 1]],
   );
 });
 
@@ -125,7 +122,13 @@ test("barra de revisão usa só os filtros simplificados", async () => {
     new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
     "utf8",
   );
-  for (const antigo of ["Com pendência", "Sem código", "Com dúvida", "Custo acima do Clube"]) {
+  for (const antigo of [
+    "Com pendência",
+    "Pendentes",
+    "Sem código",
+    "Com dúvida",
+    "Custo acima do Clube",
+  ]) {
     assert.equal(pagina.includes(`"${antigo}"`), false, antigo);
   }
   assert.match(pagina, /opcoesFiltro\(ofertas, notaMinima, filtro\)/);

@@ -18,7 +18,7 @@
  */
 import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofertas";
 
-export type FiltroPendencia = "todas" | "pendentes" | "codigo" | "imagem" | "exportacao";
+export type FiltroPendencia = "todas" | "codigo" | "imagem" | "exportacao";
 
 type ItemPendencia = Pick<
   Oferta,
@@ -64,7 +64,6 @@ export function correspondeFiltro(
   notaMinima: number,
 ): boolean {
   if (filtro === "todas") return true;
-  if (filtro === "pendentes") return precisaRevisao(item, notaMinima);
   return motivosPendencia(item, notaMinima)[filtro];
 }
 
@@ -77,11 +76,6 @@ export interface OpcaoFiltro {
 
 const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
   { valor: "todas", rotulo: "Todas", dica: "Todas as ofertas da planilha." },
-  {
-    valor: "pendentes",
-    rotulo: "Pendentes",
-    dica: "Tudo que precisa de revisão antes de exportar.",
-  },
   {
     valor: "codigo",
     rotulo: "Código",
@@ -97,8 +91,8 @@ const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
 
 /**
  * Botões do filtro com as contagens. Esconde os motivos zerados, salvo o
- * filtro em uso, para a barra mostrar só o que ainda tem trabalho. "Todas" e
- * "Pendentes" ficam sempre.
+ * filtro em uso, para a barra mostrar só o que ainda tem trabalho. "Todas"
+ * fica sempre. O total de pendências aparece no aviso "precisam de revisão".
  */
 export function opcoesFiltro(
   ofertas: readonly ItemPendencia[],
@@ -107,23 +101,17 @@ export function opcoesFiltro(
 ): OpcaoFiltro[] {
   const totais: Record<FiltroPendencia, number> = {
     todas: ofertas.length,
-    pendentes: 0,
     codigo: 0,
     imagem: 0,
     exportacao: 0,
   };
   for (const item of ofertas) {
     const motivos = motivosPendencia(item, notaMinima);
-    if (motivos.codigo || motivos.imagem || motivos.exportacao) totais.pendentes++;
     if (motivos.codigo) totais.codigo++;
     if (motivos.imagem) totais.imagem++;
     if (motivos.exportacao) totais.exportacao++;
   }
   return OPCOES.map((opcao) => ({ ...opcao, total: totais[opcao.valor] })).filter(
-    (opcao) =>
-      opcao.valor === "todas" ||
-      opcao.valor === "pendentes" ||
-      opcao.valor === filtroAtual ||
-      opcao.total > 0,
+    (opcao) => opcao.valor === "todas" || opcao.valor === filtroAtual || opcao.total > 0,
   );
 }

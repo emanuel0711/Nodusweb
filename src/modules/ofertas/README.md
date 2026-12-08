@@ -62,7 +62,7 @@ Todas valem para qualquer planilha. Testes: `tests/regras-qa-planilhas.test.ts` 
 
 O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para cada código da oferta, compara o custo cadastrado no catálogo com o preço Clube (preço promocional da planilha importada):
 
-- Custo **maior** que o preço Clube (igual não conta) marca a oferta: texto "Custo > Clube" na linha, filtro "Preço ou custo" e contagem em "Pendentes".
+- Custo **maior** que o preço Clube (igual não conta) marca a oferta: texto "Custo > Clube" na linha, filtro "Preço ou custo" e contagem em "precisam de revisão".
 - Ao abrir a oferta, o aviso lista cada código com o custo e o preço Clube. O botão **Custo conferido, manter na oferta** registra a conferência.
 - A exportação fica bloqueada enquanto houver oferta com custo acima do Clube sem conferência.
 - A conferência vale para os códigos e o preço Clube daquele momento: trocar códigos ou preço faz o aviso voltar. Ela continua valendo ao reabrir o rascunho, ao reagrupar e ao escolher o fardo.
@@ -78,11 +78,10 @@ Contagem dos botões, filtro da tabela e total "precisam de revisão" saem da me
 | Filtro         | O que mostra                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Todas          | Todas as ofertas.                                                                                                  |
-| Pendentes      | Qualquer item abaixo.                                                                                              |
 | Código         | Sem código, código com dúvida (motivo de revisão) ou nota abaixo da sensibilidade. Escolher o código à mão libera. |
 | Imagem         | Sem imagem. Conferir a imagem à mão libera.                                                                        |
 | Preço ou custo | Bloqueia a exportação: sem preço promocional (linha vermelha) ou custo acima do Clube sem conferência.             |
 
-"Revisado manualmente" libera Código e Imagem, nunca Preço ou custo. Motivos com zero itens ficam escondidos (salvo o filtro em uso); Todas e Pendentes aparecem sempre.
+"Revisado manualmente" libera Código e Imagem, nunca Preço ou custo. Motivos com zero itens ficam escondidos (salvo o filtro em uso); Todas aparece sempre; o total de pendências fica no aviso "precisam de revisão".
 
 Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja [`docs/validacoes/VALIDACAO-EANS.md`](../../../docs/validacoes/VALIDACAO-EANS.md) para evidências e limitações.
