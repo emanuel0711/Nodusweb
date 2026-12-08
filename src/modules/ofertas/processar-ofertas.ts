@@ -18,6 +18,7 @@ import {
   type ClassificacaoAgrupamento,
   type ModoAgrupamento,
 } from "./agrupamento-oferta";
+import { selecionarComFardos, type InfoFardo } from "./fardos";
 
 export interface Oferta extends RegraOferta {
   nome: string;
@@ -52,6 +53,8 @@ export interface Oferta extends RegraOferta {
   modoAgrupamento?: ModoAgrupamento;
   agrupamentoDetectado?: ClassificacaoAgrupamento;
   motivoAgrupamento?: string;
+  /** Como a oferta foi lida em relação a fardos de bebida (fechado = 1 und). */
+  fardo?: InfoFardo;
 }
 
 export function itemComEstoqueZerado(item: Oferta): boolean {
@@ -86,6 +89,11 @@ function valorExato(linha: LinhaPlanilha, nomes: string[]): unknown {
   return null;
 }
 
+/**
+ * Cruza uma linha (ou um dos nomes separados dela) com o catálogo: códigos,
+ * imagem, preço, limite e unidade. Bebidas passam pelas regras de fardo de
+ * `fardos.ts`, que definem se o limite em fardos é multiplicado.
+ */
 export function cruzarOferta(
   linha: LinhaPlanilha,
   catalogo: Produto[],
@@ -117,7 +125,7 @@ export function cruzarOferta(
   } else if (internoOrigem)
     base = catalogo.filter((p) => limparCodigo(p.internal_code) === limparCodigo(internoOrigem));
   let porQuilo = ehPorQuilo(nome, limiteBruto, "", "");
-  let selecao = selecionarCodigosOferta(nome, base, porQuilo, excecoes, precoClube ?? preco);
+  let { selecao, fardo } = selecionarComFardos(nome, base, porQuilo, excecoes, precoClube ?? preco);
   if (
     !selecao.codigos.length &&
     !eanOrigem &&
@@ -128,6 +136,7 @@ export function cruzarOferta(
     const alternativa = selecionarCodigosOferta(nome, porPeso, true, excecoes, precoClube ?? preco);
     if (alternativa.codigos.length) {
       selecao = alternativa;
+      fardo = null;
       porQuilo = true;
     }
   }
@@ -140,6 +149,7 @@ export function cruzarOferta(
     porQuilo ? (selecao.codigos[0] ?? "") : "",
     porQuilo ? "" : (selecao.codigos[0] ?? ""),
     porQuilo ? "KG" : "UN",
+    fardo?.unidadesPorFardo,
   );
   return {
     nome,
@@ -178,8 +188,10 @@ export function cruzarOferta(
         .filter(([codigo]) => Boolean(codigo)),
     ),
     ...(selecao.decisoesPorCodigo ? { decisoesPorCodigo: selecao.decisoesPorCodigo } : {}),
+    ...(fardo ? { fardo } : {}),
   };
 }
+/** Une duas ofertas em uma, somando códigos únicos e mantendo a menor nota. */
 function mesclarOfertas(anterior: Oferta | undefined, oferta: Oferta): Oferta {
   const codigos = normalizarCodigos([...(anterior?.codigos ?? []), ...oferta.codigos]);
   return {
@@ -195,6 +207,10 @@ function mesclarOfertas(anterior: Oferta | undefined, oferta: Oferta): Oferta {
   };
 }
 
+/**
+ * Junta linhas irmãs da mesma oferta base, com mesmo preço, limite e exceções.
+ * Ofertas com códigos editados ou sem código nunca são fundidas.
+ */
 export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
   const grupos = new Map<string, Oferta>();
   for (const oferta of ofertas) {
@@ -253,7 +269,12 @@ export function cruzarLinhaComAgrupamento(
     ];
   }
 
-  const { classificacao, motivo } = classificarAgrupamento(nomeOriginal, separadas);
+  const lida = classificarAgrupamento(nomeOriginal, separadas);
+  // Um fardo que o catálogo não confirma com segurança vai para "Revisar separação".
+  const fardoAmbiguo = separadas.find((o) => o.fardo?.ambiguo)?.fardo?.ambiguo;
+  const { classificacao, motivo } = fardoAmbiguo
+    ? { classificacao: "review" as const, motivo: fardoAmbiguo }
+    : lida;
   const motivoFinal =
     modo === "split" && separadas.length > 1
       ? MOTIVO_SEPARACAO_MANUAL

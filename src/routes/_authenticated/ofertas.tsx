@@ -875,6 +875,16 @@ function DialogVisualizacao({
                     : "—"
                 }
               />
+              {modalVisualizacao.fardo && (
+                <Info
+                  label="Fardo"
+                  value={
+                    modalVisualizacao.fardo.tipo === "fechado"
+                      ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
+                      : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`
+                  }
+                />
+              )}
               {modalVisualizacao.motivoAgrupamento && (
                 <div className="sm:col-span-2">
                   <span className="text-muted-foreground">Motivo do agrupamento</span>
