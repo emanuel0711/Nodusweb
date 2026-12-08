@@ -24,6 +24,7 @@ import {
   manterAjustesManuais,
   custoAcimaDoClube,
   conferirCusto,
+  conferirCustoNaPosicao,
   ofertaParaExportar,
   renomearOferta,
   semPrecoClube,
@@ -677,12 +678,14 @@ export function useOfertas(usuarioId: string) {
 
   /**
    * Confirma que o custo acima do preço Clube foi conferido. Vale para os
-   * códigos e o preço atuais; se mudarem, o aviso volta.
+   * códigos e o preço atuais; se mudarem, o aviso volta. Recebe a posição da
+   * oferta na lista (o modal guarda uma cópia, que não serve para achar a
+   * oferta por identidade).
    */
-  function conferirCustoDaOferta(alvo: Oferta) {
-    const conferida = conferirCusto(alvo);
-    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? conferida : oferta)));
-    setModalVisualizacao((aberta) => (aberta === alvo ? conferida : aberta));
+  function conferirCustoDaOferta(indice: number) {
+    if (indice < 0) return;
+    setOfertas((atuais) => conferirCustoNaPosicao(atuais, indice));
+    setModalVisualizacao((aberta) => (aberta ? conferirCusto(aberta) : aberta));
   }
 
   /** Grava a escolha manual de fardo (ou volta ao automático com `null`). */

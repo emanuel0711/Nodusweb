@@ -1008,7 +1008,10 @@ function DialogVisualizacao({
                   {modalVisualizacao.motivoRevisao}
                 </div>
               )}
-              <AvisoCusto oferta={modalVisualizacao} conferir={conferirCustoDaOferta} />
+              <AvisoCusto
+                oferta={modalVisualizacao}
+                conferir={() => conferirCustoDaOferta(indice)}
+              />
               <Info label="Produto encontrado" value={produtoEncontrado} />
               <Info label="Confiança" value={`${Math.round(modalVisualizacao.nota * 100)}%`} />
               <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
@@ -1160,7 +1163,7 @@ function resumirProdutoDaOferta(oferta: ReturnType<typeof useOfertas>["ofertas"]
  * Aviso de custo acima do preço Clube: lista os códigos afetados e pede uma
  * conferência explícita antes de a oferta poder ir para o Clube.
  */
-function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: (oferta: Oferta) => void }) {
+function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: () => void }) {
   const itens = itensComCustoAcimaDoClube(oferta);
   if (!itens.length || oferta.precoClube == null) return null;
   const pendente = custoAcimaDoClube(oferta);
@@ -1183,13 +1186,7 @@ function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: (oferta: O
         ))}
       </ul>
       {pendente ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="mt-3"
-          onClick={() => conferir(oferta)}
-        >
+        <Button type="button" size="sm" variant="outline" className="mt-3" onClick={conferir}>
           <Check className="size-4" />
           Custo conferido, manter na oferta
         </Button>
