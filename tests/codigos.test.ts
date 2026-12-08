@@ -81,14 +81,17 @@ test("abreviações plurais de unidade e embalagem não impedem correspondência
   ]);
 });
 
-test("estoque desempata marcas quando a oferta não informa a marca", () => {
+// QA Clube do Horti, item 14 (regra global): sem marca na oferta, o estoque
+// não escolhe entre marcas. A oferta fica sem código até a escolha manual.
+test("oferta sem marca não escolhe marca pelo estoque", () => {
   const itens = [
     produto("31", "AIPIM HORT PLENZ 1KG CONG", { stock_quantity: 268 }),
     produto("32", "AIPIM RAIZES DO SUL 1KG CONG", { stock_quantity: 0 }),
   ];
-  assert.deepEqual(codigosDaFamiliaOferta("AIPIM CONGELADO PACOTE 1KG", undefined, itens, false), [
-    itens[0]!.ean,
-  ]);
+  assert.deepEqual(
+    codigosDaFamiliaOferta("AIPIM CONGELADO PACOTE 1KG", undefined, itens, false),
+    [],
+  );
 });
 
 test("com osso aceita cadastro comum e rejeita desossado", () => {

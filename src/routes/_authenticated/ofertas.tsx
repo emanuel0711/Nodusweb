@@ -40,6 +40,8 @@ import type {
 } from "@/modules/ofertas/agrupamento-oferta";
 import type { FardoManual } from "@/modules/ofertas/fardos";
 import {
+  custoAcimaDoClube,
+  itensComCustoAcimaDoClube,
   nomeExibido,
   semPrecoClube,
   TAMANHO_MAXIMO_NOME,
@@ -129,7 +131,17 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
 }
 
 type FiltroPendencia =
-  "todas" | "pendentes" | "sem_imagem" | "sem_codigo" | "com_duvida" | "sem_preco_clube";
+  | "todas"
+  | "pendentes"
+  | "sem_imagem"
+  | "sem_codigo"
+  | "com_duvida"
+  | "sem_preco_clube"
+  | "custo_acima";
+
+function moeda(valor: number): string {
+  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
 
 function itemPrecisaRevisao(
   item: ReturnType<typeof useOfertas>["ofertas"][number],
@@ -137,6 +149,8 @@ function itemPrecisaRevisao(
 ) {
   // Sem preço promocional não sai no Clube: não há revisão manual que libere.
   if (semPrecoClube(item)) return true;
+  // Custo acima do preço Clube só sai da lista com a conferência do custo.
+  if (custoAcimaDoClube(item)) return true;
   if (item.revisadoManualmente) return false;
   const codigoPendente =
     !item.codigoRevisadoManualmente &&
@@ -190,6 +204,7 @@ function PainelPendencias({
       ).length,
     ],
     ["sem_preco_clube", "Sem preço clube", ofertas.filter(semPrecoClube).length],
+    ["custo_acima", "Custo acima do Clube", ofertas.filter(custoAcimaDoClube).length],
   ];
 
   return (
@@ -421,6 +436,7 @@ function TabelaOfertas({
   const ofertasVisiveis = ofertas.filter((item) => {
     if (filtroPendencia === "pendentes") return itemPrecisaRevisao(item, notaMinima);
     if (filtroPendencia === "sem_preco_clube") return semPrecoClube(item);
+    if (filtroPendencia === "custo_acima") return custoAcimaDoClube(item);
     if (filtroPendencia === "sem_imagem")
       return !item.revisadoManualmente && !item.imagemRevisadaManualmente && !item.imagem?.trim();
     if (filtroPendencia === "sem_codigo")
@@ -522,6 +538,14 @@ function TabelaOfertas({
                     {semPrecoClube(item) ? (
                       <span className="mt-1 block text-[11px] font-medium text-destructive">
                         Sem preço clube
+                      </span>
+                    ) : null}
+                    {custoAcimaDoClube(item) ? (
+                      <span
+                        className="mt-1 block text-[11px] font-medium text-destructive"
+                        title="O custo cadastrado é maior que o preço Clube. Abra a oferta e confira."
+                      >
+                        Custo &gt; Clube
                       </span>
                     ) : null}
                   </TableCell>
@@ -832,6 +856,7 @@ function DialogVisualizacao({
   notaMinima,
   selecaoExpandida,
   setSelecaoExpandida,
+  conferirCustoDaOferta,
 }: ReturnType<typeof useOfertas>) {
   const indice = modalVisualizacao
     ? ofertas.findIndex(
@@ -1035,6 +1060,7 @@ function DialogVisualizacao({
                   {modalVisualizacao.motivoRevisao}
                 </div>
               )}
+              <AvisoCusto oferta={modalVisualizacao} conferir={conferirCustoDaOferta} />
               <Info label="Produto encontrado" value={produtoEncontrado} />
               <Info label="Confiança" value={`${Math.round(modalVisualizacao.nota * 100)}%`} />
               <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
@@ -1180,6 +1206,48 @@ function resumirProdutoDaOferta(oferta: ReturnType<typeof useOfertas>["ofertas"]
     .map((codigo) => oferta.nomesPorCodigo?.[codigo])
     .filter((nome): nome is string => Boolean(nome));
   return nomes.length ? resumirProdutosEncontrados(nomes) : oferta.encontrado || "Não encontrado";
+}
+
+/**
+ * Aviso de custo acima do preço Clube: lista os códigos afetados e pede uma
+ * conferência explícita antes de a oferta poder ir para o Clube.
+ */
+function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: (oferta: Oferta) => void }) {
+  const itens = itensComCustoAcimaDoClube(oferta);
+  if (!itens.length || oferta.precoClube == null) return null;
+  const pendente = custoAcimaDoClube(oferta);
+  return (
+    <div
+      className={`sm:col-span-2 rounded-md border p-3 ${pendente ? "border-destructive bg-destructive/10" : "border-border bg-muted/40"}`}
+    >
+      <p className="font-medium">
+        {pendente ? "Custo acima do preço Clube" : "Custo acima do preço Clube (conferido)"}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Preço Clube: {moeda(oferta.precoClube)}. A oferta só pode ser exportada depois que o custo
+        for conferido.
+      </p>
+      <ul className="mt-2 space-y-1 text-xs">
+        {itens.map((item) => (
+          <li key={item.codigo} className="break-words">
+            {item.nome} ({item.codigo}): custo {moeda(item.custo)}
+          </li>
+        ))}
+      </ul>
+      {pendente ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mt-3"
+          onClick={() => conferir(oferta)}
+        >
+          <Check className="size-4" />
+          Custo conferido, manter na oferta
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 function Info({ label, value }: { label: string; value: React.ReactNode }) {

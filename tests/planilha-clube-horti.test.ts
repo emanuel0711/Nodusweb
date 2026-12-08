@@ -7,10 +7,10 @@
  * unidade, estoque e preço de venda dos produtos parecidos com as ofertas;
  * custo e fornecedor ficaram de fora. Com ele, o cruzamento dá o mesmo
  * resultado que com o catálogo completo (23.241 produtos), exceto o aviso de
- * custo acima do preço, que depende do custo.
+ * custo acima do preço Clube, que depende do custo (testado em
+ * regras-qa-itens-12-16.test.ts com dados sintéticos).
  *
- * Os itens 1 a 11 do relatório de QA já têm decisão e viraram testes; os itens
- * ainda em aberto ficam como `todo`, sem fixar um comportamento que pode estar errado.
+ * Os itens 1 a 16 do relatório de QA têm decisão e viraram testes.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -101,7 +101,6 @@ const ESPERADO: [linha: number, codigos: string, limite: number | null, unidade:
   [5, "1083", 10, "Kg"], // LARANJA SUCO KG: "suco" não ativa regra de fardo em item por Kg
   [7, "1458", 5, "Kg"], // MELÃO ESPANHOL KG
   [8, "1663", 5, "Unidade"], // ABACAXI PÉROLA UND
-  [9, "742832316316", 4, "Unidade"], // MORANGO BANDEJA 250G, limite em bandejas
   [10, "1335", 5, "Kg"], // MAÇÃ FUGI KG: o catálogo também grafa "FUGI"
   [13, "864", 5, "Kg"], // BATATA DOCE KG
   [14, "7898943152107", 5, "Unidade"], // BANDEJA DE BRÓCOLIS, preço promocional como texto
@@ -110,7 +109,6 @@ const ESPERADO: [linha: number, codigos: string, limite: number | null, unidade:
   [19, "1533", 5, "Kg"], // PEPINO SALADA KG
   [20, "857", 5, "Kg"], // BATATA BRANCA KG
   [21, "5159", 5, "Kg"], // PEPINO JAPONÊS KG
-  [23, "7896534621957", 5, "Unidade"], // OVOS COM 20UN: bandeja não é fardo
   [25, "7896275985318", 3, "Unidade"], // QUEIJO ... MUSSARELA FAT
   [28, "7896049962101", 10, "Unidade"], // ARROZ TOP 1KG: peso da embalagem, vendido por unidade
   [29, "7896508200034", 10, "Unidade"], // AÇUCAR ALTO ALEGRE 1KG REFINADO
@@ -236,9 +234,83 @@ test("item 11: limite cortado 'LIMITE DE 06KG POR' vira 6 kg", async () => {
   assert.equal(frango!.unidade, "Kg");
 });
 
-// Itens 12 a 16 do relatório ainda aguardam decisão.
-test.todo("linha 32: kit Guaraná+Pepsi não deve entrar na oferta de Pepsi 2L (item 12)");
-test.todo("linha 37: Eisenbahn 473ml com Pilsen e American IPA (item 13)");
-test.todo("linha 24: farinha sem marca casa com várias marcas (item 14)");
-test.todo("linha 27: Dalia semidesnatado pega a linha Essencial (item 15)");
-test.todo("linhas 4, 12, 31, 39: nomes diferentes do catálogo (item 16)");
+// Decisões do QA (itens 12 a 16), todas globais.
+
+test("item 12: Pepsi 2L não leva o kit Guaraná+Pepsi; o kit fica só para escolha manual", async () => {
+  const [pepsi] = (await ofertasPorLinha()).get(32)!;
+  assert.deepEqual(pepsi!.codigos, ["7892840800000", "7892840802717"]); // 2L PET e 2L TWIST PET
+  const kit = pepsi!.decisoesPorCodigo?.["7891991298254"];
+  assert.equal(kit?.status, "descartado");
+  assert.match(kit?.motivos.join(" ") ?? "", /kit ou combo/);
+});
+
+test("item 13: Eisenbahn 473ml sem estilo fica só com a Pilsen", async () => {
+  const [cerveja] = (await ofertasPorLinha()).get(37)!;
+  assert.deepEqual(cerveja!.codigos, ["7898367983356"]); // 473ML PILSEN LATA
+  const ipa = cerveja!.decisoesPorCodigo?.["7898367984513"];
+  assert.equal(ipa?.status, "descartado");
+  assert.match(ipa?.motivos.join(" ") ?? "", /outro estilo de cerveja/);
+});
+
+test("item 14: farinha de trigo sem marca vai para revisão com todas as marcas de 1kg", async () => {
+  const [farinha] = (await ofertasPorLinha()).get(24)!;
+  assert.deepEqual(farinha!.codigos, []);
+  assert.match(farinha!.motivoRevisao ?? "", /não informa a marca/);
+  const nomes = Object.values(farinha!.decisoesPorCodigo ?? {}).map((d) => d.nome);
+  for (const marca of ["ORQUIDEA", "FARINA", "ISABELA", "ORIGINALE"])
+    assert.ok(
+      nomes.some((nome) => nome.includes(marca)),
+      marca,
+    );
+});
+
+test("item 15: Dalia semidesnatado leva a comum e a Essencial, com a comum na frente", async () => {
+  const [, semi] = (await ofertasPorLinha()).get(27)!;
+  // 7898681791637 = LEITE UHT DALIA 1L SEMIDESNATADO (sem estoque, preferido)
+  // 7898681796663 = LEITE UHT DALIA 1L ESSENCIAL SEMIDESNATADO
+  assert.deepEqual(semi!.codigos, ["7898681791637", "7898681796663"]);
+  assert.equal(semi!.ean, "7898681791637");
+  assert.match(semi!.encontrado ?? "", /^LEITE UHT DALIA 1L SEMIDESNATADO \//);
+  // O zero lactose continua fora: é outra variante.
+  assert.ok(!semi!.codigos.includes("7898681791651"));
+});
+
+test("item 16: sinônimos e qualificadores acham o item do catálogo", async () => {
+  const porLinha = await ofertasPorLinha();
+  const esperado: [number, string][] = [
+    [4, "1403"], // MANGA TOMMY KG -> MANGA KG (variedade)
+    [12, "74468323520"], // ALFACE FOLHAS VERDES -> ALFACE VERDE FOLHAS UN (plural)
+    [31, "7896275986513"], // LINGUIÇA ... FRIMESA 600G -> LING FRIMESA 600G (sinônimo)
+    [39, "1564"], // PÊSSEGO NACIONAL KG -> PESSEGO KG (origem)
+  ];
+  for (const [linha, codigo] of esperado) {
+    const [oferta] = porLinha.get(linha)!;
+    assert.deepEqual(oferta!.codigos, [codigo], oferta!.nome);
+    assert.equal(oferta!.motivoRevisao, null, oferta!.nome);
+  }
+});
+
+test("item 14 nas outras linhas: uva, morango, ovos e farinha sem marca vão para revisão", async () => {
+  const porLinha = await ofertasPorLinha();
+  const semCodigo = [...porLinha.entries()]
+    .filter(([, ofertas]) => ofertas.some((o) => !o.codigos.length))
+    .map(([linha]) => linha);
+  // Antes, uva, morango e ovos saíam pela descrição mais curta ou pelo estoque.
+  assert.deepEqual(semCodigo, [6, 9, 23, 24]);
+  const marcas: [number, string[]][] = [
+    [9, ["SEIDEL", "VENTURA"]], // MORANGO BANDEJA 250G
+    [23, ["ASI NUTREGGS", "AVIMOR"]], // BANDEJA DE OVOS BRANCOS COM 20UN
+  ];
+  for (const [linha, esperadas] of marcas) {
+    const [oferta] = porLinha.get(linha)!;
+    for (const marca of esperadas) assert.match(oferta!.motivoRevisao ?? "", new RegExp(marca));
+  }
+  // O limite e a unidade continuam certos enquanto a marca não é escolhida.
+  assert.deepEqual(
+    [9, 23].map((linha) => [porLinha.get(linha)![0]!.limite, porLinha.get(linha)![0]!.unidade]),
+    [
+      [4, "Unidade"],
+      [5, "Unidade"],
+    ],
+  );
+});

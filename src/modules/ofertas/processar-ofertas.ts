@@ -51,6 +51,13 @@ export interface Oferta extends RegraOferta {
   nomesPorCodigo?: Record<string, string>;
   imagemPorCodigo?: Record<string, string>;
   estoquePorCodigo?: Record<string, number | null>;
+  /** Custo cadastrado de cada código candidato (aviso de custo acima do preço Clube). */
+  custoPorCodigo?: Record<string, number | null>;
+  /**
+   * Conferência manual do custo acima do preço Clube. Guarda os códigos e o
+   * preço conferidos: se um deles mudar, o aviso volta.
+   */
+  custoConferido?: string;
   decisoesPorCodigo?: Record<
     string,
     { nome: string; status: "incluido" | "descartado"; motivos: string[] }
@@ -118,6 +125,21 @@ export function manterNomeManual<T extends Oferta>(
 }
 
 /**
+ * Leva os ajustes manuais que sobrevivem a um recálculo: o nome editado e a
+ * conferência do custo. A conferência só vale para os mesmos códigos e preço
+ * Clube, então carregá-la nunca esconde um aviso novo.
+ */
+export function manterAjustesManuais<T extends Oferta>(
+  anterior: Pick<Oferta, "nomeManual" | "custoConferido">,
+  nova: T,
+): T {
+  const comNome = manterNomeManual(anterior, nova);
+  return anterior.custoConferido
+    ? { ...comNome, custoConferido: anterior.custoConferido }
+    : comNome;
+}
+
+/**
  * Oferta sem preço promocional (coluna CLUBE / PRECO PROMOCIONAL vazia).
  * Decisão do QA (Clube do Horti, item 3): a linha fica em vermelho na tabela e
  * a exportação para o Clube é bloqueada até ela ser removida ou corrigida na
@@ -125,6 +147,57 @@ export function manterNomeManual<T extends Oferta>(
  */
 export function semPrecoClube(oferta: Pick<Oferta, "precoClube">): boolean {
   return oferta.precoClube == null || !(oferta.precoClube > 0);
+}
+
+export interface ItemComCustoAcima {
+  codigo: string;
+  nome: string;
+  custo: number;
+}
+
+/**
+ * Códigos da oferta cujo custo cadastrado é maior que o preço Clube (o preço
+ * promocional da planilha importada). Vender abaixo do custo não pode passar
+ * despercebido: a linha fica sinalizada e a exportação para o Clube espera a
+ * conferência. Usa os códigos atuais, então acompanha a seleção manual.
+ * Sem preço Clube não há comparação (a linha já fica bloqueada por isso).
+ */
+export function itensComCustoAcimaDoClube(
+  oferta: Pick<Oferta, "codigos" | "precoClube" | "custoPorCodigo" | "nomesPorCodigo">,
+): ItemComCustoAcima[] {
+  const preco = oferta.precoClube;
+  if (preco == null || !(preco > 0)) return [];
+  return oferta.codigos.flatMap((codigo) => {
+    const custo = oferta.custoPorCodigo?.[codigo];
+    return custo != null && Number.isFinite(custo) && custo > preco
+      ? [{ codigo, nome: oferta.nomesPorCodigo?.[codigo] ?? `Código ${codigo}`, custo }]
+      : [];
+  });
+}
+
+function assinaturaDoCusto(oferta: Pick<Oferta, "codigos" | "precoClube">): string {
+  return JSON.stringify([[...normalizarCodigos(oferta.codigos)].sort(), oferta.precoClube]);
+}
+
+/** A oferta tem custo acima do preço Clube e ninguém conferiu ainda. */
+export function custoAcimaDoClube(
+  oferta: Pick<
+    Oferta,
+    "codigos" | "precoClube" | "custoPorCodigo" | "nomesPorCodigo" | "custoConferido"
+  >,
+): boolean {
+  return (
+    itensComCustoAcimaDoClube(oferta).length > 0 &&
+    oferta.custoConferido !== assinaturaDoCusto(oferta)
+  );
+}
+
+/**
+ * Marca o custo como conferido para os códigos e o preço Clube atuais. Mudar
+ * códigos ou preço depois faz o aviso voltar.
+ */
+export function conferirCusto<T extends Oferta>(oferta: T): T {
+  return { ...oferta, custoConferido: assinaturaDoCusto(oferta) };
 }
 
 export function itemComEstoqueZerado(item: Oferta): boolean {
@@ -285,6 +358,11 @@ export function cruzarOferta(
         .map((p) => [porQuilo ? limparCodigo(p.internal_code) : p.ean!, p.stock_quantity ?? null])
         .filter(([codigo]) => Boolean(codigo)),
     ),
+    custoPorCodigo: Object.fromEntries(
+      candidatos
+        .map((p) => [porQuilo ? limparCodigo(p.internal_code) : p.ean!, p.cost ?? null])
+        .filter(([codigo]) => Boolean(codigo)),
+    ),
     ...(selecao.decisoesPorCodigo ? { decisoesPorCodigo: selecao.decisoesPorCodigo } : {}),
     ...(fardo ? { fardo } : {}),
     ...(fardoManual ? { fardoManual } : {}),
@@ -300,6 +378,7 @@ function mesclarOfertas(anterior: Oferta | undefined, oferta: Oferta): Oferta {
     nomesPorCodigo: { ...anterior?.nomesPorCodigo, ...oferta.nomesPorCodigo },
     imagemPorCodigo: { ...anterior?.imagemPorCodigo, ...oferta.imagemPorCodigo },
     estoquePorCodigo: { ...anterior?.estoquePorCodigo, ...oferta.estoquePorCodigo },
+    custoPorCodigo: { ...anterior?.custoPorCodigo, ...oferta.custoPorCodigo },
     decisoesPorCodigo: { ...anterior?.decisoesPorCodigo, ...oferta.decisoesPorCodigo },
     nota: Math.min(anterior?.nota ?? 1, oferta.nota),
     motivoRevisao: anterior?.motivoRevisao || oferta.motivoRevisao || null,
@@ -426,7 +505,7 @@ export function alterarAgrupamentoOfertas(
   if (!novas.length) return { ofertas, novas: [] };
   // Um nome editado descreve a oferta inteira: continua quando o resultado é uma
   // oferta só; ao separar em produtos distintos, cada um volta ao próprio nome.
-  if (novas.length === 1 && alvo.nomeManual) novas[0] = manterNomeManual(alvo, novas[0]!);
+  if (novas.length === 1) novas[0] = manterAjustesManuais(alvo, novas[0]!);
   const irmas = new Set(
     alvo.origemId ? ofertas.filter((o) => o.origemId === alvo.origemId) : [alvo],
   );
@@ -470,6 +549,7 @@ export function aplicarFardoManual(
   return {
     ...semEscolha,
     ...(oferta.nomeManual ? { nomeManual: oferta.nomeManual } : {}),
+    ...(oferta.custoConferido ? { custoConferido: oferta.custoConferido } : {}),
     ...(escolha ? { fardoManual: escolha } : {}),
     imagem: oferta.imagem || recalculada.imagem,
     ...(oferta.origemId ? { origemId: oferta.origemId } : {}),

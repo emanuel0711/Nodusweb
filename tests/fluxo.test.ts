@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as XLSX from "xlsx";
 import {
+  cruzarOferta,
+  custoAcimaDoClube,
   itemComEstoqueZerado,
   processarLinhasOfertas,
   validarCodigosNoCatalogo,
@@ -347,7 +349,12 @@ test("custo alto sinaliza revisão sem alterar identidade", () => {
   const p = produto("33", "Sabão em pó Brilhante 800g", { cost: 20 });
   const r = selecionarCodigosOferta(p.description, [p], false, [], 5);
   assert.deepEqual(r.codigos, [p.ean]);
-  assert.match(r.motivo!, /custo/);
+  // O aviso de custo saiu da seleção de códigos: fica na oferta, que acompanha
+  // códigos e preço Clube editados (custoAcimaDoClube).
+  assert.equal(r.motivo, null);
+  const oferta = cruzarOferta({ PRODUTO: p.description, OFERTA: 6, CLUBE: 5, LIMITE: "" }, [p])!;
+  assert.deepEqual(oferta.codigos, [p.ean]);
+  assert.equal(custoAcimaDoClube(oferta), true);
 });
 test("exceção por EAN remove somente o código indicado", () => {
   const nome = "Frisco sabores 25g exceto " + catalogo[0]!.ean;
@@ -485,7 +492,10 @@ test("descrição exata por quilo não exige gramatura para uma família com sab
   assert.deepEqual(resultado.codigos, ["131"]);
   assert.equal(resultado.motivo, null);
 });
-test("descrição mais específica sugere cadastro-base sem marcar código", () => {
+// QA Clube do Horti, item 16 (regra global): a variedade da oferta sem
+// equivalente no cadastro leva ao item genérico por Kg quando ele é o único
+// candidato. Variedade conflitante (PALMER) continua fora.
+test("descrição mais específica usa o cadastro-base por Kg quando ele é o único", () => {
   const base = produto("manga", "MANGA KG", {
     ean: null,
     internal_code: "1403",
@@ -500,12 +510,13 @@ test("descrição mais específica sugere cadastro-base sem marcar código", () 
     category: "FRUTEIRA",
   });
   const resultado = selecionarCodigosOferta("MANGA TOMMY KG", [base, conflitante], true);
-  assert.deepEqual(resultado.codigos, []);
+  assert.deepEqual(resultado.codigos, ["1403"]);
   assert.deepEqual(
     resultado.candidatos?.map((item) => item.internal_code),
     ["1403"],
   );
-  assert.match(resultado.motivo ?? "", /Selecione abaixo/);
+  assert.equal(resultado.motivo, null);
+  assert.match(resultado.decisoesPorCodigo?.["1403"]?.motivos.join(" ") ?? "", /tommy/);
 });
 test("fallback não sugere variedade contraditória", () => {
   const refinado = produto("refinado", "ACUCAR MARCA 1KG REFINADO", {
@@ -1062,7 +1073,7 @@ test("famílias comerciais confirmadas reúnem todas as variedades", () => {
     [
       "Lava roupas líquido Brilhante 3L",
       "Lava roupas liq Brilhante 3L delicadeza",
-      "Kit lava roupas liq Brilhante 500ml + garrafa 3L vazia",
+      "Lava roupas liq Brilhante 3L perfume",
     ],
     [
       "Amaciante conc Aquafast 1,5L",
@@ -1118,16 +1129,23 @@ test("repolho genérico usa o PLU confirmado do verde", () => {
   assert.deepEqual(selecionarCodigosOferta("Repolho UND", [verde, roxo], false).codigos, ["10399"]);
 });
 
-test("estoque é o último critério para resolver uma família ambígua", () => {
+// QA Clube do Horti, item 14 (regra global): oferta sem marca com várias
+// marcas compatíveis vai para revisão; o estoque não escolhe a marca sozinho.
+test("oferta sem marca com várias marcas vai para revisão, sem desempate por estoque", () => {
   const itens = [
     produto("137", "Aipim Alfa 1kg congelado", { stock_quantity: 0 }),
     produto("138", "Aipim Beta 1kg congelado", { stock_quantity: 8 }),
     produto("139", "Aipim Gama 1kg congelado", { stock_quantity: null }),
   ];
-  assert.deepEqual(selecionarCodigosOferta("Aipim congelado 1kg", itens, false).codigos, [
-    itens[1]!.ean,
-  ]);
+  const resultado = selecionarCodigosOferta("Aipim congelado 1kg", itens, false);
+  assert.deepEqual(resultado.codigos, []);
+  assert.match(resultado.motivo ?? "", /não informa a marca e 3 marcas/);
+  assert.deepEqual(
+    resultado.candidatos?.map((item) => item.ean).sort(),
+    itens.map((item) => item.ean).sort(),
+  );
 });
+
 test("família confirmada mantém todos os EANs e explica o estoque de cada um", () => {
   const itens = [
     produto("201", "Energético Red Horse 473ml tradicional", { stock_quantity: 0 }),
@@ -1191,7 +1209,8 @@ test("estoque desconhecido não é descrito como estoque zerado", () => {
   );
   const motivos = resultado.decisoesPorCodigo?.[desconhecido.ean!]?.motivos.join(" ") ?? "";
 
-  assert.deepEqual(resultado.codigos, [disponivel.ean]);
+  // Sem marca na oferta, as duas marcas vão para revisão (item 14).
+  assert.deepEqual(resultado.codigos, []);
   assert.match(motivos, /estoque não informado/);
   assert.doesNotMatch(motivos, /estoque zerado/);
 });

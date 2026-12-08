@@ -214,7 +214,75 @@ const ALIASES: Record<string, string> = {
   aborinha: "abobrinha",
   abobrinha: "abobrinha",
   fugi: "fuji",
+  // Sinônimos e plurais entre planilha e ERP (QA Clube do Horti, item 16,
+  // regra global): "LINGUIÇA" na oferta = "LING" no ERP; "VERDES" = "VERDE".
+  ling: "linguica",
+  verdes: "verde",
 };
+
+/**
+ * Kits e combos ("KIT ...", "2L+PEPSI 2L") só entram quando a própria oferta
+ * fala em kit ou combina itens com "+". QA Clube do Horti, item 12, regra global.
+ */
+function ehKitOuCombo(texto: string): boolean {
+  return /\bkit\b/i.test(normalizarTexto(texto)) || texto.includes("+");
+}
+
+/**
+ * Estilos de cerveja. Sem estilo na oferta, vale a Pilsen (ou o cadastro sem
+ * estilo): QA Clube do Horti, item 13, regra global. Os outros estilos ficam
+ * visíveis para seleção manual.
+ */
+const ESTILOS_CERVEJA =
+  /\b(?:pilsen|pilsner|ipa|apa|pale ale|red ale|ale|weiss|weizen|weizenbier|witbier|wit|unfiltered|stout|porter|bock|dunkel|session|amber|sour|lager|hilda)\b/;
+// Lager é o estilo comum das cervejas de massa, junto com a Pilsen.
+const ESTILO_PADRAO_CERVEJA = /^(?:pilsen|pilsner|lager)$/;
+function estiloDaCerveja(texto: string): string | null {
+  return semExcecoes(texto).match(ESTILOS_CERVEJA)?.[0] ?? null;
+}
+
+const MEDIDA_CANONICA = /^\d+(?:d\d+)?(?:g|ml|un)$/;
+/**
+ * O cadastro descreve o mesmo produto da oferta: a primeira palavra útil da
+ * descrição é uma palavra da oferta ("FARINHA TRIGO ALFA" para "FARINHA DE
+ * TRIGO"). Afasta produtos de outro tipo que só citam a oferta como sabor
+ * ("GELEIA MARCA 250G MORANGO" para "MORANGO 250G").
+ */
+function comecaPelaOferta(descricao: string, tokensOferta: string[]): boolean {
+  const primeira = semExcecoes(descricao)
+    .split(/\s+/)
+    .find((palavra) => palavra && !IGNORADOS.has(palavra));
+  return primeira != null && tokensOferta.includes(primeira);
+}
+/**
+ * Marca (ou linha) do cadastro que a oferta não nomeia: as palavras antes da
+ * primeira medida que não estão na oferta. O ERP descreve "TIPO MARCA MEDIDA
+ * ..." ("FARINHA TRIGO ORQUIDEA 1KG TIPO 1" -> "orquidea"). Sem medida na
+ * descrição, devolve `null` (não dá para separar a marca).
+ */
+function marcaNaoNomeada(descricao: string, tokensOferta: string[]): string | null {
+  const palavras = semVariantes(semExcecoes(descricao)).split(/\s+/).filter(Boolean);
+  const medida = palavras.findIndex((palavra) => MEDIDA_CANONICA.test(palavra));
+  if (medida < 0) return null;
+  return palavras
+    .slice(0, medida)
+    .filter(
+      (palavra) =>
+        !IGNORADOS.has(palavra) &&
+        !tokensOferta.includes(palavra) &&
+        // Tamanhos (P, G), números e siglas curtas não são marca.
+        palavra.length > 2 &&
+        !/^\d/.test(palavra) &&
+        // Sabor, variedade, formato e preparo não são marca.
+        !SABORES.has(palavra) &&
+        !VARIEDADES_HORTIFRUTI.has(palavra) &&
+        !FORMATOS_DE_PRODUTO.has(palavra) &&
+        !PREPAROS_DE_PRODUTO.has(palavra) &&
+        !APRESENTACOES_DE_PRODUTO.has(palavra) &&
+        !["po", "sabor", "suco", "refresco"].includes(palavra),
+    )
+    .join(" ");
+}
 const DESCRITORES_OPCIONAIS_NA_APROXIMACAO = new Set(["mini", "molho", "maco"]);
 const FORMATOS_DE_PRODUTO = new Set([
   "file",
@@ -1081,6 +1149,7 @@ export function selecionarCodigosOferta(
     return pendente("Separe as variantes da oferta.");
   const candidatosCatalogo = candidatosComTodosTokens(catalogo, tokens, sabores).filter((item) => {
     if (exatos.includes(item)) return true;
+    if (ehKitOuCombo(item.description) && !ehKitOuCombo(nome)) return false;
     if (
       !codigoProduto(item, porQuilo) ||
       excluido(item, excecoes) ||
@@ -1109,6 +1178,36 @@ export function selecionarCodigosOferta(
       porQuilo,
       excecoes,
     );
+    // Item 16 (global): no hortifrúti por Kg, a oferta pode trazer uma
+    // variedade ou origem que o cadastro genérico não tem ("MANGA TOMMY KG",
+    // "PÊSSEGO NACIONAL KG" -> "MANGA KG", "PESSEGO KG"). Só vale quando esse
+    // item genérico é o único candidato; com mais de um (ou com aproximações
+    // por grafia parecida), segue para revisão.
+    const generico = menosEspecificos[0];
+    if (porQuilo && generico && menosEspecificos.length === 1 && !aproximados.length) {
+      const codigo = codigoProduto(generico, porQuilo);
+      const qualificadores = tokens.filter(
+        (token) => !tokensIdentidade(generico.description, false).includes(token),
+      );
+      return {
+        produtos: [generico],
+        candidatos: [generico],
+        codigos: [codigo],
+        nota: 1,
+        motivo: null,
+        decisoesPorCodigo: {
+          [codigo]: {
+            nome: generico.description,
+            status: "incluido",
+            motivos: [
+              "único item genérico por Kg compatível",
+              `qualificador da oferta sem equivalente no cadastro: ${qualificadores.join(", ")}`,
+              motivoEstoque(generico),
+            ],
+          },
+        },
+      };
+    }
     const candidatosVisiveis = [
       ...new Map(
         [...aproximados, ...menosEspecificos, ...candidatosRevisao].map(
@@ -1150,11 +1249,74 @@ export function selecionarCodigosOferta(
       .filter((token) => !tokens.includes(token))
       .every((token) => !PREPAROS_DE_PRODUTO.has(token)),
   );
-  const candidatosPreferidos = conservacaoConfirmada.length
+  let candidatosPreferidos = conservacaoConfirmada.length
     ? conservacaoConfirmada
     : semPreparoNaoSolicitado.length
       ? semPreparoNaoSolicitado
       : candidatosNaApresentacao;
+  const aguardarEscolha = (
+    motivo: string,
+    motivoDoItem: string,
+    identidade = "marca e identidade compatíveis",
+  ): SelecaoCodigos => ({
+    codigos: [],
+    produtos: [],
+    candidatos: candidatosRevisao,
+    nota: 0,
+    decisoesPorCodigo: Object.fromEntries(
+      candidatosRevisao.map((produto) => [
+        codigoProduto(produto, porQuilo),
+        {
+          nome: produto.description,
+          status: "descartado" as const,
+          motivos: [
+            identidade,
+            tamanhos.length
+              ? `quantidade compatível: ${tamanhos.join(", ")}`
+              : "quantidade não exigida",
+            motivoDoItem,
+            motivoEstoque(produto),
+          ],
+        },
+      ]),
+    ),
+    motivo,
+  });
+
+  // Item 13 (global): cerveja sem estilo na oferta fica com a Pilsen/Lager ou
+  // com o cadastro sem estilo. Os demais estilos ficam para seleção manual.
+  const cervejaSemEstilo = /\bcerveja\b/.test(semExcecoes(nome)) && !estiloDaCerveja(nome);
+  if (cervejaSemEstilo && candidatosPreferidos.some((p) => estiloDaCerveja(p.description))) {
+    const padrao = candidatosPreferidos.filter((produto) => {
+      const estilo = estiloDaCerveja(produto.description);
+      return !estilo || ESTILO_PADRAO_CERVEJA.test(estilo);
+    });
+    if (padrao.length) candidatosPreferidos = padrao;
+    else if (new Set(candidatosPreferidos.map((p) => estiloDaCerveja(p.description))).size > 1)
+      return aguardarEscolha(
+        "A oferta não diz o estilo da cerveja e não há Pilsen compatível. Selecione abaixo os estilos que entram.",
+        "aguardando escolha manual do estilo",
+      );
+  }
+
+  // Item 14 (global): oferta sem marca e catálogo com mais de uma marca do
+  // mesmo produto: ninguém é escolhido sozinho (nem pelo estoque nem pela
+  // descrição mais curta). Vai para revisão com todas as marcas.
+  if (!exatos.length) {
+    const mesmoProduto = candidatosPreferidos.filter((produto) =>
+      comecaPelaOferta(produto.description, tokens),
+    );
+    const marcas = mesmoProduto.map((produto) => marcaNaoNomeada(produto.description, tokens));
+    const distintas = [...new Set(marcas)];
+    if (mesmoProduto.length > 1 && marcas.every(Boolean) && distintas.length > 1)
+      return aguardarEscolha(
+        `A oferta não informa a marca e ${distintas.length} marcas são compatíveis (${distintas
+          .map((marca) => marca!.toUpperCase())
+          .join(", ")}). Selecione abaixo quais entram.`,
+        "aguardando escolha manual da marca",
+        "identidade compatível; marca não informada na oferta",
+      );
+  }
   const extras = candidatosPreferidos.map((produto) => ({
     produto,
     tokens: tokensIdentidade(produto.description, sabores).filter(
@@ -1200,6 +1362,8 @@ export function selecionarCodigosOferta(
     agruparVariantesTecnicas || agruparVariantesAdicionais || agruparVariantesSensoriais;
   const menorQuantidade = Math.min(...extras.map((item) => item.tokens.length));
   const chaveDaFamilia = tamanhos.length > 1 ? chaveFamiliaSemMedidas : chaveFamilia;
+  // Versão padrão que tem preferência quando entra junto com outra linha (item 15).
+  let preferidos: Produto[] = [];
   let maisEspecificos =
     exatos.length && !sabores
       ? candidatosPreferidos.filter((item) =>
@@ -1231,15 +1395,31 @@ export function selecionarCodigosOferta(
     );
     if (familiasComSaldo.size === 1) {
       const familiaComSaldo = [...familiasComSaldo][0]!;
-      maisEspecificos = candidatosPreferidos.filter(
+      const linhaComSaldo = candidatosPreferidos.filter(
         (produto) => chaveDaFamilia(produto, false) === familiaComSaldo,
       );
+      // Item 15 (global): a oferta não pede linha extra e a versão padrão está
+      // sem estoque. A linha com saldo ("ESSENCIAL") entra junto, mas a padrão
+      // continua na frente (primeiro código, nome e imagem da oferta).
+      const padrao = maisEspecificos.filter((produto) => !linhaComSaldo.includes(produto));
+      if (padrao.length && familias(padrao).size === 1) {
+        preferidos = padrao;
+        maisEspecificos = [...padrao, ...linhaComSaldo];
+      } else maisEspecificos = linhaComSaldo;
     }
   }
-  let familias = new Set(maisEspecificos.map((p) => chaveDaFamilia(p, sabores)));
+  function familias(produtos: Produto[]) {
+    return new Set(produtos.map((p) => chaveDaFamilia(p, sabores)));
+  }
+  let familiasSelecionadas = familias(maisEspecificos);
   let familiaEscolhidaPorEstoque: string | null = null;
   let estoqueUsadoNoDesempate = false;
-  if (!sabores && !agruparVariantesCatalogo && familias.size > 1) {
+  if (
+    !sabores &&
+    !agruparVariantesCatalogo &&
+    !preferidos.length &&
+    familiasSelecionadas.size > 1
+  ) {
     const familiasComEstoque = new Set(
       maisEspecificos
         .filter((produto) => produto.stock_quantity != null && produto.stock_quantity > 0)
@@ -1250,44 +1430,27 @@ export function selecionarCodigosOferta(
       maisEspecificos = maisEspecificos.filter(
         (produto) => chaveDaFamilia(produto, sabores) === familiaEscolhidaPorEstoque,
       );
-      familias = new Set([familiaEscolhidaPorEstoque]);
+      familiasSelecionadas = new Set([familiaEscolhidaPorEstoque]);
       estoqueUsadoNoDesempate = true;
     }
   }
-  if (!sabores && !agruparVariantesCatalogo && familias.size !== 1)
-    return {
-      codigos: [],
-      produtos: [],
-      candidatos: candidatosRevisao,
-      nota: 0,
-      decisoesPorCodigo: Object.fromEntries(
-        candidatosRevisao.map((produto) => [
-          codigoProduto(produto, porQuilo),
-          {
-            nome: produto.description,
-            status: "descartado" as const,
-            motivos: [
-              "marca e identidade compatíveis",
-              tamanhos.length
-                ? `quantidade compatível: ${tamanhos.join(", ")}`
-                : "quantidade não exigida",
-              "aguardando escolha manual entre famílias diferentes",
-              motivoEstoque(produto),
-            ],
-          },
-        ]),
-      ),
-      motivo:
-        "Mais de uma família de produtos corresponde à descrição. Selecione abaixo quais itens entram na oferta.",
-    };
-  const produtos = [...maisEspecificos].sort((a, b) =>
-    codigoProduto(a, porQuilo).localeCompare(codigoProduto(b, porQuilo)),
-  );
-  const custoAlto =
-    preco != null &&
-    Number.isFinite(preco) &&
-    preco > 0 &&
-    produtos.some((p) => p.cost != null && p.cost > preco * 1.15);
+  if (
+    !sabores &&
+    !agruparVariantesCatalogo &&
+    !preferidos.length &&
+    familiasSelecionadas.size !== 1
+  )
+    return aguardarEscolha(
+      "Mais de uma família de produtos corresponde à descrição. Selecione abaixo quais itens entram na oferta.",
+      "aguardando escolha manual entre famílias diferentes",
+    );
+  const porCodigo = (a: Produto, b: Produto) =>
+    codigoProduto(a, porQuilo).localeCompare(codigoProduto(b, porQuilo));
+  // A versão padrão (item 15) vem antes; o resto segue a ordem dos códigos.
+  const produtos = [
+    ...[...preferidos].sort(porCodigo),
+    ...maisEspecificos.filter((produto) => !preferidos.includes(produto)).sort(porCodigo),
+  ];
   const codigosIncluidos = new Set(produtos.map((p) => codigoProduto(p, porQuilo)));
   const decisoesPorCodigo: NonNullable<SelecaoCodigos["decisoesPorCodigo"]> = Object.fromEntries(
     candidatosRevisao.map((produto) => {
@@ -1312,6 +1475,16 @@ export function selecionarCodigosOferta(
         motivos.push("descartado no último desempate: estoque zerado");
       else if (!incluido && estoqueUsadoNoDesempate && produto.stock_quantity == null)
         motivos.push("descartado no último desempate: estoque não informado");
+      else if (incluido && preferidos.includes(produto))
+        motivos.push("versão padrão: tem preferência sobre as outras linhas");
+      else if (incluido && preferidos.length)
+        motivos.push(
+          "linha não pedida na oferta: entra junto porque a versão padrão está sem estoque",
+        );
+      else if (!incluido && cervejaSemEstilo && estiloDaCerveja(produto.description))
+        motivos.push("outro estilo de cerveja: a oferta não diz o estilo (padrão: Pilsen)");
+      else if (!incluido && ehKitOuCombo(produto.description) && !ehKitOuCombo(nome))
+        motivos.push("kit ou combo: só entra quando a oferta fala em kit");
       else if (!incluido && !variantesCompativeis(nome, produto.description))
         motivos.push("outra variedade da mesma família; disponível para seleção manual");
       else if (!incluido) motivos.push("descartado por pertencer a uma família menos específica");
@@ -1324,7 +1497,9 @@ export function selecionarCodigosOferta(
     candidatos: candidatosRevisao,
     codigos: normalizarCodigos(produtos.map((p) => codigoProduto(p, porQuilo))),
     nota: 1,
-    motivo: custoAlto ? "O custo cadastrado supera o preço da oferta. Confira o preço." : null,
+    // O custo acima do preço Clube é conferido na oferta (custoAcimaDoClube em
+    // processar-ofertas.ts), que acompanha códigos e preço editados.
+    motivo: null,
     decisoesPorCodigo,
   };
 }

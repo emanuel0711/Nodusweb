@@ -20,7 +20,9 @@ import {
   aplicarFardoManual,
   cruzarLinhaComAgrupamento,
   cruzarOferta,
-  manterNomeManual,
+  manterAjustesManuais,
+  custoAcimaDoClube,
+  conferirCusto,
   ofertaParaExportar,
   renomearOferta,
   semPrecoClube,
@@ -415,7 +417,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
       oferta.fardoManual,
     );
     if (unida && !oferta.codigosEditados)
-      return manterNomeManual(oferta, { ...unida, imagem: oferta.imagem || unida.imagem });
+      return manterAjustesManuais(oferta, { ...unida, imagem: oferta.imagem || unida.imagem });
   }
   const agrupamento = Object.fromEntries(
     CAMPOS_AGRUPAMENTO.filter((campo) => oferta[campo] !== undefined).map((campo) => [
@@ -437,7 +439,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     oferta.fardoManual,
   );
   if (!atualizada) return oferta;
-  const conferida = manterNomeManual(oferta, {
+  const conferida = manterAjustesManuais(oferta, {
     ...atualizada,
     ...agrupamento,
     imagem: oferta.imagem || atualizada.imagem,
@@ -672,6 +674,16 @@ export function useOfertas(usuarioId: string) {
     return true;
   }
 
+  /**
+   * Confirma que o custo acima do preço Clube foi conferido. Vale para os
+   * códigos e o preço atuais; se mudarem, o aviso volta.
+   */
+  function conferirCustoDaOferta(alvo: Oferta) {
+    const conferida = conferirCusto(alvo);
+    setOfertas((atuais) => atuais.map((oferta) => (oferta === alvo ? conferida : oferta)));
+    setModalVisualizacao((aberta) => (aberta === alvo ? conferida : aberta));
+  }
+
   /** Grava a escolha manual de fardo (ou volta ao automático com `null`). */
   async function alterarFardo(alvo: Oferta, escolha: FardoManual | null) {
     let catalogo: Produto[];
@@ -772,6 +784,14 @@ export function useOfertas(usuarioId: string) {
       );
       return;
     }
+    const custoAcima = ofertas.filter(custoAcimaDoClube);
+    if (custoAcima.length) {
+      toast.error(
+        custoAcima.length +
+          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.',
+      );
+      return;
+    }
     const invalidas = ofertas.filter((o) => !validarCodigosNoCatalogo(o, catalogo));
     if (invalidas.length) {
       toast.error(
@@ -832,6 +852,7 @@ export function useOfertas(usuarioId: string) {
     precisamRevisao: ofertas.filter(
       (item) =>
         semPrecoClube(item) ||
+        custoAcimaDoClube(item) ||
         (!item.revisadoManualmente &&
           ((!item.imagemRevisadaManualmente && !item.imagem?.trim()) ||
             (!item.codigoRevisadoManualmente &&
@@ -840,6 +861,7 @@ export function useOfertas(usuarioId: string) {
     alterar,
     alterarAgrupamento,
     renomear,
+    conferirCustoDaOferta,
     alterarFardo,
     remover,
     limparOfertas,
