@@ -32,6 +32,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CARROSSEIS, separarCodigos, useOfertas } from "@/modules/ofertas/use-ofertas";
+import type {
+  ClassificacaoAgrupamento,
+  ModoAgrupamento,
+} from "@/modules/ofertas/agrupamento-oferta";
 import { LoadingState } from "@/components/LoadingState";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -283,10 +287,50 @@ function BarraAcao({
   );
 }
 
+const ROTULOS_AGRUPAMENTO: Record<ClassificacaoAgrupamento, string> = {
+  single: "Único",
+  grouped: "Agrupado",
+  split: "Separado",
+  review: "Revisar separação",
+};
+
+function ControleAgrupamento({
+  item,
+  alterarAgrupamento,
+}: {
+  item: ReturnType<typeof useOfertas>["ofertas"][number];
+  alterarAgrupamento: ReturnType<typeof useOfertas>["alterarAgrupamento"];
+}) {
+  const classificacao = item.agrupamentoDetectado ?? "single";
+  return (
+    <div className="mt-1 flex items-center gap-1.5">
+      <select
+        aria-label="Agrupamento"
+        title={item.motivoAgrupamento}
+        value={item.modoAgrupamento ?? "auto"}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => void alterarAgrupamento(item, e.target.value as ModoAgrupamento)}
+        className="h-6 max-w-28 rounded border border-input bg-background px-1 text-[11px] font-normal outline-none"
+      >
+        <option value="auto">Automático</option>
+        <option value="grouped">Manter agrupado</option>
+        <option value="split">Separar produtos</option>
+      </select>
+      <span
+        className={`text-[11px] font-normal ${classificacao === "review" ? "text-warn-foreground" : "text-muted-foreground"}`}
+      >
+        {ROTULOS_AGRUPAMENTO[classificacao]}
+      </span>
+    </div>
+  );
+}
+
 function TabelaOfertas({
   ofertas,
   notaMinima,
   alterar,
+  alterarAgrupamento,
   remover,
   setModalVisualizacao,
   setSelecaoExpandida,
@@ -347,10 +391,10 @@ function TabelaOfertas({
             const index = ofertas.indexOf(item);
             return (
               <TableRow
-                key={`${item.nome}-${index}`}
+                key={`${item.nome}-${item.origemId ?? ""}-${index}`}
                 className={`${itemPrecisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
                 onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("input,button")) return;
+                  if ((e.target as HTMLElement).closest("input,button,select")) return;
                   if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
                   cliquePendente.current = window.setTimeout(() => {
                     setSelecaoExpandida(false);
@@ -381,6 +425,7 @@ function TabelaOfertas({
                   <span className="line-clamp-2" title={item.nome}>
                     {item.nome}
                   </span>
+                  <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
                 </TableCell>
                 <TableCell className="w-[17%] max-w-56 break-words text-xs text-muted-foreground">
                   <span className="line-clamp-2" title={resumirProdutoDaOferta(item)}>
@@ -817,6 +862,25 @@ function DialogVisualizacao({
               <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
               <Info label="Tipo de produto" value={modalVisualizacao.unidade} />
               <Info label="Tipo do código" value={modalVisualizacao.porQuilo ? "Interno" : "EAN"} />
+              <Info
+                label="Agrupamento"
+                value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
+              />
+              <Info
+                label="Origem"
+                value={
+                  modalVisualizacao.nomeOriginal &&
+                  modalVisualizacao.nomeOriginal !== modalVisualizacao.nome
+                    ? modalVisualizacao.nomeOriginal
+                    : "—"
+                }
+              />
+              {modalVisualizacao.motivoAgrupamento && (
+                <div className="sm:col-span-2">
+                  <span className="text-muted-foreground">Motivo do agrupamento</span>
+                  <p className="font-medium break-words">{modalVisualizacao.motivoAgrupamento}</p>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <span className="text-muted-foreground">Códigos gerados</span>
                 <p className="font-medium break-words">

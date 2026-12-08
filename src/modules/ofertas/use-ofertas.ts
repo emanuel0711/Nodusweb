@@ -13,8 +13,11 @@ import type { OfertaParaExportar } from "@/lib/planilha";
 import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
 
+import type { ModoAgrupamento } from "./agrupamento-oferta";
 import {
   processarLinhasOfertasEmLotes,
+  alterarAgrupamentoOfertas,
+  cruzarLinhaComAgrupamento,
   cruzarOferta,
   validarCodigosNoCatalogo,
   type Oferta,
@@ -383,7 +386,37 @@ function dataParaClube(valor: string): string {
   return `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()} ${p(data.getHours())}:${p(data.getMinutes())}:00`;
 }
 
+const CAMPOS_AGRUPAMENTO = [
+  "origemId",
+  "nomeOriginal",
+  "modoAgrupamento",
+  "agrupamentoDetectado",
+  "motivoAgrupamento",
+] as const satisfies ReadonlyArray<keyof Oferta>;
+
 function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: Produto[]): Oferta {
+  if (oferta.modoAgrupamento === "grouped" && oferta.origemId && oferta.nomeOriginal) {
+    const [unida] = cruzarLinhaComAgrupamento(
+      oferta.linhaOrigem ?? {
+        PRODUTO: oferta.nomeOriginal,
+        OFERTA: oferta.preco,
+        CLUBE: oferta.precoClube,
+        LIMITE: oferta.limiteBruto,
+      },
+      catalogo,
+      oferta.origemId,
+      "grouped",
+      oferta.nomeOriginal,
+    );
+    if (unida && !oferta.codigosEditados)
+      return { ...unida, imagem: oferta.imagem || unida.imagem };
+  }
+  const agrupamento = Object.fromEntries(
+    CAMPOS_AGRUPAMENTO.filter((campo) => oferta[campo] !== undefined).map((campo) => [
+      campo,
+      oferta[campo],
+    ]),
+  ) as Partial<Oferta>;
   const atualizada = cruzarOferta(
     {
       ...oferta.linhaOrigem,
@@ -397,7 +430,7 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     oferta.excecoes,
   );
   if (!atualizada) return oferta;
-  const conferida = { ...atualizada, imagem: oferta.imagem || atualizada.imagem };
+  const conferida = { ...atualizada, ...agrupamento, imagem: oferta.imagem || atualizada.imagem };
   return oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida;
 }
 
@@ -585,6 +618,33 @@ export function useOfertas(usuarioId: string) {
     );
   }
 
+  async function alterarAgrupamento(alvo: Oferta, modo: ModoAgrupamento) {
+    let catalogo: Produto[];
+    try {
+      catalogo = await carregarTodosProdutos();
+    } catch {
+      toast.error("Não foi possível carregar o catálogo para refazer o agrupamento.");
+      return;
+    }
+    if (!montado.current) return;
+    const { erro } = alterarAgrupamentoOfertas(ofertas, alvo, modo, catalogo);
+    if (erro) {
+      toast.error(erro);
+      return;
+    }
+    setOfertas((atuais) => {
+      const resultado = alterarAgrupamentoOfertas(atuais, alvo, modo, catalogo);
+      if (!resultado.novas.length) return resultado.ofertas;
+      const preparadas = aplicarMemoriaRevisoes(
+        escopo,
+        aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, resultado.novas, catalogo)),
+      );
+      const trocar = new Map(resultado.novas.map((nova, i) => [nova, preparadas[i]!]));
+      return resultado.ofertas.map((oferta) => trocar.get(oferta) ?? oferta);
+    });
+    setModalVisualizacao((aberta) => (aberta === alvo ? null : aberta));
+  }
+
   async function processar(arquivo: File) {
     if (processamentoEmCurso.current) return;
     processamentoEmCurso.current = true;
@@ -736,6 +796,7 @@ export function useOfertas(usuarioId: string) {
             (item.nota < notaMinima || !item.codigos.length || Boolean(item.motivoRevisao)))),
     ).length,
     alterar,
+    alterarAgrupamento,
     remover,
     limparOfertas,
     setModalAberto,

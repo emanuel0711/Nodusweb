@@ -4,6 +4,7 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 
 - `codigos-oferta.ts`: normalização de medidas, variantes, exclusões, famílias equivalentes e seleção somente no catálogo.
 - `processar-ofertas.ts`: fluxo puro de cruzamento, separação de variantes e agrupamento, compartilhado com os testes.
+- `agrupamento-oferta.ts`: classifica cada linha como única, agrupada, separada ou em revisão e define o controle manual (Automático / Manter agrupado / Separar produtos).
 - `regras-oferta.ts`: unidade de venda, limite e fardos.
 - `use-ofertas.ts`: estado de revisão, rascunho, carregamento do catálogo e exportação.
 
