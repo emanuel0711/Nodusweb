@@ -18,7 +18,7 @@ export function createServerFn() {
     }; }
   }; return builder;
 }`;
-const auth = `export function createClient() { return { auth: { getClaims: async token =>
+const auth = `export function createClient() { return { rpc: async () => ({ data: true, error: null }), auth: { getClaims: async token =>
   token === 'network.test.token' ? {data:null,error:{name:'AuthRetryableFetchError',status:0}} : token === 'valid.test.token' ? {data:{claims:{sub:'test-user'}},error:null} : {data:null,error:{message:'expired'}}
 } }; }`;
 registerHooks({

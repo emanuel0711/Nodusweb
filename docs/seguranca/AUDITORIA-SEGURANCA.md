@@ -194,13 +194,13 @@ caracteres). A entrada é a mensagem do Supabase Auth, não do usuário, então 
 
 ## Testes automatizados
 
-| Arquivo                           | Cobre                                                                                                                                                                               |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/seguranca-ssrf.test.ts`    | IPs internos, formas alternativas de IPv4/IPv6, esquemas, credenciais, redirecionamento para destino interno, laço de redirecionamentos                                             |
-| `tests/seguranca-entrada.test.ts` | Payloads XSS/SQL/fórmula em nomes de produto e oferta, filtro do PostgREST, `__proto__` em planilha, exportação do Clube, varredura de sinks de XSS                                 |
-| `tests/seguranca-sessao.test.ts`  | Bearer ausente/errado, token vazio/forjado/`alg: none`, claims sem `sub`, indisponibilidade do Auth, isolamento do cliente por requisição, aceite OAuth adulterado, cabeçalhos HTTP |
-| `tests/seguranca-rls.test.ts`     | Leitura estática das migrações: RLS em toda tabela, políticas por `auth.uid()`, nada para `anon`, sem `SECURITY DEFINER`, `search_path` fixo, RPCs sem id de usuário                |
-| `tests/seguranca-senha.test.ts`   | Regras do PR #5: mínimo, tipos inesperados, e-mail com CRLF/payload, strings enormes, mensagens fixas para senha vazada/fraca. Inclui o limite em bytes e senhas só de espaços      |
+| Arquivo                           | Cobre                                                                                                                                                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/seguranca-ssrf.test.ts`    | IPs internos, formas alternativas de IPv4/IPv6, esquemas, credenciais, redirecionamento para destino interno, laço de redirecionamentos                                                   |
+| `tests/seguranca-entrada.test.ts` | Payloads XSS/SQL/fórmula em nomes de produto e oferta, filtro do PostgREST, `__proto__` em planilha, exportação do Clube, varredura de sinks de XSS                                       |
+| `tests/seguranca-sessao.test.ts`  | Bearer ausente/errado, token vazio/forjado/`alg: none`, claims sem `sub`, indisponibilidade do Auth, isolamento do cliente por requisição, conta fora da lista de acesso, cabeçalhos HTTP |
+| `tests/seguranca-rls.test.ts`     | Leitura estática das migrações: RLS em toda tabela, políticas por `auth.uid()`, nada para `anon`, sem `SECURITY DEFINER`, `search_path` fixo, RPCs sem id de usuário                      |
+| `tests/seguranca-senha.test.ts`   | Regras do PR #5: mínimo, tipos inesperados, e-mail com CRLF/payload, strings enormes, mensagens fixas para senha vazada/fraca. Inclui o limite em bytes e senhas só de espaços            |
 
 Rodar: `pnpm test` (todos) ou
 `node --import ./tests/register.mjs --test tests/seguranca-*.test.ts`.

@@ -75,27 +75,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#e86f18" },
-      { title: "Nódus — Processos mais simples, dados mais claros" },
-      {
-        name: "description",
-        content:
-          "Nódus organiza informações e automatiza processos para tornar operações mais simples, consistentes e inteligentes.",
-      },
-      { name: "author", content: "Emanuel Chaves" },
-      { property: "og:title", content: "Nódus — Processos mais simples, dados mais claros" },
-      {
-        property: "og:description",
-        content:
-          "Uma plataforma para organizar informações e automatizar processos em um só lugar.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "Nódus — Processos mais simples, dados mais claros" },
-      {
-        name: "twitter:description",
-        content:
-          "Uma plataforma para organizar informações e automatizar processos em um só lugar.",
-      },
+      // Aplicação interna: sem apresentação pública nem indexação por buscadores.
+      { title: "Nódus" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

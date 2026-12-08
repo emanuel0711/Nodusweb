@@ -25,7 +25,7 @@ src/
 │   └── imagens/             # Busca e validação de imagens
 ├── routes/
 │   ├── _authenticated/      # Telas internas
-│   └── auth.tsx             # Login/cadastro
+│   └── auth.tsx             # Login interno (sem cadastro)
 └── shared/                  # Funções compartilhadas
 ```
 
@@ -60,17 +60,18 @@ pnpm build
 
 As regras de senha ficam em `src/shared/senha.ts` e são usadas por `src/routes/auth.tsx`:
 
-- **Cadastro e redefinição de senha:** mínimo de 8 caracteres e máximo de 72 bytes (limite do bcrypt usado pelo Supabase Auth; acentos ocupam 2 bytes e emojis 4). Senhas feitas só de espaços são recusadas.
+- **Redefinição de senha:** mínimo de 8 caracteres e máximo de 72 bytes (limite do bcrypt usado pelo Supabase Auth; acentos ocupam 2 bytes e emojis 4). Senhas feitas só de espaços são recusadas.
 - **Login:** aceita qualquer senha não vazia. Contas criadas quando o mínimo era 6 caracteres continuam entrando; a regra nova só vale quando a senha é criada ou trocada.
 - **Senha fraca ou vazada:** quando o Supabase Auth recusa a senha, a tela mostra uma mensagem em português em vez do texto original em inglês.
 
-O aceite dos Termos e da Política de Privacidade é gravado nos metadados de cada conta (`terms_version` e `privacy_version`). No login com Google, o aceite pendente fica em `sessionStorage` com um nonce de uso único (`src/shared/aceite-oauth.ts`).
+O Nódus é de uso interno e só uma conta entra: não há cadastro público, login com Google nem página pública de apresentação. A lista de acesso fica no banco (`private.usuarios_autorizados`) e é conferida na tela protegida, nas server functions e por RLS. Configuração e verificação: [docs/seguranca/ACESSO-RESTRITO.md](docs/seguranca/ACESSO-RESTRITO.md).
 
 ## Documentação
 
 - [Auditorias técnicas](docs/auditorias/)
 - [Validações funcionais](docs/validacoes/)
 - [Auditoria de segurança](docs/seguranca/AUDITORIA-SEGURANCA.md): achados, correções e testes `tests/seguranca-*.test.ts`
+- [Acesso restrito a uma conta](docs/seguranca/ACESSO-RESTRITO.md): auditoria de acesso, passos no Supabase e testes `tests/acesso-restrito.test.ts`
 
 ## Evolução
 

@@ -3,6 +3,7 @@ import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { RPC_ACESSO, verificarAcesso } from "@/shared/acesso";
 
 export const requireSupabaseAuth = createMiddleware({ type: "function" }).server(
   async ({ next }) => {
@@ -71,6 +72,15 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
 
     if (!data.claims.sub) {
       throw new Error("Unauthorized: No user ID found in token");
+    }
+
+    // Token válido não basta: só a conta da lista de acesso do banco chega ao handler.
+    const acesso = await verificarAcesso(() => supabase.rpc(RPC_ACESSO));
+    if (acesso === "indisponivel") {
+      throw new Error("Não foi possível validar sua sessão. Tente novamente em instantes.");
+    }
+    if (acesso !== "autorizado") {
+      throw new Error("Forbidden: account is not authorized");
     }
 
     return next({
