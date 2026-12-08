@@ -68,6 +68,8 @@ O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para c
 - A conferência vale para os códigos e o preço Clube daquele momento: trocar códigos ou preço faz o aviso voltar. Ela continua valendo ao reabrir o rascunho, ao reagrupar e ao escolher o fardo.
 - O aviso acompanha os códigos escolhidos na mão. Sem custo cadastrado ou sem preço Clube, não há comparação (a falta do preço Clube já bloqueia a exportação).
 - O custo não vai para o arquivo do Clube.
+- A conferência fica lembrada neste navegador (`nodus:memoria-custos`): reenviar a planilha com os mesmos códigos e preço Clube mantém a oferta conferida.
+- Revisões manuais (revisado, código e imagem conferidos) sobrevivem ao recarregar a página enquanto os códigos e a imagem continuarem os mesmos (`manterRevisoesManuais`).
 
 Funções em `processar-ofertas.ts`: `itensComCustoAcimaDoClube`, `custoAcimaDoClube`, `conferirCusto`.
 
