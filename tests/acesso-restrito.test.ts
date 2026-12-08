@@ -308,6 +308,8 @@ test("banco: migração restringe todas as tabelas, bloqueia cadastro e não exp
     normal,
     /revoke all on table private\.usuarios_autorizados from public, anon, authenticated/,
   );
+  assert.match(normal, /alter table private\.usuarios_autorizados enable row level security/);
+  assert.match(normal, /alter table private\.cadastros_permitidos enable row level security/);
   // Função de acesso: definer com search_path vazio, só para autenticados.
   assert.match(
     normal,

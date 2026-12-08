@@ -22,6 +22,8 @@ create table if not exists private.usuarios_autorizados (
   criado_em timestamptz not null default now()
 );
 revoke all on table private.usuarios_autorizados from public, anon, authenticated;
+-- Defesa extra: as funções SECURITY DEFINER rodam como dono da tabela e ignoram o RLS.
+alter table private.usuarios_autorizados enable row level security;
 
 -- E-mails que o gatilho deixa criar conta. Vazia = ninguém cria conta.
 create table if not exists private.cadastros_permitidos (
@@ -29,6 +31,7 @@ create table if not exists private.cadastros_permitidos (
   criado_em timestamptz not null default now()
 );
 revoke all on table private.cadastros_permitidos from public, anon, authenticated;
+alter table private.cadastros_permitidos enable row level security;
 
 create or replace function public.nodus_usuario_autorizado()
 returns boolean
