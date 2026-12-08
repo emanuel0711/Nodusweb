@@ -11,20 +11,20 @@ ou a Vercel de produção (sem acesso a partir do ambiente da auditoria).
 
 ## Resumo por severidade
 
-| Severidade | Achado                                                               | Situação                                 |
-| ---------- | -------------------------------------------------------------------- | ---------------------------------------- |
-| Alta       | `@tanstack/react-start` 1.168.32 com XSS conhecido (CVE-2026-102989) | Corrigido na `main` (1.168.61, PR #5)    |
-| Alta       | Política de senha só no navegador (PR #5)                            | Ação manual no painel do Supabase        |
-| Média      | SSRF na busca de imagens                                             | Corrigido neste PR                       |
-| Média      | `xlsx` 0.18.5 com CVEs conhecidas                                    | Recomendação (troca de origem do pacote) |
-| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança      | Corrigido neste PR                       |
-| Baixa      | RPCs executáveis pelo papel `anon`                                   | Corrigido (migração)                     |
-| Baixa      | Filtro `or()` do PostgREST montado com texto da busca                | Corrigido neste PR                       |
-| Baixa      | Cabeçalho `__proto__` em planilha some do registro                   | Corrigido neste PR                       |
-| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                     | Corrigido na `main` (PR #5)              |
-| Baixa      | Histórico de cargas editável pelo próprio usuário                    | Recomendação                             |
-| Baixa      | Mensagens de erro do Auth exibidas sem tradução                      | Recomendação                             |
-| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)                    | Recomendação                             |
+| Severidade | Achado                                                               | Situação                              |
+| ---------- | -------------------------------------------------------------------- | ------------------------------------- |
+| Alta       | `@tanstack/react-start` 1.168.32 com XSS conhecido (CVE-2026-102989) | Corrigido na `main` (1.168.61, PR #5) |
+| Alta       | Política de senha só no navegador (PR #5)                            | Ação manual no painel do Supabase     |
+| Média      | SSRF na busca de imagens                                             | Corrigido neste PR                    |
+| Média      | `xlsx` 0.18.5 com CVEs conhecidas                                    | Corrigido (0.20.3 da CDN da SheetJS)  |
+| Média      | Sem proteção contra clickjacking e cabeçalhos HTTP de segurança      | Corrigido neste PR                    |
+| Baixa      | RPCs executáveis pelo papel `anon`                                   | Corrigido (migração)                  |
+| Baixa      | Filtro `or()` do PostgREST montado com texto da busca                | Corrigido neste PR                    |
+| Baixa      | Cabeçalho `__proto__` em planilha some do registro                   | Corrigido neste PR                    |
+| Baixa      | Limite de 72 conta caracteres, não bytes (PR #5)                     | Corrigido na `main` (PR #5)           |
+| Baixa      | Histórico de cargas editável pelo próprio usuário                    | Recomendação                          |
+| Baixa      | Mensagens de erro do Auth exibidas sem tradução                      | Recomendação                          |
+| Info       | Regex de `mensagemErroSenha` é quadrático (PR #5)                    | Recomendação                          |
 
 Sem achados: isolamento entre usuários (RLS), validação de token nas server
 functions, CSRF das server functions, fluxo de aceite OAuth por nonce, XSS na
@@ -85,10 +85,12 @@ O pacote `xlsx` do npm parou na 0.18.5, que tem prototype pollution
 travar ou corromper a sessão de quem abriu um arquivo malicioso (por exemplo,
 uma planilha de ofertas recebida de fornecedor).
 
-**Recomendação:** instalar da CDN oficial da SheetJS
-(`pnpm add https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`) e rodar os
-testes de planilha. Não foi feito aqui porque muda a origem de uma dependência
-e merece um PR próprio.
+**Corrigido:** o pacote agora vem da CDN oficial da SheetJS
+(`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`, com hash de integridade
+no `pnpm-lock.yaml`). A SheetJS não publica mais no npm, então `pnpm update`
+não traz versões novas: para atualizar, troque a URL no `package.json`.
+`tests/seguranca-xlsx.test.ts` falha se a versão instalada voltar a ser
+anterior à 0.20.2.
 
 ### Média — Cabeçalhos HTTP de segurança (corrigido)
 
