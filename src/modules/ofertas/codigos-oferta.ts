@@ -439,7 +439,11 @@ function textoCanonico(valor: string): string {
     .replace(/\bc acucar\b/g, "com acucar")
     .replace(/\bs alcool\b/g, "sem alcool")
     .replace(/\bcom e sem gas\b/g, "com gas e sem gas")
-    .replace(/\bcom e sem alcool\b/g, "com alcool e sem alcool");
+    .replace(/\bcom e sem alcool\b/g, "com alcool e sem alcool")
+    // Manteiga: "TABLETE" na oferta = "BARRA"/"TAB" no ERP. "PT" é pote, outra
+    // embalagem. Fora da manteiga (chocolate, goiabada, pastilha sanitária)
+    // BARRA e TABLETE continuam palavras diferentes.
+    .replace(/^manteiga\b.*$/, (texto) => texto.replace(/\b(?:barra|tab)\b/g, "tablete"));
   if (cacheTexto.size >= 60000) cacheTexto.clear();
   cacheTexto.set(valor, resultado);
   return resultado;
@@ -1077,8 +1081,9 @@ function candidatosDasVariantesListadas(
   porQuilo: boolean,
   excecoes: string[][],
 ): Produto[] {
-  const texto = semExcecoes(nome);
-  const lista = texto.match(/(?:^|\s)\S+\s+e\s+\S/);
+  // "COM E SEM SAL" = "COM SAL" e "SEM SAL".
+  const texto = semExcecoes(nome).replace(/\bcom e sem (\S+)/g, "com $1 e sem $1");
+  const lista = texto.match(/(?:^|\s)com \S+ e sem\b/) ?? texto.match(/(?:^|\s)\S+\s+e\s+\S/);
   if (!lista || lista.index == null) return [];
   const prefixo = texto.slice(0, lista.index).trim();
   // Sem marca e tipo antes da lista ("COXA E SOBRECOXA") não há o que repetir.
@@ -1091,8 +1096,10 @@ function candidatosDasVariantesListadas(
   const encontrados = new Map<string, Produto>();
   for (const parte of partes) {
     const selecao = selecionarCodigosOferta(`${prefixo} ${parte}`, catalogo, porQuilo, excecoes);
-    for (const produto of selecao.produtos)
-      encontrados.set(codigoProduto(produto, porQuilo), produto);
+    // Parte ambígua sozinha (ex.: "TIROL COM SAL" tem tablete e pote): mostra
+    // as opções dela também, todas desmarcadas.
+    const achados = selecao.produtos.length ? selecao.produtos : (selecao.candidatos ?? []);
+    for (const produto of achados) encontrados.set(codigoProduto(produto, porQuilo), produto);
   }
   return [...encontrados.values()];
 }
@@ -1206,6 +1213,18 @@ export function selecionarCodigosOferta(
     return pendente("Informe a gramatura para reunir os sabores.");
   if (FAMILIAS.some((f) => f.filter((v) => variantesDoTexto(nome).has(v)).length > 1))
     return pendente("Separe as variantes da oferta.");
+  // "COM E SEM SAL" (e outros "com e sem" fora de gás/álcool, que viram duas
+  // ofertas) fica sempre em revisão manual, com as duas versões listadas.
+  if (/\bcom e sem\b/.test(canonico)) {
+    const listadas = candidatosDasVariantesListadas(nome, catalogo, porQuilo, excecoes);
+    return pendente(
+      listadas.length
+        ? "A oferta lista mais de uma variante. Marque abaixo as que entram na oferta."
+        : "Nenhum código compatível encontrado no catálogo.",
+      listadas,
+      porQuilo,
+    );
+  }
   const candidatosCatalogo = candidatosComTodosTokens(catalogo, tokens, sabores).filter((item) => {
     if (exatos.includes(item)) return true;
     if (ehKitOuCombo(item.description) && !ehKitOuCombo(nome)) return false;
