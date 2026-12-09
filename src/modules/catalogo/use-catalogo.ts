@@ -1,6 +1,6 @@
 import type { ResumoImportacao } from "./use-historico-importacoes";
 import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,7 @@ import {
   COLUNAS_PRODUTO_BASE,
   carregarTodosProdutos,
   codigoExatoDaBusca,
+  filtrosBuscaCatalogo,
   termoBuscaCatalogo,
   erroCategoriaDaImportacao,
   erroDeCustoAusente,
@@ -138,9 +139,21 @@ export function useCatalogo() {
   const [dialogoAberto, setDialogoAberto] = useState(false);
   const [importando, setImportando] = useState(false);
 
+  // A consulta só sai quando a digitação para por um instante: a busca roda no
+  // servidor (regex sem acento em ~23 mil produtos) e não precisa de uma
+  // requisição por tecla. O campo mostra `busca` na hora.
+  const [buscaAplicada, setBuscaAplicada] = useState("");
+  useEffect(() => {
+    // O efeito só roda quando o texto muda, então voltar à página 1 é seguro.
+    const temporizador = window.setTimeout(() => {
+      setBuscaAplicada(busca);
+      setPagina(0);
+    }, 250);
+    return () => window.clearTimeout(temporizador);
+  }, [busca]);
+
   function setBusca(valor: string) {
     setBuscaAtual(valor);
-    setPagina(0);
   }
 
   function setCategoria(valor: string) {
@@ -168,9 +181,9 @@ export function useCatalogo() {
 
   const categorias = useQuery({ queryKey: ["product-categories"], queryFn: carregarCategorias });
   const produtos = useQuery({
-    queryKey: ["products", busca, categoria, filtroImagem, pagina],
+    queryKey: ["products", buscaAplicada, categoria, filtroImagem, pagina],
     queryFn: async () => {
-      const termo = termoBuscaCatalogo(busca);
+      const termo = termoBuscaCatalogo(buscaAplicada);
       const codigoExato = codigoExatoDaBusca(termo);
       const consultar = async (colunas: string, somenteCodigoExato = false) => {
         let consulta = supabase
@@ -183,10 +196,10 @@ export function useCatalogo() {
           consulta = consulta.or(
             `internal_code.eq.${codigoExato},promotion_code.eq.${codigoExato},ean.eq.${codigoExato},additional_eans.cs.{${codigoExato}}`,
           );
-        else if (termo)
-          consulta = consulta.or(
-            `description.ilike.%${termo}%,ean.ilike.%${termo}%,internal_code.ilike.%${termo}%,promotion_code.ilike.%${termo}%`,
-          );
+        else
+          // Uma condição por palavra (AND entre elas), sem acento/cedilha/caixa,
+          // aplicada no banco antes da paginação: vale para o catálogo inteiro.
+          for (const filtro of filtrosBuscaCatalogo(termo)) consulta = consulta.or(filtro);
         if (categoria === SEM_CATEGORIA) consulta = consulta.is("category", null);
         else if (categoria !== TODAS) consulta = consulta.eq("category", categoria);
         if (filtroImagem === "com") consulta = consulta.not("image_url", "is", null);

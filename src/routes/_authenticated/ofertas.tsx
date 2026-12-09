@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,10 +9,12 @@ import {
   ImageIcon,
   Loader2,
   Pencil,
+  Plus,
   RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CARROSSEIS, separarCodigos, useOfertas } from "@/modules/ofertas/use-ofertas";
+import { separarCodigos, useOfertas } from "@/modules/ofertas/use-ofertas";
+import { rotuloCarrossel } from "@/modules/ofertas/carrosseis";
+import { CampoDataHora } from "@/components/CampoDataHora";
+import { erroPeriodoClube } from "@/shared/data-hora";
 import type {
   ClassificacaoAgrupamento,
   ModoAgrupamento,
@@ -720,6 +724,9 @@ function DialogExportacao({
   setModalAberto,
   carrossel,
   setCarrossel,
+  carrosseis,
+  carrosseisSomenteLocal,
+  adicionarCarrossel,
   ativarEm,
   setAtivarEm,
   inativarEm,
@@ -727,42 +734,100 @@ function DialogExportacao({
   exportar,
   gerandoPlanilha,
 }: ReturnType<typeof useOfertas>) {
+  const [criandoCarrossel, setCriandoCarrossel] = useState(false);
+  const rotulos = carrosseis.map(rotuloCarrossel);
+  // Um carrossel do rascunho que ainda não carregou continua selecionável.
+  const opcoes = carrossel && !rotulos.includes(carrossel) ? [...rotulos, carrossel] : rotulos;
+  const periodo = erroPeriodoClube(ativarEm, inativarEm);
   return (
-    <Dialog open={modalAberto} onOpenChange={setModalAberto}>
-      <DialogContent>
+    <Dialog
+      open={modalAberto}
+      onOpenChange={(aberto) => {
+        if (!aberto) setCriandoCarrossel(false);
+        setModalAberto(aberto);
+      }}
+    >
+      {/* Corpo rola e o rodapé fica fixo: o calendário nunca cobre os botões. */}
+      <DialogContent className="flex flex-col overflow-y-hidden">
         <DialogHeader>
           <DialogTitle>Configurar arquivo do Clube</DialogTitle>
           <DialogDescription>
-            Escolha o carrossel e defina o período da oferta. A ativação usa data e hora.
+            Escolha o carrossel e defina o período da oferta (data DD/MM/AAAA e hora em 24 h).
           </DialogDescription>
         </DialogHeader>
-        <fieldset
-          disabled={gerandoPlanilha}
-          aria-busy={gerandoPlanilha}
-          className="space-y-4 py-2 disabled:opacity-70"
-        >
-          <label className="block text-sm font-medium">
-            Carrossel
-            <select
-              value={carrossel}
-              onChange={(e) => setCarrossel(e.target.value)}
-              className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none"
-            >
-              <option value="">Selecione um carrossel</option>
-              {CARROSSEIS.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </label>
-          <CampoDataHora rotulo="Ativação automática" value={ativarEm} onChange={setAtivarEm} />
-          <CampoDataHora rotulo="Inativar em" value={inativarEm} onChange={setInativarEm} />
-          <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-            Check-In: <strong>Não</strong> · Dias para resgate: <strong>1</strong> · App:{" "}
-            <strong>Não exigir ativação</strong> · Sobrescrever lojas: <strong>SIM</strong>
-          </div>
-        </fieldset>
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <fieldset
+            disabled={gerandoPlanilha}
+            aria-busy={gerandoPlanilha}
+            className="min-w-0 space-y-4 py-2 disabled:opacity-70"
+          >
+            <div className="block text-sm font-medium">
+              <label htmlFor="carrossel-clube">Carrossel</label>
+              <div className="mt-1.5 flex gap-2">
+                <select
+                  id="carrossel-clube"
+                  value={carrossel}
+                  onChange={(e) => setCarrossel(e.target.value)}
+                  className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none"
+                >
+                  <option value="">Selecione um carrossel</option>
+                  {opcoes.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label="Adicionar carrossel"
+                  title="Adicionar carrossel"
+                  aria-expanded={criandoCarrossel}
+                  onClick={() => setCriandoCarrossel(!criandoCarrossel)}
+                >
+                  <Plus className="size-4" />
+                </Button>
+              </div>
+              {criandoCarrossel && (
+                <FormNovoCarrossel
+                  adicionar={adicionarCarrossel}
+                  fechar={() => setCriandoCarrossel(false)}
+                  aoCriar={(rotulo) => {
+                    setCarrossel(rotulo);
+                    setCriandoCarrossel(false);
+                    requestAnimationFrame(() =>
+                      document.getElementById("carrossel-clube")?.focus(),
+                    );
+                  }}
+                />
+              )}
+              {carrosseisSomenteLocal && (
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                  Carrosséis novos estão salvos só neste navegador até o banco ser atualizado.
+                </span>
+              )}
+            </div>
+            <CampoDataHora
+              rotulo="Ativação automática"
+              value={ativarEm}
+              onChange={setAtivarEm}
+              horaPadrao="00:00"
+            />
+            <CampoDataHora
+              rotulo="Inativar em"
+              value={inativarEm}
+              onChange={setInativarEm}
+              horaPadrao="23:59"
+              erro={periodo}
+            />
+            <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+              Check-In: <strong>Não</strong> · Dias para resgate: <strong>1</strong> · App:{" "}
+              <strong>Não exigir ativação</strong> · Sobrescrever lojas: <strong>SIM</strong>
+            </div>
+          </fieldset>
+        </div>
         {gerandoPlanilha && (
           <div
             role="status"
@@ -798,45 +863,121 @@ function DialogExportacao({
   );
 }
 
-function CampoDataHora({
-  rotulo,
-  value,
-  onChange,
+/**
+ * Formulário curto para criar um carrossel sem sair do modal. A validação
+ * (código numérico, nome, repetidos) fica em `validarNovoCarrossel`, chamada
+ * por `adicionarCarrossel`; aqui só mostramos os erros e o estado de envio.
+ */
+function FormNovoCarrossel({
+  adicionar,
+  fechar,
+  aoCriar,
 }: {
-  rotulo: string;
-  value: string;
-  onChange: (valor: string) => void;
+  adicionar: ReturnType<typeof useOfertas>["adicionarCarrossel"];
+  fechar: () => void;
+  aoCriar: (rotulo: string) => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const data = value ? new Date(value) : null;
-  const texto =
-    data && !Number.isNaN(data.getTime())
-      ? data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-      : "Selecione a data e a hora";
+  const [codigo, setCodigo] = useState("");
+  const [nome, setNome] = useState("");
+  const [erros, setErros] = useState<{ codigo?: string; nome?: string; geral?: string }>({});
+  const [salvando, setSalvando] = useState(false);
+  const campoCodigo = useRef<HTMLInputElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    campoCodigo.current?.focus();
+    raiz.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  async function salvar() {
+    if (salvando) return;
+    setSalvando(true);
+    try {
+      const resultado = await adicionar({ codigo, nome });
+      if (!resultado.ok) {
+        setErros(resultado.erros);
+        return;
+      }
+      toast.success(
+        resultado.somenteLocal
+          ? `Carrossel "${resultado.rotulo}" adicionado neste navegador.`
+          : `Carrossel "${resultado.rotulo}" adicionado.`,
+      );
+      aoCriar(resultado.rotulo);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   return (
-    <label className="block text-sm font-medium">
-      {rotulo}
-      <div className="mt-1.5 flex gap-2">
-        <Input
-          ref={input}
-          className="offers-date-input"
-          type="datetime-local"
-          step="60"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={`Abrir calendário de ${rotulo.toLowerCase()}`}
-          onClick={() => input.current?.showPicker()}
-        >
-          <CalendarDays className="size-4" />
+    <div
+      ref={raiz}
+      role="group"
+      aria-label="Novo carrossel"
+      className="mt-2 rounded-lg border border-border bg-muted/40 p-3 font-normal"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void salvar();
+        } else if (e.key === "Escape") {
+          // Fecha só o formulário; o modal continua aberto.
+          e.preventDefault();
+          e.stopPropagation();
+          fechar();
+        }
+      }}
+    >
+      <div className="flex flex-wrap items-start gap-2">
+        <label className="w-28 text-xs font-medium">
+          Código
+          <Input
+            ref={campoCodigo}
+            className="mt-1 h-9 tabular-nums"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Ex.: 15001"
+            maxLength={12}
+            value={codigo}
+            aria-invalid={Boolean(erros.codigo)}
+            onChange={(e) => {
+              setCodigo(e.target.value);
+              setErros(({ nome: erroNome }) => (erroNome ? { nome: erroNome } : {}));
+            }}
+          />
+        </label>
+        <label className="min-w-0 flex-1 text-xs font-medium">
+          Nome
+          <Input
+            className="mt-1 h-9"
+            autoComplete="off"
+            placeholder="Ex.: Natal"
+            maxLength={80}
+            value={nome}
+            aria-invalid={Boolean(erros.nome)}
+            onChange={(e) => {
+              setNome(e.target.value);
+              setErros(({ codigo: erroCodigo }) => (erroCodigo ? { codigo: erroCodigo } : {}));
+            }}
+          />
+        </label>
+      </div>
+      {(erros.codigo || erros.nome || erros.geral) && (
+        <ul role="alert" className="mt-1.5 space-y-0.5 text-xs text-destructive">
+          {[erros.codigo, erros.nome, erros.geral].filter(Boolean).map((erro) => (
+            <li key={erro}>{erro}</li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex justify-end gap-1.5">
+        <Button type="button" variant="ghost" size="sm" onClick={fechar} disabled={salvando}>
+          Cancelar
+        </Button>
+        <Button type="button" size="sm" onClick={() => void salvar()} disabled={salvando}>
+          {salvando ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+          Salvar carrossel
         </Button>
       </div>
-      <span className="mt-1 block text-xs font-normal text-muted-foreground">{texto}</span>
-    </label>
+    </div>
   );
 }
 

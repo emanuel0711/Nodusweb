@@ -152,6 +152,12 @@ create or replace function private.bloquear_novas_contas() returns trigger
 (Sem as políticas, o código novo continua exigindo a linha em
 `private.usuarios_autorizados`.)
 
+### Tabelas criadas depois desta migração
+
+O laço do passo 2.1 só aplicou "Somente conta autorizada" às tabelas que já
+existiam. Toda tabela nova em `public` precisa criar a mesma política na
+própria migração (exemplo: `20261209200000_club_carousels.sql`).
+
 ## 6. Auditoria — achados
 
 | Severidade | Achado                                                                                                                                                                  | Situação                                    |
