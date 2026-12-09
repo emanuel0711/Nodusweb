@@ -54,6 +54,7 @@ import {
   type FiltroPendencia,
 } from "@/modules/ofertas/pendencias";
 import { LoadingState } from "@/components/LoadingState";
+import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
   head: () => ({
@@ -418,7 +419,7 @@ function TabelaOfertas({
               <TableHead>Nome</TableHead>
               <TableHead>Produto encontrado</TableHead>
               <TableHead>Confiança</TableHead>
-              <TableHead>Preço</TableHead>
+              <TableHead>Preço / Clube</TableHead>
               <TableHead>Limite</TableHead>
               <TableHead>Tipo de produto</TableHead>
               <TableHead>Códigos</TableHead>
@@ -483,7 +484,22 @@ function TabelaOfertas({
                   </TableCell>
                   <TableCell>{Math.round(item.nota * 100)}%</TableCell>
                   <TableCell>
-                    {item.preco ?? "—"}
+                    {/* Normal em cima, Clube embaixo: duas linhas curtas, sem alargar a coluna. */}
+                    <span className="block" title="Preço normal">
+                      {formatarPreco(item.preco)}
+                    </span>
+                    {!semPrecoClube(item) && (
+                      <span
+                        className={`block font-semibold ${clubeSemDesconto(item) ? "text-destructive" : "text-foreground"}`}
+                        title={
+                          clubeSemDesconto(item)
+                            ? "Preço Clube igual ou maior que o normal: confira a planilha."
+                            : "Preço Clube"
+                        }
+                      >
+                        {formatarPreco(item.precoClube)}
+                      </span>
+                    )}
                     {semPrecoClube(item) ? (
                       <span className="mt-1 block text-[11px] font-medium text-destructive">
                         Sem preço clube

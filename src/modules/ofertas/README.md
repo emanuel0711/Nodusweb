@@ -86,6 +86,10 @@ O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para c
 
 Funções em `processar-ofertas.ts`: `itensComCustoAcimaDoClube`, `custoAcimaDoClube`, `conferirCusto`.
 
+### Preço normal e preço Clube na tabela
+
+A coluna "Preço / Clube" mostra o preço normal em cima e o preço Clube embaixo, em negrito (`precos.ts`: `formatarPreco`, `clubeSemDesconto`). Preço Clube igual ou maior que o normal fica em vermelho, para conferir a planilha; isso só avisa, não bloqueia a exportação. Sem preço Clube vale o aviso "Sem preço clube". Testes: `tests/precos-oferta.test.ts`.
+
 ### Filtros de revisão ("Revisar:")
 
 Contagem dos botões, filtro da tabela e total "precisam de revisão" saem da mesma regra, em `pendencias.ts` (`motivosPendencia`, `precisaRevisao`, `opcoesFiltro`). Testes: `tests/filtros-revisao.test.ts`.
