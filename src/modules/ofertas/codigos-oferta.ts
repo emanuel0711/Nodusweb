@@ -1064,6 +1064,40 @@ function candidatosComDescricaoMenosEspecifica(
 }
 
 /**
+ * Oferta que lista variantes com "E" ("ÁGUA E SAL E MARIA", "PRESTIGIO E
+ * GALAK", "DG E DL") fica em revisão manual e nunca é separada
+ * automaticamente. Para a escolha manual, procura cada parte da lista junto
+ * com a marca/tipo e a medida que vêm antes dela, e mostra os itens que cada
+ * parte encontraria sozinha. Ex.: "BISC ORQUIDEA 665G AGUA E SAL" e
+ * "BISC ORQUIDEA 665G MARIA", mas não "MAIZENA" nem outra gramatura.
+ */
+function candidatosDasVariantesListadas(
+  nome: string,
+  catalogo: Produto[],
+  porQuilo: boolean,
+  excecoes: string[][],
+): Produto[] {
+  const texto = semExcecoes(nome);
+  const lista = texto.match(/(?:^|\s)\S+\s+e\s+\S/);
+  if (!lista || lista.index == null) return [];
+  const prefixo = texto.slice(0, lista.index).trim();
+  // Sem marca e tipo antes da lista ("COXA E SOBRECOXA") não há o que repetir.
+  if (tokensIdentidade(prefixo, false).length < 2) return [];
+  const partes = texto
+    .slice(lista.index)
+    .trim()
+    .split(/\s+e\s+/)
+    .filter(Boolean);
+  const encontrados = new Map<string, Produto>();
+  for (const parte of partes) {
+    const selecao = selecionarCodigosOferta(`${prefixo} ${parte}`, catalogo, porQuilo, excecoes);
+    for (const produto of selecao.produtos)
+      encontrados.set(codigoProduto(produto, porQuilo), produto);
+  }
+  return [...encontrados.values()];
+}
+
+/**
  * Itens mostrados na escolha manual. Esta busca mantém marca/tipo, medida e
  * unidade, mas não exige a mesma variedade. Assim variantes como zero,
  * integral ou outro sabor ficam visíveis sem serem selecionadas por padrão.
@@ -1233,17 +1267,20 @@ export function selecionarCodigosOferta(
         },
       };
     }
+    const variantesListadas = candidatosDasVariantesListadas(nome, catalogo, porQuilo, excecoes);
     const candidatosVisiveis = [
       ...new Map(
-        [...aproximados, ...menosEspecificos, ...candidatosRevisao].map(
+        [...variantesListadas, ...aproximados, ...menosEspecificos, ...candidatosRevisao].map(
           (produto) => [codigoProduto(produto, porQuilo), produto] as const,
         ),
       ).values(),
     ];
     return pendente(
-      candidatosVisiveis.length
-        ? "Não encontrei uma correspondência exata. Selecione abaixo um dos itens aproximados."
-        : "Nenhum código compatível encontrado no catálogo.",
+      variantesListadas.length > 1
+        ? "A oferta lista mais de uma variante. Marque abaixo as que entram na oferta."
+        : candidatosVisiveis.length
+          ? "Não encontrei uma correspondência exata. Selecione abaixo um dos itens aproximados."
+          : "Nenhum código compatível encontrado no catálogo.",
       candidatosVisiveis,
       porQuilo,
     );
