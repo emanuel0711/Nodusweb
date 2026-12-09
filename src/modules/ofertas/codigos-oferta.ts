@@ -347,8 +347,8 @@ const FAMILIAS: Variante[][] = [
 ];
 const PADROES: Record<Variante, RegExp> = {
   tradicional: /\btradicional\b/g,
-  // "ZERO AÇÚCAR" (oferta) e "SEM AÇÚCAR" (ERP) são a mesma variante.
-  zero: /\bzero(?:\s+acucar)?\b|\bsem\s+acucar\b/g,
+  // "ZERO AÇÚCAR" (oferta), "SEM AÇÚCAR" e "SUGAR FREE" (ERP) são a mesma variante.
+  zero: /\bzero(?:\s+acucar)?\b|\bsem\s+acucar\b|\bsugar\s+free\b/g,
   com_gas: /\bcom gas\b/g,
   sem_gas: /\bsem gas\b/g,
   com_alcool: /\bcom alcool\b/g,

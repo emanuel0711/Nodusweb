@@ -168,3 +168,16 @@ test("S/AÇÚCAR do ERP é a versão zero: o pack tradicional não leva o pack s
   assert.deepEqual(codigos("REFRIG COCA COLA 350ML PACK C/6UN tradicional", catalogo), ["1"]);
   assert.deepEqual(codigos("REFRIG COCA COLA 350ML PACK C/6UN zero", catalogo), ["2"]);
 });
+
+test("SUGAR FREE é a versão zero: não entra na oferta que não pede zero", () => {
+  const catalogo = [
+    produto("ENERGETICO RED BULL 250ML ENERG DRINK", "1"),
+    produto("ENERGETICO RED BULL 250ML TROPICAL", "2"),
+    produto("ENERGETICO RED BULL 250ML SUGAR FREE", "3"),
+    produto("ENERGETICO RED BULL 250ML SUGAR FREE POMELO", "4"),
+  ];
+  const comum = codigos("ENERGÉTICO RED BULL 250ML", catalogo);
+  assert.ok(!comum.includes("3") && !comum.includes("4"), `veio ${comum.join(",")}`);
+  assert.ok(comum.includes("1"));
+  assert.deepEqual(codigos("ENERGÉTICO RED BULL 250ML ZERO", catalogo).sort(), ["3", "4"]);
+});
