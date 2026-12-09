@@ -361,3 +361,12 @@ test("banco: tabelas do app estão todas com RLS por usuário nas migrações", 
     );
   }
 });
+
+test("expiração da sessão: prazo longo não estoura o setTimeout e derruba o login na hora", async () => {
+  const { atrasoAteExpirar } = await import("../src/shared/acesso.ts");
+  const agora = Date.UTC(2026, 11, 9);
+  assert.equal(atrasoAteExpirar(agora / 1000 + 3600, agora), 3_600_000);
+  assert.equal(atrasoAteExpirar(agora / 1000 - 10, agora), 0);
+  // 60 dias passa do limite do setTimeout (2^31 - 1 ms): antes virava 1 ms.
+  assert.equal(atrasoAteExpirar(agora / 1000 + 60 * 86400, agora), 2 ** 31 - 1);
+});

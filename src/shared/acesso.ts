@@ -56,3 +56,15 @@ export function motivoAcessoNegado(search: string): Exclude<ResultadoAcesso, "au
     ? valor
     : null;
 }
+
+/** Maior atraso que o setTimeout aceita; acima disso ele dispara na hora. */
+const ATRASO_MAXIMO = 2 ** 31 - 1;
+
+/**
+ * Milissegundos até a sessão expirar (`expiresAt` em segundos, como o
+ * Supabase manda), limitado ao máximo do setTimeout. Sem o limite, uma sessão
+ * com mais de ~24,8 dias de validade encerrava o login logo depois de entrar.
+ */
+export function atrasoAteExpirar(expiresAt: number, agora = Date.now()): number {
+  return Math.min(ATRASO_MAXIMO, Math.max(0, expiresAt * 1000 - agora));
+}
