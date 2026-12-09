@@ -3,6 +3,47 @@
  * vez, liga/desliga o estado "gerando" e sempre o desliga no fim, mesmo quando
  * a geração falha, para que o usuário possa tentar de novo.
  */
+import type { Produto } from "@/modules/catalogo/catalogo";
+import {
+  custoAcimaDoClube,
+  semPrecoClube,
+  validarCodigosNoCatalogo,
+  type Oferta,
+} from "./processar-ofertas";
+
+export interface CamposExportacao {
+  carrossel: string;
+  ativarEm: string;
+  inativarEm: string;
+}
+
+/**
+ * Primeiro motivo que impede gerar o arquivo do Clube, na ordem em que o
+ * usuário resolve: ter ofertas, preencher o modal, corrigir preço Clube na
+ * planilha, conferir custo acima do Clube e códigos que não estão no
+ * catálogo. `null` quando pode exportar. Com `catalogo` nulo, pula só a
+ * conferência dos códigos (para avisar antes de baixar o catálogo).
+ */
+export function motivoBloqueioExportacao(
+  ofertas: readonly Oferta[],
+  campos: CamposExportacao,
+  catalogo: Produto[] | null,
+): string | null {
+  if (!ofertas.length) return "Importe uma planilha de ofertas antes de gerar o arquivo do Clube.";
+  if (!campos.carrossel.trim() || !campos.ativarEm || !campos.inativarEm)
+    return "Preencha Carrossel, Ativação automática e Inativar em.";
+  const semPreco = ofertas.filter(semPrecoClube).length;
+  if (semPreco)
+    return `${semPreco} oferta(s) sem preço promocional (em vermelho). Remova ou corrija na planilha antes de exportar.`;
+  const custoAcima = ofertas.filter(custoAcimaDoClube).length;
+  if (custoAcima)
+    return `${custoAcima} oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.`;
+  if (!catalogo) return null;
+  const invalidas = ofertas.filter((o) => !validarCodigosNoCatalogo(o, catalogo)).length;
+  if (invalidas)
+    return `${invalidas} oferta(s) sem código válido no catálogo. Revise antes de exportar.`;
+  return null;
+}
 
 export type ResultadoTarefaExportacao =
   /** Arquivo gerado e download iniciado. */

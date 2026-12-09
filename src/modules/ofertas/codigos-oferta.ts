@@ -44,6 +44,8 @@ const IGNORADOS = new Set([
   "pet",
   "grf",
   "garrafa",
+  // Garrafão é só o tamanho da embalagem, como garrafa e GRF.
+  "garrafao",
   "liq",
   "liquido",
   "somente",
@@ -158,6 +160,8 @@ const ALIASES: Record<string, string> = {
   cr: "creme",
   higien: "higienico",
   sanit: "sanitario",
+  // "ÁGUA SANITÁRIA" na oferta, "AGUA SANIT" no ERP.
+  sanitaria: "sanitario",
   conc: "concentrado",
   sh: "shampoo",
   alm: "almofada",
@@ -178,8 +182,10 @@ const ALIASES: Record<string, string> = {
   resfriados: "resfriado",
   resfriadas: "resfriado",
   inte: "integral",
+  integ: "integral",
   desn: "desnatado",
   bdj: "bandeja",
+  bd: "balde",
   qj: "queijo",
   prim: "primeira",
   seg: "segunda",
@@ -188,6 +194,7 @@ const ALIASES: Record<string, string> = {
   inst: "instantaneo",
   energet: "energetico",
   trad: "tradicional",
+  tradic: "tradicional",
   parbo: "parboilizado",
   parb: "parboilizado",
   parboil: "parboilizado",
@@ -214,10 +221,16 @@ const ALIASES: Record<string, string> = {
   aborinha: "abobrinha",
   abobrinha: "abobrinha",
   fugi: "fuji",
+  eisenhban: "eisenbahn",
+  acholatado: "achocolatado",
   // Sinônimos e plurais entre planilha e ERP (QA Clube do Horti, item 16,
   // regra global): "LINGUIÇA" na oferta = "LING" no ERP; "VERDES" = "VERDE".
   ling: "linguica",
   verdes: "verde",
+  // Planilhas de 20.11 a 13.12: "PERNIL SUINO" = "CARNE SUINA PERNIL";
+  // "HORTI FLACH" = "HORT FLACH".
+  suina: "suino",
+  horti: "hort",
 };
 
 /**
@@ -334,7 +347,8 @@ const FAMILIAS: Variante[][] = [
 ];
 const PADROES: Record<Variante, RegExp> = {
   tradicional: /\btradicional\b/g,
-  zero: /\bzero\b|\bsem\s+acucar\b/g,
+  // "ZERO AÇÚCAR" (oferta), "SEM AÇÚCAR" e "SUGAR FREE" (ERP) são a mesma variante.
+  zero: /\bzero(?:\s+acucar)?\b|\bsem\s+acucar\b|\bsugar\s+free\b/g,
   com_gas: /\bcom gas\b/g,
   sem_gas: /\bsem gas\b/g,
   com_alcool: /\bcom alcool\b/g,
@@ -355,12 +369,15 @@ function textoCanonico(valor: string): string {
   if (salvo !== undefined) return salvo;
   let unidadesCompletas = valor
     .toLowerCase()
+    // Apóstrofo não separa palavras: "GOTAS D'OR" = "GOTAS DOR".
+    .replace(/['’´`]/g, "")
     // Separa marcas e palavras coladas a algarismos ("3Corações"), mas
     // preserva formatos curtos como "2em1".
     .replace(/(\d)(?=[a-zà-ÿ]{4,}\b)/gi, "$1 ")
     // Promoções leve/pague descrevem a embalagem comercial; o segundo número
     // é preço/bonificação, não outra medida do produto.
-    .replace(/\b(?:l|lv)\s*(\d+)\s*(?:p|pg)\s*\d+(?:\s*un)?\b/gi, " $1un ")
+    // Aceita rolos e unidades depois de cada número (L32RL P30RL).
+    .replace(/\b(?:l|lv)\s*(\d+)\s*(?:rl?|un)?\s*(?:p|pg)\s*\d+(?:\s*(?:rl?|un))?\b/gi, " $1un ")
     // O ERP alterna M e MT para medidas lineares. Mantém dimensões como
     // 45X4M e rolos como 60M equivalentes a 45X4MT e 60MT.
     .replace(/(\d+(?:[.,]\d+)?)\s*mt\b/g, "$1m")
@@ -410,11 +427,16 @@ function textoCanonico(valor: string): string {
     .map((t) => ALIASES[t] ?? t)
     .join(" ")
     .replace(/\bleite cond\b/g, "leite condensado")
+    // "HIG" sozinho também é higiene ("HIG INTIMA"); só no papel é higiênico.
+    .replace(/\bpapel hig\b/g, "papel higienico")
     // Nomes distintos usados pelo varejo e pelo ERP para a mesma categoria.
     .replace(/\bsabao (?:em )?po\b/g, "lava roupas po")
     .replace(/\bc gas\b/g, "com gas")
     .replace(/\bs gas\b/g, "sem gas")
     .replace(/\bc alcool\b/g, "com alcool")
+    // "PACK. S/ACUCAR" no ERP é a versão zero; sem isto entrava no pack tradicional.
+    .replace(/\bs acucar\b/g, "sem acucar")
+    .replace(/\bc acucar\b/g, "com acucar")
     .replace(/\bs alcool\b/g, "sem alcool")
     .replace(/\bcom e sem gas\b/g, "com gas e sem gas")
     .replace(/\bcom e sem alcool\b/g, "com alcool e sem alcool");
@@ -720,13 +742,16 @@ function variantesCompativeis(nome: string, descricao: string): boolean {
   return FAMILIAS.every((f) => {
     if (f.includes("branco") && !/\barroz\b/.test(contexto)) return true;
     if (f.includes("refinado") && !/\bacucar\b/.test(contexto)) return true;
+    const desejadas = f.filter((v) => a.has(v)),
+      encontradas = f.filter((v) => b.has(v));
+    // Fora do leite, "integral" pode ser só parte do nome (pão, farinha) e a
+    // ausência não exclui. Mas oferta e cadastro com teores diferentes nomeados
+    // (iogurte INTEGRAL x DESNATADO) nunca são o mesmo produto.
     if (
       f.includes("integral") &&
       (!/\bleite\b/.test(contexto) || /\b(?:leite condensado|creme (?:de )?leite)\b/.test(contexto))
     )
-      return true;
-    const desejadas = f.filter((v) => a.has(v)),
-      encontradas = f.filter((v) => b.has(v));
+      return !desejadas.length || encontradas.every((v) => desejadas.includes(v));
     // A ausência de variante significa a versão comum. Nunca inclua zero,
     // sem gás, sem álcool ou parboilizado por suposição.
     if (!desejadas.length) {
@@ -1406,6 +1431,12 @@ export function selecionarCodigosOferta(
         preferidos = padrao;
         maisEspecificos = [...padrao, ...linhaComSaldo];
       } else maisEspecificos = linhaComSaldo;
+    } else if (familiasComSaldo.size > 1 && menorQuantidade > 0) {
+      // Nenhuma descrição é a versão padrão (todas têm palavras a mais, como
+      // sabores), a mais curta está sem estoque e várias outras têm saldo: o
+      // tamanho do nome não decide sozinho. Com versão padrão de verdade
+      // ("TRADICIONAL"), o item 15 acima continua valendo.
+      maisEspecificos = candidatosPreferidos;
     }
   }
   function familias(produtos: Produto[]) {

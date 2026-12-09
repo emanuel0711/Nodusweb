@@ -15,9 +15,12 @@ import {
 import {
   executarExportacaoUnica,
   MENSAGEM_ERRO_EXPORTACAO,
+  motivoBloqueioExportacao,
   mensagemSucessoExportacao,
   type ResultadoTarefaExportacao,
 } from "../src/modules/ofertas/exportacao-clube.ts";
+import type { Oferta } from "../src/modules/ofertas/processar-ofertas.ts";
+import type { Produto } from "../src/modules/catalogo/catalogo.ts";
 
 const ler = (caminho: string) => readFile(new URL(`../${caminho}`, import.meta.url), "utf8");
 
@@ -169,4 +172,69 @@ test("modal mostra loading, desabilita botões e campos e avisa o resultado", as
   assert.match(hook, /toast\.success\(mensagemSucessoExportacao/);
   assert.match(hook, /toast\.error\(resultado\.mensagem\)/);
   assert.match(hook, /if \(!aberto && exportacaoEmCurso\.current\) return;/);
+});
+
+// ---------------------------------------------------------------------------
+// Bloqueios da exportação (antes ficavam soltos dentro do hook, sem teste)
+// ---------------------------------------------------------------------------
+
+const campos = {
+  carrossel: "13533 - Hortifruti",
+  ativarEm: "2026-12-10T08:00",
+  inativarEm: "2026-12-11T23:59",
+};
+const catalogoBloqueio = [{ ean: "789", internal_code: null, description: "X" } as Produto];
+function ofertaBloqueio(parcial: Partial<Oferta> = {}): Oferta {
+  return {
+    nome: "X",
+    preco: 5,
+    precoClube: 4,
+    limiteBruto: "",
+    limite: null,
+    unidade: "Unidade",
+    porQuilo: false,
+    ean: "789",
+    codigo: "789",
+    codigoInterno: "",
+    codigos: ["789"],
+    excecoes: [],
+    imagem: "",
+    encontrado: "X",
+    nota: 1,
+    ...parcial,
+  } as Oferta;
+}
+
+test("exportação: sem ofertas avisa para importar, não para preencher o carrossel", () => {
+  assert.match(
+    motivoBloqueioExportacao([], campos, catalogoBloqueio) ?? "",
+    /Importe uma planilha/,
+  );
+});
+
+test("exportação: campos vazios, sem preço Clube, custo acima e código fora do catálogo bloqueiam", () => {
+  const ok = [ofertaBloqueio()];
+  assert.equal(motivoBloqueioExportacao(ok, campos, catalogoBloqueio), null);
+  assert.match(
+    motivoBloqueioExportacao(ok, { ...campos, carrossel: "  " }, catalogoBloqueio) ?? "",
+    /Preencha Carrossel/,
+  );
+  assert.match(
+    motivoBloqueioExportacao([ofertaBloqueio({ precoClube: null })], campos, catalogoBloqueio) ??
+      "",
+    /^1 oferta\(s\) sem preço promocional/,
+  );
+  assert.match(
+    motivoBloqueioExportacao(
+      [ofertaBloqueio({ custoPorCodigo: { "789": 9 } })],
+      campos,
+      catalogoBloqueio,
+    ) ?? "",
+    /custo acima do preço Clube/,
+  );
+  assert.match(
+    motivoBloqueioExportacao([ofertaBloqueio({ codigos: ["111"] })], campos, catalogoBloqueio) ??
+      "",
+    /sem código válido no catálogo/,
+  );
 });

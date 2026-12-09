@@ -18,12 +18,12 @@ passos que **só podem ser feitos no painel do Supabase**.
   conta. Sem essa linha, ninguém vê dados (falha fechada).
 - **Nenhuma variável de ambiente nova.** Continuam as mesmas:
 
-| Variável                                   | Onde              | Uso                                                                                    |
-| ------------------------------------------ | ----------------- | -------------------------------------------------------------------------------------- |
-| `VITE_SUPABASE_PUBLISHABLE_KEY`            | Vercel (build)    | Obrigatória. Chave publicável (pública por definição).                                 |
-| `VITE_SUPABASE_URL`                        | Vercel (build)    | Opcional; padrão é a URL do projeto.                                                   |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel (servidor) | Obrigatórias para as server functions de busca de imagem.                              |
-| `SUPABASE_SERVICE_ROLE_KEY`                | —                 | **Não usada** pelo app. Se estiver na Vercel, pode remover. Nunca com prefixo `VITE_`. |
+| Variável                                   | Onde              | Uso                                                                                                                                       |
+| ------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SUPABASE_PUBLISHABLE_KEY`            | Vercel (build)    | Obrigatória. Chave publicável (pública por definição).                                                                                    |
+| `VITE_SUPABASE_URL`                        | Vercel (build)    | Opcional; padrão é a URL do projeto.                                                                                                      |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel (servidor) | Obrigatórias para as server functions de busca de imagem.                                                                                 |
+| `SUPABASE_SERVICE_ROLE_KEY`                | —                 | **Não usada**: o cliente administrativo (`client.server.ts`) foi removido. Se estiver na Vercel, pode remover. Nunca com prefixo `VITE_`. |
 
 ### 1.1 Conferir as contas existentes (SQL Editor)
 
