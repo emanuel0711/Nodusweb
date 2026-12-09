@@ -64,7 +64,7 @@ Casos reais que ficavam sem código porque a oferta e o ERP escrevem o mesmo pro
 
 - `ALIASES`: `SUINA` = `SUINO`, `SANITARIA` = `SANIT`, `TRADIC` = `TRADICIONAL`, `INTEG` = `INTEGRAL`, `BD` = `BALDE`, `HORTI` = `HORT` (Hort Flach); erros de digitação `EISENHBAN` (oferta) e `ACHOLATADO` (ERP).
 - `GARRAFÃO` é embalagem, como `GARRAFA` e `GRF`. `PAPEL HIG` = papel higiênico (`HIG` sozinho continua sendo higiene).
-- `ZERO AÇÚCAR` = `SEM AÇÚCAR` (variante zero). Apóstrofo não separa a marca (`GOTAS D'OR` = `GOTAS DOR`).
+- `ZERO AÇÚCAR` = `SEM AÇÚCAR` = `S/AÇÚCAR` (variante zero): o pack tradicional não leva mais o `PACK. S/ACUCAR`. Apóstrofo não separa a marca (`GOTAS D'OR` = `GOTAS DOR`).
 - Leve/pague com rolos (`L32RL P30RL`) vale 32 unidades, como `L32 P30`.
 - `INTEGRAL` x `DESNATADO` nomeados nos dois lados nunca casam, também fora do leite (iogurte). Sem teor na oferta, nada muda.
 - Sem versão padrão (todas as descrições têm palavras a mais, como sabores), a mais curta sem estoque não ganha sozinha quando várias outras têm saldo: a linha vai para revisão. Com versão padrão de verdade, o item 15 continua valendo.

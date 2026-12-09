@@ -434,6 +434,9 @@ function textoCanonico(valor: string): string {
     .replace(/\bc gas\b/g, "com gas")
     .replace(/\bs gas\b/g, "sem gas")
     .replace(/\bc alcool\b/g, "com alcool")
+    // "PACK. S/ACUCAR" no ERP é a versão zero; sem isto entrava no pack tradicional.
+    .replace(/\bs acucar\b/g, "sem acucar")
+    .replace(/\bc acucar\b/g, "com acucar")
     .replace(/\bs alcool\b/g, "sem alcool")
     .replace(/\bcom e sem gas\b/g, "com gas e sem gas")
     .replace(/\bcom e sem alcool\b/g, "com alcool e sem alcool");

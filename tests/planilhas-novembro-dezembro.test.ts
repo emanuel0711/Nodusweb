@@ -159,3 +159,12 @@ test("descrição mais curta sem estoque não ganha sozinha de várias famílias
     ["1", "4"],
   );
 });
+
+test("S/AÇÚCAR do ERP é a versão zero: o pack tradicional não leva o pack sem açúcar", () => {
+  const catalogo = [
+    produto("REFRIG COCA COLA 350ML PACK. PROMO C/6UN", "1"),
+    produto("REFRIG COCA COLA 350ML PACK. S/ACUCAR C/6UN", "2"),
+  ];
+  assert.deepEqual(codigos("REFRIG COCA COLA 350ML PACK C/6UN tradicional", catalogo), ["1"]);
+  assert.deepEqual(codigos("REFRIG COCA COLA 350ML PACK C/6UN zero", catalogo), ["2"]);
+});
