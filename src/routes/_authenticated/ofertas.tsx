@@ -36,6 +36,8 @@ import {
 } from "@/components/ui/table";
 import { separarCodigos, useOfertas } from "@/modules/ofertas/use-ofertas";
 import { rotuloCarrossel } from "@/modules/ofertas/carrosseis";
+
+import { aplicarEscolhaManual, motivosVisiveis } from "@/modules/ofertas/decisoes-manuais";
 import { CampoDataHora } from "@/components/CampoDataHora";
 import { erroPeriodoClube } from "@/shared/data-hora";
 import type {
@@ -1066,19 +1068,7 @@ function DialogVisualizacao({
       (imagensConhecidas.has(modalVisualizacao.imagem) ? "" : modalVisualizacao.imagem);
     const mudanca = {
       codigos,
-      decisoesPorCodigo: Object.fromEntries(
-        Object.entries(modalVisualizacao.decisoesPorCodigo ?? {}).map(([item, decisao]) => [
-          item,
-          {
-            ...decisao,
-            status: codigos.includes(item) ? ("incluido" as const) : ("descartado" as const),
-            motivos: [
-              ...decisao.motivos.filter((motivo) => motivo !== "decisão manual salva"),
-              "decisão manual salva",
-            ],
-          },
-        ]),
-      ),
+      decisoesPorCodigo: aplicarEscolhaManual(modalVisualizacao.decisoesPorCodigo ?? {}, codigos),
       codigo: codigos.join(";"),
       encontrado: nomes || null,
       imagem,
@@ -1133,15 +1123,20 @@ function DialogVisualizacao({
               <Button
                 type="button"
                 variant="outline"
-                size="icon"
-                aria-label={selecaoExpandida ? "Voltar às informações" : "Ver códigos compatíveis"}
-                title={selecaoExpandida ? "Voltar às informações" : "Ver códigos compatíveis"}
+                size="sm"
+                className="shrink-0"
                 onClick={() => setSelecaoExpandida(!selecaoExpandida)}
               >
                 {selecaoExpandida ? (
-                  <ChevronLeft className="size-4" />
+                  <>
+                    <ChevronLeft className="size-4" />
+                    Voltar às informações
+                  </>
                 ) : (
-                  <ChevronRight className="size-4" />
+                  <>
+                    Ver códigos compatíveis
+                    <ChevronRight className="size-4" />
+                  </>
                 )}
               </Button>
             )}
@@ -1164,9 +1159,7 @@ function DialogVisualizacao({
                     <span className="text-xs text-muted-foreground">{codigo}</span>
                     {modalVisualizacao.decisoesPorCodigo?.[codigo] && (
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        {modalVisualizacao.decisoesPorCodigo[codigo]!.motivos.filter(
-                          (motivo) => !motivo.toLowerCase().includes("estoque"),
-                        ).join(" · ")}
+                        {motivosVisiveis(modalVisualizacao.decisoesPorCodigo[codigo]!).join(" · ")}
                       </span>
                     )}
                   </span>
