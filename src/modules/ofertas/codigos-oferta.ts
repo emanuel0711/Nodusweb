@@ -1105,6 +1105,52 @@ function candidatosDasVariantesListadas(
 }
 
 /**
+ * Último recurso quando o tamanho da oferta não existe no catálogo: mostra a
+ * mesma marca/tipo em outros tamanhos, para escolha manual. Ex.: "INSETICIDA
+ * AERO MAT INSET 420ML ORIGINAL" sem 420ML cadastrado sugere os aerossóis
+ * Mat Inset de 270ML e 360ML. Aceita no máximo uma palavra da oferta sem
+ * equivalente ("ORIGINAL"), fora tipo e marca. Nunca entra na seleção
+ * automática.
+ */
+function candidatosEmOutroTamanho(
+  nome: string,
+  catalogo: Produto[],
+  porQuilo: boolean,
+  excecoes: string[][],
+): Produto[] {
+  const procurados = tokensIdentidade(nome, false);
+  const tamanhos = medidas(nome);
+  if (!tamanhos.length || procurados.length < 3) return [];
+  const base = new Set<Produto>();
+  for (let indice = 0; indice < procurados.length; indice += 1)
+    for (const produto of candidatosComTodosTokens(
+      catalogo,
+      procurados.filter((_, i) => i !== indice),
+      false,
+    ))
+      base.add(produto);
+  return [...base]
+    .filter((produto) => {
+      if (
+        !codigoProduto(produto, porQuilo) ||
+        excluido(produto, excecoes) ||
+        (ehKitOuCombo(produto.description) && !ehKitOuCombo(nome)) ||
+        !variantesCompativeis(nome, produto.description) ||
+        !medidas(produto.description).length ||
+        medidasCompativeis(tamanhos, produto.description)
+      )
+        return false;
+      const encontrados = tokensIdentidade(produto.description, false);
+      const ausentes = procurados.filter((token) => !encontrados.includes(token));
+      // Tipo e marca (as duas primeiras palavras) têm que bater: "LING LEBON"
+      // nunca sugere "LING AURORA", nem "REQUEIJAO DEALE" sugere "NATA DEALE".
+      return ausentes.length <= 1 && procurados.slice(0, 2).every((t) => encontrados.includes(t));
+    })
+    .sort((a, b) => a.description.localeCompare(b.description))
+    .slice(0, 25);
+}
+
+/**
  * Itens mostrados na escolha manual. Esta busca mantém marca/tipo, medida e
  * unidade, mas não exige a mesma variedade. Assim variantes como zero,
  * integral ou outro sabor ficam visíveis sem serem selecionadas por padrão.
@@ -1294,6 +1340,15 @@ export function selecionarCodigosOferta(
         ),
       ).values(),
     ];
+    const outrosTamanhos = candidatosVisiveis.length
+      ? []
+      : candidatosEmOutroTamanho(nome, catalogo, porQuilo, excecoes);
+    if (outrosTamanhos.length)
+      return pendente(
+        "Este tamanho não está no catálogo. Abaixo, a mesma marca em outros tamanhos, para escolha manual.",
+        outrosTamanhos,
+        porQuilo,
+      );
     return pendente(
       variantesListadas.length > 1
         ? "A oferta lista mais de uma variante. Marque abaixo as que entram na oferta."
