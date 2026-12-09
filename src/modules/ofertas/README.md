@@ -26,6 +26,8 @@ O controle da linha permite **Automático**, **Manter agrupado** (une as ofertas
 
 ## Fardos de bebida
 
+As regras só valem para bebidas (refrigerante, cerveja, água, suco, energético etc.). `LATA` ou `LT` sozinhos só contam com volume em ml ou L e sem peso: `MILHO VERDE 1,7KG LT` e `LEITE CONDENSADO 395G LATA` não são bebida.
+
 Um limite em fardos ("2 fardos", "1 cx") vira unidades conforme o fardo:
 
 - **Fardo aberto** (o catálogo só tem a unidade avulsa): Refri 2L = 8, Refri 3L = 6, Refri 1,5L = 6, Refri 200ml = 12, Lata (269/350/473ml) = 12, Powerade = 6, Chopp 1L = 6, energético 473ml = 6, cerveja 473ml = 12, água 500ml = 12, demais = 12.

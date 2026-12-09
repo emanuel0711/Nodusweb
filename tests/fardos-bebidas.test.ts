@@ -224,3 +224,20 @@ test("voltar ao automático remove a escolha manual", () => {
   assert.equal(automatico.fardo?.manual, undefined);
   assert.equal(automatico.limite, 12);
 });
+
+test("LATA/LT só indica bebida com volume em ml ou L: enlatados não pegam regra de fardo", () => {
+  // Planilha CLUBE LOJA 10.12: "MILHO VERDE OLE 1,7KG LT" saía como fardo avulso de 12.
+  assert.equal(ehBebida("MILHO VERDE OLE 1,7KG LT"), false);
+  assert.equal(ehBebida("MISTURA LACTEA MOCOCA 395G CONDENSADA LT"), false);
+  assert.equal(ehBebida("ATUM GOMES DA COSTA 170G LATA"), false);
+  assert.equal(fardoDeclarado("MILHO VERDE OLE 1,7KG LT C/12"), null);
+  const [milho] = processarLinhasOfertas(
+    [{ PRODUTO: "MILHO VERDE OLE 1,7KG LT", OFERTA: 20, CLUBE: 18, LIMITE: "LIMITE DE 02 FARDOS" }],
+    [produto("90", "MILHO VERDE OLE 1,7KG LT")],
+  );
+  assert.equal(milho!.fardo, undefined);
+  // Bebidas em lata continuam bebidas, com ou sem a palavra da categoria.
+  assert.equal(ehBebida("SKOL LATA 350ML"), true);
+  assert.equal(ehBebida("WHISKY JACK DANIELS 330ML HONEY LEMONADE LT"), true);
+  assert.equal(ehBebida("CERVEJA BRAHMA LATA"), true);
+});
