@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import {
   executarExportacaoUnica,
   mensagemSucessoExportacao,
+  motivoBloqueioExportacao,
   type ResultadoTarefaExportacao,
 } from "./exportacao-clube";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,13 +33,10 @@ import {
   aplicarConferenciasDeCusto,
   lembrarConferenciaDeCusto,
   type MemoriaCustos,
-  custoAcimaDoClube,
   conferirCusto,
   conferirCustoNaPosicao,
   ofertaParaExportar,
   renomearOferta,
-  semPrecoClube,
-  validarCodigosNoCatalogo,
   type Oferta,
 } from "./processar-ofertas";
 export type { Oferta } from "./processar-ofertas";
@@ -855,8 +853,11 @@ export function useOfertas(usuarioId: string) {
   }
 
   async function gerarArquivoDoClube(): Promise<ResultadoTarefaExportacao> {
-    if (!ofertas.length || !carrossel.trim() || !ativarEm || !inativarEm) {
-      toast.error("Preencha Carrossel, Ativação automática e Inativar em.");
+    const campos = { carrossel, ativarEm, inativarEm };
+    // Os bloqueios que não dependem do catálogo saem antes de baixá-lo.
+    const bloqueioSemCatalogo = motivoBloqueioExportacao(ofertas, campos, null);
+    if (bloqueioSemCatalogo) {
+      toast.error(bloqueioSemCatalogo);
       return { status: "bloqueada" };
     }
     let catalogo: Produto[];
@@ -866,27 +867,9 @@ export function useOfertas(usuarioId: string) {
       toast.error("Não foi possível conferir os códigos no catálogo. Tente novamente.");
       return { status: "bloqueada" };
     }
-    const semPreco = ofertas.filter(semPrecoClube);
-    if (semPreco.length) {
-      toast.error(
-        semPreco.length +
-          " oferta(s) sem preço promocional (em vermelho). Remova ou corrija na planilha antes de exportar.",
-      );
-      return { status: "bloqueada" };
-    }
-    const custoAcima = ofertas.filter(custoAcimaDoClube);
-    if (custoAcima.length) {
-      toast.error(
-        custoAcima.length +
-          ' oferta(s) com custo acima do preço Clube. Confira cada uma (filtro "Custo acima do Clube") antes de exportar.',
-      );
-      return { status: "bloqueada" };
-    }
-    const invalidas = ofertas.filter((o) => !validarCodigosNoCatalogo(o, catalogo));
-    if (invalidas.length) {
-      toast.error(
-        invalidas.length + " oferta(s) sem código válido no catálogo. Revise antes de exportar.",
-      );
+    const bloqueio = motivoBloqueioExportacao(ofertas, campos, catalogo);
+    if (bloqueio) {
+      toast.error(bloqueio);
       return { status: "bloqueada" };
     }
     const linhas = ofertas.map(ofertaParaExportar);
