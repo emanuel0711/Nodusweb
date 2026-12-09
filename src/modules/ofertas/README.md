@@ -58,6 +58,17 @@ Todas valem para qualquer planilha. Testes: `tests/regras-qa-planilhas.test.ts` 
 | Sinônimos (`LINGUIÇA` = `LING`, `VERDES` = `VERDE`)                                     | Ficam em `ALIASES`, nos dois lados do cruzamento.                                                                                                                                                                                                                                                                                                                                         |
 | Variedade ou origem sem cadastro (`MANGA TOMMY KG`, `PÊSSEGO NACIONAL KG`)              | Em item por Kg, vale o cadastro genérico (`MANGA KG`, `PESSEGO KG`) quando ele é o único candidato. Variedade conflitante (`MANGA PALMER KG`) nunca entra; com mais de um candidato, vai para revisão.                                                                                                                                                                                    |
 
+### Grafias do ERP vistas nas planilhas de 20.11 a 13.12
+
+Casos reais que ficavam sem código porque a oferta e o ERP escrevem o mesmo produto de jeitos diferentes. Testes: `tests/planilhas-novembro-dezembro.test.ts`.
+
+- `ALIASES`: `SUINA` = `SUINO`, `SANITARIA` = `SANIT`, `TRADIC` = `TRADICIONAL`, `INTEG` = `INTEGRAL`, `BD` = `BALDE`, `HORTI` = `HORT` (Hort Flach); erros de digitação `EISENHBAN` (oferta) e `ACHOLATADO` (ERP).
+- `GARRAFÃO` é embalagem, como `GARRAFA` e `GRF`. `PAPEL HIG` = papel higiênico (`HIG` sozinho continua sendo higiene).
+- `ZERO AÇÚCAR` = `SEM AÇÚCAR` (variante zero). Apóstrofo não separa a marca (`GOTAS D'OR` = `GOTAS DOR`).
+- Leve/pague com rolos (`L32RL P30RL`) vale 32 unidades, como `L32 P30`.
+- `INTEGRAL` x `DESNATADO` nomeados nos dois lados nunca casam, também fora do leite (iogurte). Sem teor na oferta, nada muda.
+- Sem versão padrão (todas as descrições têm palavras a mais, como sabores), a mais curta sem estoque não ganha sozinha quando várias outras têm saldo: a linha vai para revisão. Com versão padrão de verdade, o item 15 continua valendo.
+
 ### Custo acima do preço Clube
 
 O aviso existe para não mandar ao Clube um item vendido abaixo do custo. Para cada código da oferta, compara o custo cadastrado no catálogo com o preço Clube (preço promocional da planilha importada):
