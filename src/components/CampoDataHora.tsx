@@ -5,15 +5,23 @@
  *
  * - Digitação rápida com máscara nos dois campos; o valor só é enviado quando
  *   data e hora formam um instante válido.
- * - O calendário abre dentro do fluxo do modal (não flutua), então nunca cobre
- *   "Cancelar"/"Gerar planilha"; o corpo do modal rola se faltar altura.
- * - Escape fecha só o calendário (o modal continua aberto); clique fora fecha.
+ * - O calendário é um pop-up flutuante ancorado ao campo: não empurra o
+ *   layout do modal nem cria barra de rolagem. Abre embaixo e vira para cima
+ *   quando falta espaço, sempre dentro da janela (`posicionarPopup`).
+ * - Escape fecha só o calendário (o modal continua aberto); clique fora,
+ *   foco fora e "Concluir" também fecham.
+ *
+ * O pop-up é `position: fixed` mas continua dentro do conteúdo do modal no
+ * DOM, para o foco preso e o "clique fora" do Radix o tratarem como parte do
+ * modal. Como o modal usa `transform`, o `fixed` fica relativo a ele, e não à
+ * janela; por isso a origem real é medida antes de posicionar.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { posicionarPopup } from "@/shared/posicionar-popup";
 import {
   agoraLocal,
   combinarDataHoraBR,
@@ -95,6 +103,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
   const botao = useRef<HTMLButtonElement>(null);
   const grade = useRef<HTMLDivElement>(null);
   const painel = useRef<HTMLDivElement>(null);
+  const ancora = useRef<HTMLDivElement>(null);
   const [textoData, setTextoData] = useState(() => formatarDataBR(value));
   const [textoHora, setTextoHora] = useState(() => formatarHoraBR(value));
   const [erroDigitacao, setErroDigitacao] = useState<string | null>(null);
@@ -113,6 +122,41 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só reage ao valor externo
   }, [value]);
 
+  // Posiciona antes de pintar (sem piscar) e acompanha rolagem e redimensionamento.
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    const posicionar = () => {
+      const el = painel.current;
+      const alvo = ancora.current;
+      if (!el || !alvo) return;
+      el.style.left = "0px";
+      el.style.top = "0px";
+      const origem = el.getBoundingClientRect();
+      const r = alvo.getBoundingClientRect();
+      const pos = posicionarPopup(
+        { topo: r.top, esquerda: r.left, base: r.bottom, direita: r.right },
+        { largura: origem.width, altura: origem.height },
+        { largura: window.innerWidth, altura: window.innerHeight },
+      );
+      el.style.left = `${pos.esquerda - origem.left}px`;
+      el.style.top = `${pos.topo - origem.top}px`;
+      el.dataset["lado"] = pos.lado;
+    };
+    posicionar();
+    let quadro = 0;
+    const agendar = () => {
+      cancelAnimationFrame(quadro);
+      quadro = requestAnimationFrame(posicionar);
+    };
+    window.addEventListener("resize", agendar);
+    window.addEventListener("scroll", agendar, true);
+    return () => {
+      cancelAnimationFrame(quadro);
+      window.removeEventListener("resize", agendar);
+      window.removeEventListener("scroll", agendar, true);
+    };
+  }, [aberto]);
+
   useEffect(() => {
     if (!aberto) return;
     const fecharComEscape = (e: globalThis.KeyboardEvent) => {
@@ -123,21 +167,25 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
       setAberto(false);
       botao.current?.focus();
     };
-    const fecharAoClicarFora = (e: PointerEvent) => {
+    const fecharAoSair = (e: Event) => {
       if (raiz.current && !raiz.current.contains(e.target as Node)) setAberto(false);
     };
     window.addEventListener("keydown", fecharComEscape, true);
-    document.addEventListener("pointerdown", fecharAoClicarFora, true);
-    // Centraliza hora/minuto escolhidos rolando só a própria lista (o
-    // scrollIntoView rolaria também o corpo do modal) e depois mostra o painel.
+    document.addEventListener("pointerdown", fecharAoSair, true);
+    document.addEventListener("focusin", fecharAoSair, true);
+    // Centraliza hora/minuto escolhidos rolando só a própria lista.
     painel.current?.querySelectorAll<HTMLElement>("[data-selecionado='true']").forEach((item) => {
       const lista = item.parentElement;
       if (lista) lista.scrollTop = item.offsetTop - lista.clientHeight / 2 + item.clientHeight / 2;
     });
-    painel.current?.scrollIntoView({ block: "nearest" });
+    // Teclado: o foco vai para o dia escolhido (setas navegam pela grade).
+    grade.current
+      ?.querySelector<HTMLButtonElement>("[tabindex='0']")
+      ?.focus({ preventScroll: true });
     return () => {
       window.removeEventListener("keydown", fecharComEscape, true);
-      document.removeEventListener("pointerdown", fecharAoClicarFora, true);
+      document.removeEventListener("pointerdown", fecharAoSair, true);
+      document.removeEventListener("focusin", fecharAoSair, true);
     };
   }, [aberto]);
 
@@ -207,7 +255,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
   return (
     <div ref={raiz} className="block text-sm font-medium">
       <span id={`${id}-rotulo`}>{rotulo}</span>
-      <div className="mt-1.5 flex gap-2">
+      <div ref={ancora} className="mt-1.5 flex gap-2">
         <Input
           aria-labelledby={`${id}-rotulo`}
           aria-describedby={idAjuda}
@@ -266,7 +314,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
           id={idPainel}
           role="dialog"
           aria-label={`Calendário de ${rotulo.toLowerCase()}`}
-          className="mt-2 flex flex-wrap justify-center gap-x-6 gap-y-3 rounded-lg border border-border bg-card p-3 font-normal shadow-sm"
+          className="fixed z-50 flex w-[28.5rem] max-w-[calc(100vw-1rem)] flex-wrap justify-center gap-x-6 gap-y-3 rounded-lg border border-border bg-card p-3 font-normal shadow-[0_12px_32px_rgb(0_0_0/16%)]"
         >
           <div className="w-[15.5rem]">
             <div className="mb-1 flex items-center justify-between">

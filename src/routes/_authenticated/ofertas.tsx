@@ -749,8 +749,9 @@ function DialogExportacao({
         setModalAberto(aberto);
       }}
     >
-      {/* Corpo rola e o rodapé fica fixo: o calendário nunca cobre os botões. */}
-      <DialogContent className="flex flex-col overflow-y-hidden">
+      {/* overflow-visible: o calendário flutuante pode passar da borda do modal.
+          Em janelas baixas só o corpo rola; o rodapé fica fixo. */}
+      <DialogContent className="flex flex-col overflow-visible">
         <DialogHeader>
           <DialogTitle>Configurar arquivo do Clube</DialogTitle>
           <DialogDescription>
