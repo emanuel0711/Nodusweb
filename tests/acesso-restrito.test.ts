@@ -287,9 +287,10 @@ test("server functions: todas exigem o middleware de autenticação e acesso", a
   assert.match(middleware, /verificarAcesso\(\(\) => supabase\.rpc\(RPC_ACESSO\)\)/);
 });
 
-test("server functions: service role não é usada por código do app", async () => {
+// O cliente administrativo (service role, ignora RLS) foi removido: sem ele,
+// nenhum código do app consegue passar por cima da conta única.
+test("server functions: service role não existe no código do app", async () => {
   for (const caminho of await arquivos("src")) {
-    if (caminho.endsWith("client.server.ts")) continue;
     assert.doesNotMatch(await ler(caminho), /supabaseAdmin|SERVICE_ROLE/, caminho);
   }
 });
