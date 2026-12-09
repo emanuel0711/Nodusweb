@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { definirUsuarioDoCatalogo } from "@/lib/catalogo";
 import { supabase } from "@/integrations/supabase/client";
 import { PageLoading } from "@/components/LoadingState";
-import { MENSAGENS_ACESSO, RPC_ACESSO, verificarAcesso } from "@/shared/acesso";
+import { atrasoAteExpirar, MENSAGENS_ACESSO, RPC_ACESSO, verificarAcesso } from "@/shared/acesso";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -61,7 +61,7 @@ function AreaAutenticada() {
         return;
       }
       if (sessao.expires_at !== undefined) {
-        expiracao = setTimeout(encerrar, Math.max(0, sessao.expires_at * 1000 - Date.now()));
+        expiracao = setTimeout(encerrar, atrasoAteExpirar(sessao.expires_at));
       }
     });
     return () => {

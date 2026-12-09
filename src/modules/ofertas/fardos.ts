@@ -56,11 +56,18 @@ export type FardoManual =
   | { modo: "avulso"; unidades?: number };
 
 const PALAVRAS_BEBIDA =
-  /\b(?:refrig|refri|refrigerante|refrigerantes|cerv|cerveja|cervejas|chopp|chope|agua|suco|energetico|isotonico|powerade|gatorade|tonica|refresco|bebida|coca|guarana|pepsi|fanta|sprite|kuat|brahma|skol|heineken|antarctica|itaipava|budweiser|amstel|stella|lata|latas|lt)\b/;
+  /\b(?:refrig|refri|refrigerante|refrigerantes|cerv|cerveja|cervejas|chopp|chope|agua|suco|energetico|isotonico|powerade|gatorade|tonica|refresco|bebida|coca|guarana|pepsi|fanta|sprite|kuat|brahma|skol|heineken|antarctica|itaipava|budweiser|amstel|stella)\b/;
+// "LATA"/"LT" também embala milho, atum e leite condensado: só conta como
+// bebida quando o texto traz volume (350ML, 2L), nunca peso (1,7KG, 395G).
+const LATA = /\b(?:lata|latas|lt)\b/;
+const VOLUME = /\d(?:[.,]\d+)?\s*(?:ml|l)\b/i;
+const PESO = /\d(?:[.,]\d+)?\s*(?:g|gr|kg)\b/i;
 
 /** Verdadeiro quando o texto descreve uma bebida, onde as regras de fardo se aplicam. */
 export function ehBebida(texto: string): boolean {
-  return PALAVRAS_BEBIDA.test(normalizarTexto(texto));
+  const normalizado = normalizarTexto(texto);
+  if (PALAVRAS_BEBIDA.test(normalizado)) return true;
+  return LATA.test(normalizado) && VOLUME.test(texto) && !PESO.test(texto);
 }
 
 const QTD = String.raw`(\d{1,2})`;
