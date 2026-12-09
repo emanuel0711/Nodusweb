@@ -26,6 +26,8 @@ Cada linha da planilha recebe uma classificação, exibida na tabela abaixo do n
 
 Linhas que listam variantes com "E" (`BISCOITO ORQUIDEA 665G ÁGUA E SAL E MARIA`, `PASSATEMPO 90G PRESTIGIO E GALAK`, `MANTEIGA COM E SEM SAL`) ficam sempre em revisão manual e nunca são separadas sozinhas (decisão de 09/12/2026). Na revisão, cada parte da lista é procurada com a marca/tipo e a medida que vêm antes dela, e todos os itens encontrados aparecem em "Itens compatíveis encontrados", desmarcados. Só o item marcado à mão mostra "escolhido manualmente"; desmarcar um item que o sistema tinha incluído mostra "removido manualmente".
 
+Manteiga: "TABLETE" na oferta = "BARRA" ou "TAB" no ERP. "PT"/"POTE" é outra embalagem e não entra. Fora da manteiga (chocolate, goiabada, pastilha sanitária) BARRA e TABLETE continuam diferentes.
+
 O controle da linha permite **Automático**, **Manter agrupado** (une as ofertas separadas da mesma linha em uma só, com o nome original e todos os códigos) e **Separar produtos**. As ofertas separadas guardam `origemId` e `nomeOriginal` para poderem ser reunidas depois, inclusive após reabrir o rascunho.
 
 ## Fardos de bebida
