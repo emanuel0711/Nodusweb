@@ -87,7 +87,11 @@ test("RLS: toda tabela do schema public tem row level security ligado", () => {
 
 test("RLS: toda tabela tem política que restringe linhas ao próprio usuário", () => {
   for (const tabela of tabelas) {
-    const daTabela = politicas.filter((p) => p.tabela === tabela);
+    // A política restritiva da conta única só reduz o acesso; as demais
+    // (permissivas) precisam amarrar a linha ao próprio usuário.
+    const restritiva =
+      /^ as restrictive for all to authenticated using \(\(select public\.nodus_usuario_autorizado\(\)\)\) with check \(\(select public\.nodus_usuario_autorizado\(\)\)\)$/;
+    const daTabela = politicas.filter((p) => p.tabela === tabela && !restritiva.test(p.corpo));
     assert.ok(daTabela.length > 0, `${tabela} sem política`);
     for (const { corpo } of daTabela) {
       assert.match(corpo, /to authenticated/, `${tabela}: política sem "to authenticated"`);

@@ -14,6 +14,8 @@ import {
   motivoBloqueioExportacao,
   type ResultadoTarefaExportacao,
 } from "./exportacao-clube";
+import { useCarrosseis } from "./use-carrosseis";
+import { dataHoraParaClube } from "@/shared/data-hora";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
 import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
@@ -41,16 +43,6 @@ import {
 } from "./processar-ofertas";
 export type { Oferta } from "./processar-ofertas";
 export { agruparOfertasIrmas, itemComEstoqueZerado } from "./processar-ofertas";
-
-export const CARROSSEIS = [
-  "6431 - Promoções",
-  "6432 - Pra Você",
-  "13533 - Hortifruti",
-  "14036 - TERÇA DAS BEBIDAS",
-  "13715 - SUPER SABADO",
-  "6433 - Especial",
-  "6434 - Cashback",
-] as const;
 
 const STORAGE_KEY = "nodus:rascunho-ofertas";
 const MEMORY_KEY = "nodus:memoria-eans";
@@ -411,14 +403,6 @@ export function separarCodigos(valor: unknown, ean = false): string[] {
   ]);
 }
 
-function dataParaClube(valor: string): string {
-  if (!valor) return "";
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()} ${p(data.getHours())}:${p(data.getMinutes())}:00`;
-}
-
 const CAMPOS_AGRUPAMENTO = [
   "origemId",
   "nomeOriginal",
@@ -486,6 +470,7 @@ export function useOfertas(usuarioId: string) {
   );
   const queryClient = useQueryClient();
   const { iniciar } = useOperacoesConta();
+  const { carrosseis, carrosseisSomenteLocal, adicionarCarrossel } = useCarrosseis(escopo);
   const processamentoEmCurso = useRef(false);
   const montado = useRef(true);
   useEffect(() => {
@@ -878,8 +863,8 @@ export function useOfertas(usuarioId: string) {
     if (!montado.current) return { status: "cancelada" };
     const arquivo = exportarModeloDoClube(linhas, {
       carrossel,
-      ativarEm: dataParaClube(ativarEm),
-      inativarEm: dataParaClube(inativarEm),
+      ativarEm: dataHoraParaClube(ativarEm),
+      inativarEm: dataHoraParaClube(inativarEm),
     });
     return { status: "gerada", arquivo };
   }
@@ -941,6 +926,9 @@ export function useOfertas(usuarioId: string) {
     gerandoPlanilha,
     carrossel,
     setCarrossel,
+    carrosseis,
+    carrosseisSomenteLocal,
+    adicionarCarrossel,
     ativarEm,
     setAtivarEm,
     inativarEm,

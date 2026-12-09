@@ -47,6 +47,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      club_carousels: {
+        Row: {
+          id: string;
+          user_id: string;
+          code: string;
+          name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          code: string;
+          name: string;
+          created_at?: string;
+        };
+        Update: { code?: string; name?: string };
+        Relationships: [];
+      };
       offer_match_memory: {
         Row: {
           id: string;

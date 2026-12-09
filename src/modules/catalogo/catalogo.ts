@@ -56,6 +56,73 @@ export function termoBuscaCatalogo(valor: string): string {
     .slice(0, 120);
 }
 
+/** Máximo de palavras da busca (cada uma vira um filtro AND no servidor). */
+export const MAXIMO_PALAVRAS_BUSCA = 8;
+
+/**
+ * Palavras da busca do catálogo, sem acento, cedilha e caixa: "  Açúcar
+ * CRISTAL " → ["acucar", "cristal"]. Pontuação dentro da palavra fica
+ * ("coca-cola", "1.5l"); os caracteres perigosos para o PostgREST já saem em
+ * `termoBuscaCatalogo`.
+ */
+export function tokensBuscaCatalogo(valor: string): string[] {
+  const termo = termoBuscaCatalogo(valor)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return [...new Set(termo.split(" ").filter(Boolean))].slice(0, MAXIMO_PALAVRAS_BUSCA);
+}
+
+/** Cada letra-base casa com todas as suas formas acentuadas, nas duas caixas. */
+const VARIANTES_LETRA: Record<string, string> = {
+  a: "aáàâãäAÁÀÂÃÄ",
+  e: "eéèêëEÉÈÊË",
+  i: "iíìîïIÍÌÎÏ",
+  o: "oóòôõöOÓÒÔÕÖ",
+  u: "uúùûüUÚÙÛÜ",
+  c: "cçCÇ",
+  n: "nñNÑ",
+};
+
+/**
+ * Padrão de regex do Postgres (`~*`, operador `imatch` do PostgREST) que acha
+ * a palavra em qualquer grafia: "caca" → "c[aá...][cç...][aá...]". As classes
+ * listam maiúsculas e minúsculas acentuadas porque o `~*` só garante
+ * caixa-insensível para A-Z, conforme o locale do banco.
+ *
+ * Não usamos `unaccent()` para não exigir extensão nem coluna nova: a tabela
+ * tem ~23 mil linhas e o `ilike '%...%'` anterior já percorria todas.
+ * Pontuação vira classe de um caractere (`[.]`, `[-]`) e nunca usa barra
+ * invertida, que mudaria o quoting do valor no filtro.
+ */
+export function padraoSemAcento(token: string): string {
+  return [...token]
+    .map((ch) => {
+      const variantes = VARIANTES_LETRA[ch];
+      if (variantes) return `[${variantes}]`;
+      if (/[a-z0-9]/.test(ch)) return ch;
+      if (ch === "-") return "[-]";
+      // `[` `]` `^` mudam o sentido de uma classe [ ]: viram "qualquer caractere".
+      if (ch === "[" || ch === "]" || ch === "^") return ".";
+      return `[${ch}]`;
+    })
+    .join("");
+}
+
+/**
+ * Um filtro `or()` por palavra (o PostgREST combina vários `or()` com AND):
+ * cada palavra precisa aparecer na descrição (sem acento) ou nos códigos.
+ * Todo valor vai entre aspas duplas, então `.`, `:` e `[ ]` não quebram a
+ * gramática do filtro.
+ */
+export function filtrosBuscaCatalogo(valor: string): string[] {
+  return tokensBuscaCatalogo(valor).map(
+    (token) =>
+      `description.imatch."${padraoSemAcento(token)}",` +
+      `ean.ilike."%${token}%",internal_code.ilike."%${token}%",promotion_code.ilike."%${token}%"`,
+  );
+}
+
 export const COLUNAS_PRODUTO_BASE =
   "id, updated_at, internal_code, promotion_code, ean, additional_eans, description, unit, unit_price, category, image_url";
 export const COLUNAS_PRODUTO = `${COLUNAS_PRODUTO_BASE}, cost, stock_quantity, stock_updated_at`;

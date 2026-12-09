@@ -4,6 +4,7 @@
  * a geração falha, para que o usuário possa tentar de novo.
  */
 import type { Produto } from "@/modules/catalogo/catalogo";
+import { erroPeriodoClube, partesDataHora } from "@/shared/data-hora";
 import {
   custoAcimaDoClube,
   semPrecoClube,
@@ -19,7 +20,8 @@ export interface CamposExportacao {
 
 /**
  * Primeiro motivo que impede gerar o arquivo do Clube, na ordem em que o
- * usuário resolve: ter ofertas, preencher o modal, corrigir preço Clube na
+ * usuário resolve: ter ofertas, preencher o modal (com datas válidas e
+ * "Inativar em" depois da ativação), corrigir preço Clube na
  * planilha, conferir custo acima do Clube e códigos que não estão no
  * catálogo. `null` quando pode exportar. Com `catalogo` nulo, pula só a
  * conferência dos códigos (para avisar antes de baixar o catálogo).
@@ -32,6 +34,12 @@ export function motivoBloqueioExportacao(
   if (!ofertas.length) return "Importe uma planilha de ofertas antes de gerar o arquivo do Clube.";
   if (!campos.carrossel.trim() || !campos.ativarEm || !campos.inativarEm)
     return "Preencha Carrossel, Ativação automática e Inativar em.";
+  if (!partesDataHora(campos.ativarEm))
+    return "Data da Ativação automática inválida. Use DD/MM/AAAA e HH:mm (24 h).";
+  if (!partesDataHora(campos.inativarEm))
+    return "Data de Inativar em inválida. Use DD/MM/AAAA e HH:mm (24 h).";
+  const periodo = erroPeriodoClube(campos.ativarEm, campos.inativarEm);
+  if (periodo) return periodo;
   const semPreco = ofertas.filter(semPrecoClube).length;
   if (semPreco)
     return `${semPreco} oferta(s) sem preço promocional (em vermelho). Remova ou corrija na planilha antes de exportar.`;
