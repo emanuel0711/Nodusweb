@@ -76,6 +76,7 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
   const [filtroPendencia, setFiltroPendencia] = useState<FiltroPendencia>("todas");
   return (
     <AppShell
+      ajustarAJanela
       title="Automação de ofertas"
       subtitle="Envie a planilha da semana, confira o cruzamento com o catálogo e baixe o arquivo aceito pelo Clube."
     >

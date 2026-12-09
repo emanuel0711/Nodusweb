@@ -45,10 +45,17 @@ export function AppShell({
   title,
   subtitle,
   children,
+  ajustarAJanela = false,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
+  /**
+   * No desktop, a página ocupa exatamente a altura da janela e a área com
+   * `.offers-table-wrap` estica para preencher o espaço livre. Assim só a
+   * tabela rola, sem uma segunda barra de rolagem na página.
+   */
+  ajustarAJanela?: boolean;
 }) {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const [saindo, setSaindo] = useState(false);
@@ -94,7 +101,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={`min-h-screen bg-background${ajustarAJanela ? " app-shell--ajustado" : ""}`}>
       <aside className="app-sidebar" aria-label="Navegação principal">
         <div className="app-sidebar__brand">
           <Link to="/painel" className="flex items-center gap-2 font-display text-lg font-semibold">
