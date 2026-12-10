@@ -1,6 +1,7 @@
 /** Domínio do catálogo: tipos, normalização de códigos e importação. */
 import { supabase } from "@/integrations/supabase/client";
 import { criarCacheAssincrono } from "@/shared/cache-assincrono";
+import { carregarEmPaginas } from "@/shared/paginacao";
 import { normalizarTexto, lerPreco } from "@/shared/texto";
 import { ehPorQuilo } from "@/modules/ofertas/regras-oferta";
 import { limparEan, limparCodigo } from "@/shared/codigos";
@@ -208,61 +209,82 @@ export function invalidarCacheCatalogo() {
   cacheCatalogo.invalidar();
 }
 
-async function buscarTodosProdutos(): Promise<Produto[]> {
-  const todos: Produto[] = [];
+type ErroSupabase = { message?: string; code?: string };
+
+/**
+ * Lê os produtos em páginas paralelas, ordenados por id. As colunas de custo
+ * e estoque são opcionais em bancos antigos: o primeiro pedido descobre quais
+ * existem e as páginas seguintes usam a mesma escolha.
+ */
+async function buscarProdutos(categoria?: string): Promise<Produto[]> {
   let usarCusto = true;
   let usarEstoque = true;
+  const colunas = () =>
+    usarEstoque ? COLUNAS_PRODUTO : usarCusto ? COLUNAS_PRODUTO_SEM_ESTOQUE : COLUNAS_PRODUTO_BASE;
 
-  for (let inicio = 0; ; inicio += 1000) {
-    const colunas = usarEstoque
-      ? COLUNAS_PRODUTO
-      : usarCusto
-        ? COLUNAS_PRODUTO_SEM_ESTOQUE
-        : COLUNAS_PRODUTO_BASE;
-    let { data, error } = (await supabase
+  const pedir = async (inicio: number, fim: number, contar: boolean) => {
+    let consulta = supabase
       .from("products")
-      .select(colunas as string)
-      .order("id", { ascending: true })
-      .range(inicio, inicio + 999)) as {
+      .select(colunas() as string, contar ? { count: "exact" } : undefined);
+    if (categoria !== undefined) consulta = consulta.eq("category", categoria);
+    return (await consulta.order("id", { ascending: true }).range(inicio, fim)) as {
       data: unknown;
-      error: { message?: string; code?: string } | null;
+      error: ErroSupabase | null;
+      count: number | null;
     };
+  };
 
-    if (error && usarEstoque && erroDeEstoqueAusente(error)) {
+  const registros = await carregarEmPaginas<Produto>(async ({ inicio, fim, contar }) => {
+    let resposta = await pedir(inicio, fim, contar);
+    if (resposta.error && usarEstoque && erroDeEstoqueAusente(resposta.error)) {
       usarEstoque = false;
-      ({ data, error } = (await supabase
-        .from("products")
-        .select(usarCusto ? COLUNAS_PRODUTO_SEM_ESTOQUE : COLUNAS_PRODUTO_BASE)
-        .order("id", { ascending: true })
-        .range(inicio, inicio + 999)) as {
-        data: unknown;
-        error: { message?: string; code?: string } | null;
-      });
+      resposta = await pedir(inicio, fim, contar);
     }
-
-    if (error && usarCusto && erroDeCustoAusente(error)) {
+    if (resposta.error && usarCusto && erroDeCustoAusente(resposta.error)) {
       usarCusto = false;
-      ({ data, error } = (await supabase
-        .from("products")
-        .select(COLUNAS_PRODUTO_BASE)
-        .order("id", { ascending: true })
-        .range(inicio, inicio + 999)) as {
-        data: unknown;
-        error: { message?: string; code?: string } | null;
-      });
+      resposta = await pedir(inicio, fim, contar);
     }
+    if (resposta.error) throw resposta.error;
+    return {
+      dados: (resposta.data ?? []) as Produto[],
+      total: typeof resposta.count === "number" ? resposta.count : null,
+    };
+  });
 
-    if (error) throw error;
+  // Uma inserção durante a carga pode deslocar uma linha para a página
+  // seguinte. O id garante que o mesmo cadastro não entra duas vezes.
+  const vistos = new Set<string>();
+  // O catálogo mantém um cadastro. Para o motor de ofertas, cada EAN da
+  // família vira apenas uma visão virtual do mesmo produto.
+  return registros.flatMap((produto) => {
+    if (vistos.has(produto.id)) return [];
+    vistos.add(produto.id);
+    return expandirCodigosDoProduto({ ...produto, cost: produto.cost ?? null });
+  });
+}
 
-    // O catálogo mantém um cadastro. Para o motor de ofertas, cada EAN da
-    // família vira apenas uma visão virtual do mesmo produto.
-    const registros = (data ?? []) as unknown as Produto[];
-    const pagina = registros.flatMap((produto) =>
-      expandirCodigosDoProduto({ ...produto, cost: produto.cost ?? null }),
-    );
-    todos.push(...pagina);
-    if (registros.length < 1000) return todos;
-  }
+function buscarTodosProdutos(): Promise<Produto[]> {
+  return buscarProdutos();
+}
+
+/** Recarrega só uma categoria, já expandida como no catálogo inteiro. */
+export function carregarProdutosDaCategoria(categoria: string): Promise<Produto[]> {
+  return buscarProdutos(categoria);
+}
+
+/**
+ * Troca no catálogo carregado os produtos de uma categoria pela versão
+ * recarregada do servidor, sem baixar as outras categorias de novo.
+ */
+export function trocarCategoria(
+  existentes: Produto[],
+  categoria: string,
+  novos: Produto[],
+): Produto[] {
+  const ids = new Set(novos.map((produto) => produto.id));
+  return existentes
+    .filter((produto) => produto.category !== categoria && !ids.has(produto.id))
+    .concat(novos);
 }
 
 /**
