@@ -39,6 +39,10 @@ import {
   conferirCustoNaPosicao,
   ofertaParaExportar,
   renomearOferta,
+  garantirIds,
+  manterIdentidade,
+  mapearEmLotes,
+  mudancaComRevisao,
   type Oferta,
 } from "./processar-ofertas";
 export type { Oferta } from "./processar-ofertas";
@@ -427,9 +431,12 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
       oferta.fardoManual,
     );
     if (unida && !oferta.codigosEditados)
-      return manterRevisoesManuais(
+      return manterIdentidade(
         oferta,
-        manterAjustesManuais(oferta, { ...unida, imagem: oferta.imagem || unida.imagem }),
+        manterRevisoesManuais(
+          oferta,
+          manterAjustesManuais(oferta, { ...unida, imagem: oferta.imagem || unida.imagem }),
+        ),
       );
   }
   const agrupamento = Object.fromEntries(
@@ -457,9 +464,12 @@ function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: P
     ...agrupamento,
     imagem: oferta.imagem || atualizada.imagem,
   });
-  return manterRevisoesManuais(
+  return manterIdentidade(
     oferta,
-    oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida,
+    manterRevisoesManuais(
+      oferta,
+      oferta.codigosEditados ? aplicarMemoria(escopo, [conferida], catalogo)[0]! : conferida,
+    ),
   );
 }
 
@@ -493,13 +503,20 @@ export function useOfertas(usuarioId: string) {
   const [processando, setProcessando] = useState(false);
   const [nomeArquivo, setNomeArquivo] = useState(rascunho?.nomeArquivo ?? "");
   const [ofertas, setOfertas] = useState<Oferta[]>(() =>
-    aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, rascunho?.ofertas ?? [])),
+    garantirIds(
+      aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, rascunho?.ofertas ?? [])),
+    ),
   );
   const [notaMinima, setNotaMinima] = useState(rascunho?.notaMinima ?? 0.55);
   const [modalAberto, setModalAberto] = useState(false);
   const [gerandoPlanilha, setGerandoPlanilha] = useState(false);
   const exportacaoEmCurso = useRef(false);
   const [modalVisualizacao, setModalVisualizacao] = useState<Oferta | null>(null);
+  /** Lista atual para tarefas assíncronas que começam com a lista do momento. */
+  const ofertasAtuais = useRef(ofertas);
+  useEffect(() => {
+    ofertasAtuais.current = ofertas;
+  }, [ofertas]);
   const [selecaoExpandida, setSelecaoExpandida] = useState(false);
   const [carrossel, setCarrossel] = useState(rascunho?.carrossel ?? "");
   const [ativarEm, setAtivarEm] = useState(rascunho?.ativarEm ?? "");
@@ -559,22 +576,40 @@ export function useOfertas(usuarioId: string) {
 
   useEffect(() => {
     if (!tinhaRascunho.current) return;
-    let ativo = true;
-    carregarTodosProdutos()
-      .then((catalogo) => {
-        if (ativo)
-          setOfertas((atuais) =>
-            atuais.map((oferta) => atualizarComCatalogo(escopo, oferta, catalogo)),
-          );
-      })
-      .catch(() => undefined);
-    return () => {
-      ativo = false;
-    };
+    const controle = new AbortController();
+    void (async () => {
+      const catalogo = await carregarTodosProdutos();
+      controle.signal.throwIfAborted();
+      // Recalcula em lotes, cedendo a thread: com o rascunho inteiro de uma
+      // vez a tela ficava travada por segundos ao reabrir a aba.
+      const base = ofertasAtuais.current;
+      const recalculadas = await mapearEmLotes(
+        base,
+        (oferta) => atualizarComCatalogo(escopo, oferta, catalogo),
+        12,
+        controle.signal,
+      );
+      controle.signal.throwIfAborted();
+      const porOriginal = new Map(base.map((oferta, i) => [oferta, recalculadas[i]!]));
+      // Uma oferta editada durante o recálculo é recalculada a partir da
+      // versão editada, para a edição não se perder.
+      setOfertas((atuais) =>
+        atuais.map(
+          (oferta) => porOriginal.get(oferta) ?? atualizarComCatalogo(escopo, oferta, catalogo),
+        ),
+      );
+      // O modal aberto na versão antiga passa a mostrar a recalculada. Uma
+      // cópia já editada no modal fica como está: o modal acha a linha pelo id.
+      setModalVisualizacao((aberta) => (aberta ? (porOriginal.get(aberta) ?? aberta) : aberta));
+    })().catch(() => undefined);
+    return () => controle.abort();
   }, [escopo]);
 
-  function alterar(indice: number, mudanca: Partial<Oferta>) {
+  function alterar(indice: number, mudancaPedida: Partial<Oferta>) {
     const atual = ofertas[indice];
+    // Códigos novos numa oferta já confirmada voltam para revisão (decisão do
+    // emanuel, 10/12/2026).
+    const mudanca = atual ? mudancaComRevisao(atual, mudancaPedida) : mudancaPedida;
     const codigosMudaram =
       atual &&
       Object.hasOwn(mudanca, "codigos") &&
@@ -687,9 +722,11 @@ export function useOfertas(usuarioId: string) {
       if (!atual) return atuais;
       const resultado = alterarAgrupamentoOfertas(atuais, atual, modo, catalogo);
       if (!resultado.novas.length) return resultado.ofertas;
-      const preparadas = aplicarMemoriaRevisoes(
-        escopo,
-        aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, resultado.novas, catalogo)),
+      const preparadas = garantirIds(
+        aplicarMemoriaRevisoes(
+          escopo,
+          aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, resultado.novas, catalogo)),
+        ),
       );
       const trocar = new Map(resultado.novas.map((nova, i) => [nova, preparadas[i]!]));
       return resultado.ofertas.map((oferta) => trocar.get(oferta) ?? oferta);
@@ -775,9 +812,11 @@ export function useOfertas(usuarioId: string) {
       if (!montado.current) return;
       if (!cruzadas.length)
         throw new Error("Não encontrei uma coluna com o nome do produto na planilha.");
-      const finais = aplicarMemoriaRevisoes(
-        escopo,
-        aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, cruzadas, catalogo)),
+      const finais = garantirIds(
+        aplicarMemoriaRevisoes(
+          escopo,
+          aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, cruzadas, catalogo)),
+        ),
       );
 
       setOfertas(finais);
@@ -793,7 +832,12 @@ export function useOfertas(usuarioId: string) {
           total_items: finais.length,
           matched_items: correspondidas,
         });
-        if (error) throw error;
+        // O histórico é só um registro: a falha dele não desfaz as ofertas
+        // que já estão na tela.
+        if (error)
+          toast.warning(
+            "As ofertas foram processadas, mas o histórico desta planilha não foi salvo.",
+          );
         signal.throwIfAborted();
         queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       }
@@ -889,7 +933,7 @@ export function useOfertas(usuarioId: string) {
         signal,
       );
       signal.throwIfAborted();
-      setOfertas(recuperadas);
+      setOfertas(garantirIds(recuperadas));
       setNomeArquivo(entradaLegada.nomeArquivo);
       setEntradaLegada(null);
       toast.success("Entrada recuperada. Confira os códigos e imagens calculados para esta conta.");

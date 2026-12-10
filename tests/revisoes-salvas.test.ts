@@ -100,7 +100,8 @@ test("hook grava o rascunho pendente ao sair e usa as proteções", async () => 
   );
   assert.match(hook, /addEventListener\("pagehide", salvarAgora\)/);
   assert.match(hook, /removeEventListener\("pagehide", salvarAgora\);\s*salvarAgora\(\);/);
-  assert.match(hook, /return manterRevisoesManuais\(/);
+  // O recálculo devolve a oferta com as revisões mantidas (e o mesmo id).
+  assert.match(hook, /return manterIdentidade\(\s*oferta,\s*manterRevisoesManuais\(/);
   assert.equal((hook.match(/acharOferta\(atuais, alvo\)/g) ?? []).length, 3);
   assert.match(hook, /lembrarConferenciaDeCusto\(lerMemoriaCustos\(escopo\), atual\)/);
   assert.doesNotMatch(hook, /oferta === alvo \?/);
