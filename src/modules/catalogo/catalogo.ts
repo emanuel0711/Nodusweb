@@ -2,7 +2,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { criarCacheAssincrono } from "@/shared/cache-assincrono";
 import { carregarEmPaginas } from "@/shared/paginacao";
-import { normalizarTexto, lerPreco } from "@/shared/texto";
+import { normalizarTexto, lerNumero, lerPreco } from "@/shared/texto";
+import { urlImagemSegura } from "@/shared/url-imagem";
 import { ehPorQuilo } from "@/modules/ofertas/regras-oferta";
 import { limparEan, limparCodigo } from "@/shared/codigos";
 export { limparEan, limparCodigo } from "@/shared/codigos";
@@ -481,7 +482,8 @@ export function linhaParaProduto(
     custoPorPosicaoCsv,
     custoPorPosicaoXlsx,
   );
-  const estoqueImportado = lerPreco(
+  // Estoque pode ser negativo no ERP; preço e custo não.
+  const estoqueImportado = lerNumero(
     valorDoCampo(linha, [
       "Qtd.",
       "Qtd",
@@ -506,9 +508,9 @@ export function linhaParaProduto(
     stock_quantity: estoqueImportado,
     stock_updated_at: estoqueImportado == null ? null : atualizadoEm,
     category: String(valorDoCampo(linha, ["Categoria"]) || categoria).trim() || categoria,
-    image_url:
-      String(valorDoCampo(linha, ["URL da imagem", "URL Imagem", "Imagem", "Foto"]) || "").trim() ||
-      null,
+    image_url: urlImagemSegura(
+      valorDoCampo(linha, ["URL da imagem", "URL Imagem", "Imagem", "Foto"]),
+    ),
   };
 }
 

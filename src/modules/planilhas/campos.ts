@@ -6,11 +6,20 @@ export function valorDaColuna(linha: LinhaPlanilha, indice: number): unknown {
   return valoresAtivos ? (valoresAtivos[indice] ?? "") : (Object.values(linha)[indice] ?? "");
 }
 
+// Os mesmos cabeçalhos e nomes de campo se repetem em todas as linhas:
+// normaliza cada texto uma vez só, em vez de uma vez por linha e por busca.
+const cabecalhosNormalizados = new Map<string, string>();
 function normalizarCabecalho(valor: string): string {
-  return normalizarTexto(valor)
-    .replace(/[._\-/]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  let normalizado = cabecalhosNormalizados.get(valor);
+  if (normalizado === undefined) {
+    normalizado = normalizarTexto(valor)
+      .replace(/[._\-/]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cabecalhosNormalizados.size >= 5_000) cabecalhosNormalizados.clear();
+    cabecalhosNormalizados.set(valor, normalizado);
+  }
+  return normalizado;
 }
 function valorPareceLimite(valor: unknown): boolean {
   const texto = normalizarTexto(String(valor ?? ""));

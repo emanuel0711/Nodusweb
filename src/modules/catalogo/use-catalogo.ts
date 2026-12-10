@@ -28,6 +28,7 @@ import {
   type Produto,
 } from "@/lib/catalogo";
 import { carregarEmPaginas } from "@/shared/paginacao";
+import { urlImagemSegura } from "@/shared/url-imagem";
 
 export const POR_PAGINA = 20;
 export const TODAS = "__all__";
@@ -259,6 +260,15 @@ export function useCatalogo() {
   const salvar = useMutation({
     mutationFn: async () => {
       if (!formulario.description.trim()) throw new Error("Informe a descrição do produto.");
+      const imagem = urlImagemSegura(formulario.image_url);
+      if (formulario.image_url.trim() && !imagem)
+        throw new Error("Use um endereço de imagem que comece com http:// ou https://.");
+      for (const [campo, rotulo] of [
+        ["unit_price", "preço"],
+        ["cost", "custo"],
+      ] as const)
+        if (formulario[campo].trim() && lerPreco(formulario[campo]) == null)
+          throw new Error(`Informe o ${rotulo} como um único valor positivo, por exemplo 10,99.`);
       const { cliente, signal, usuarioId } = await iniciar();
       const dados = {
         description: formulario.description.trim(),
@@ -271,7 +281,7 @@ export function useCatalogo() {
           .filter(Boolean),
         unit: formulario.unit.trim() || null,
         category: formulario.category.trim() || null,
-        image_url: formulario.image_url.trim() || null,
+        image_url: imagem,
         unit_price: lerPreco(formulario.unit_price),
         cost: lerPreco(formulario.cost),
       };

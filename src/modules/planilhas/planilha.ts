@@ -48,28 +48,62 @@ function acharLinhaDoCabecalho(matriz: unknown[][]): number {
   return 0;
 }
 
+/**
+ * Limites de leitura: os maiores arquivos reais têm menos de 1 MB e alguns
+ * milhares de linhas. Acima disso o navegador travaria lendo o arquivo.
+ */
+export const LIMITE_BYTES_PLANILHA = 15 * 1024 * 1024;
+export const LIMITE_LINHAS_PLANILHA = 50_000;
+/** Colunas além desta são ignoradas: um intervalo "A1:XFD2" não cria 16 mil colunas vazias. */
+const LIMITE_COLUNAS_PLANILHA = 256;
+/** O cabeçalho é procurado nas 25 primeiras linhas. */
+const LINHAS_ANTES_DOS_DADOS = 25;
+
 /** Lê CSV/XLSX e ignora a coluna A do CSV, conforme a regra do projeto. */
 export async function lerPlanilha(
   arquivo: File,
   opcoes: { preservarColunaA?: boolean } = {},
 ): Promise<LinhaPlanilha[]> {
+  if (arquivo.size > LIMITE_BYTES_PLANILHA)
+    throw new Error(
+      `O arquivo ${arquivo.name} tem ${(arquivo.size / 1024 / 1024).toFixed(1)} MB. O limite é ${LIMITE_BYTES_PLANILHA / 1024 / 1024} MB.`,
+    );
   const buffer = await arquivo.arrayBuffer();
   const ehCsv = /\.csv$/i.test(arquivo.name);
   const textoCsv = ehCsv ? decodificarCsv(buffer) : "";
+  // Lê uma linha além do limite só para saber que ele foi passado.
+  const sheetRows = LIMITE_LINHAS_PLANILHA + LINHAS_ANTES_DOS_DADOS + 2;
   const workbook = ehCsv
-    ? XLSX.read(textoCsv, { type: "string", raw: true, FS: descobrirSeparador(textoCsv) })
-    : XLSX.read(buffer, { type: "array" });
+    ? XLSX.read(textoCsv, {
+        type: "string",
+        raw: true,
+        FS: descobrirSeparador(textoCsv),
+        sheetRows,
+      })
+    : XLSX.read(buffer, { type: "array", sheetRows });
   const nomeAba = workbook.SheetNames[0];
-  if (!nomeAba || !workbook.Sheets[nomeAba]) return [];
+  const aba = nomeAba ? workbook.Sheets[nomeAba] : undefined;
+  if (!aba) return [];
+  const erroLinhas = new Error(
+    `O arquivo ${arquivo.name} passa de ${LIMITE_LINHAS_PLANILHA.toLocaleString("pt-BR")} linhas. Divida a planilha antes de importar.`,
+  );
+  // "!fullref" só existe quando a leitura parou em sheetRows.
+  const completo = aba["!fullref"] ? XLSX.utils.decode_range(aba["!fullref"]) : null;
+  if (completo && completo.e.r - completo.s.r + 1 > sheetRows) throw erroLinhas;
+  const intervalo = aba["!ref"] ? XLSX.utils.decode_range(aba["!ref"]) : null;
+  if (intervalo)
+    intervalo.e.c = Math.min(intervalo.e.c, intervalo.s.c + LIMITE_COLUNAS_PLANILHA - 1);
 
-  const matriz = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[nomeAba], {
+  const matriz = XLSX.utils.sheet_to_json<unknown[]>(aba, {
     header: 1,
     defval: "",
     raw: true,
     blankrows: false,
+    ...(intervalo ? { range: intervalo } : {}),
   });
   if (!matriz.length) return [];
   const cabecalho = acharLinhaDoCabecalho(matriz);
+  if (matriz.length - cabecalho - 1 > LIMITE_LINHAS_PLANILHA) throw erroLinhas;
   const usados = new Set<string>();
   const colunas = (matriz[cabecalho] ?? []).map((celula, indice) => {
     let nome = String(celula ?? "").trim() || `Coluna ${indice + 1}`;
