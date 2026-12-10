@@ -8,8 +8,8 @@
  *   motivos de revisão e candidatos de antes (fixture gerada no main e3e213e);
  * - os caches não devolvem valores de outro produto, de outro modo (Kg ou
  *   unidade) nem de outro catálogo;
- * - um catálogo grande continua rápido (limite folgado, só pega regressão
- *   de ordem de grandeza).
+ * - um catálogo grande não volta a ser varrido inteiro a cada linha (conta
+ *   leituras, sem depender do tempo da máquina).
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -127,16 +127,35 @@ test("conferência de códigos usa o catálogo atual, nunca o de uma carga anter
   assert.equal(validarCodigosNoCatalogo({ ...oferta, porQuilo: true } as Oferta, antigo), false);
 });
 
-test("catálogo de 20 mil itens: 20 linhas em menos de 0,6 s", () => {
-  const catalogo = catalogoGrande(20_000);
+test("catálogo de 20 mil itens: cruzar 20 linhas lê menos que uma passada por linha", () => {
+  // Conta leituras de `description` em vez de medir tempo: o resultado não
+  // depende da máquina do CI. Antes da otimização eram ~1,86 milhão de
+  // leituras (mais de 4 passadas pelo catálogo por linha); hoje, ~235 mil.
+  let leituras = 0;
+  const tipos = ["BISCOITO", "SUCO", "SABAO", "MACARRAO", "ARROZ", "CAFE", "LEITE", "OLEO"];
+  const catalogo = Array.from({ length: 20_000 }, (_, i) => {
+    const item = produto("", String(7890000000000 + i));
+    const descricao = `${tipos[i % 8]} MARCA${Math.floor(i / 8)} ${100 + (i % 9) * 50}G`;
+    Object.defineProperty(item, "description", {
+      enumerable: true,
+      get: () => {
+        leituras++;
+        return descricao;
+      },
+    });
+    return item;
+  });
   const linhas = Array.from({ length: 20 }, (_, i) => ({
-    PRODUTO: `${["BISCOITO", "SUCO", "CAFE", "ARROZ"][i % 4]} ${["ALFA", "BETA", "GAMA"][i % 3]} ${200 + i}G`,
+    PRODUTO: `${tipos[i % 8]} MARCA${i * 37} ${100 + (i % 9) * 50}G`,
     OFERTA: "R$ 5,99",
     CLUBE: "R$ 4,99",
   }));
   processarLinhasOfertas(linhas.slice(0, 1), catalogo); // monta os índices
-  const inicio = performance.now();
-  processarLinhasOfertas(linhas, catalogo);
-  const duracao = performance.now() - inicio;
-  assert.ok(duracao < 600, `20 linhas levaram ${Math.round(duracao)} ms`);
+  leituras = 0;
+  const ofertas = processarLinhasOfertas(linhas, catalogo);
+  assert.equal(ofertas.filter((oferta) => oferta.codigos.length).length, 5);
+  assert.ok(
+    leituras < linhas.length * catalogo.length,
+    `${leituras} leituras para ${linhas.length} linhas`,
+  );
 });
