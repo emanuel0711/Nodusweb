@@ -6,8 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { categoriaPeloNomeDoArquivo } from "@/modules/planilhas/campos";
-import { lerPreco } from "@/lib/comparar-textos";
-import { normalizarTexto } from "@/lib/comparar-textos";
+import { lerPreco, normalizarTexto } from "@/shared/texto";
 import {
   COLUNAS_PRODUTO,
   COLUNAS_PRODUTO_BASE,
@@ -26,7 +25,7 @@ import {
   serializarItensImportacao,
   trocarCategoria,
   type Produto,
-} from "@/lib/catalogo";
+} from "@/modules/catalogo/catalogo";
 import { carregarEmPaginas } from "@/shared/paginacao";
 import { urlImagemSegura } from "@/shared/url-imagem";
 
@@ -385,7 +384,7 @@ export function useCatalogo() {
 
       for (const arquivo of Array.from(arquivos)) {
         signal.throwIfAborted();
-        const { lerPlanilha } = await import("@/lib/planilha");
+        const { lerPlanilha } = await import("@/modules/planilhas/planilha");
         signal.throwIfAborted();
         const linhas = await lerPlanilha(arquivo);
         const categoriaArquivo = categoriaPeloNomeDoArquivo(arquivo.name);

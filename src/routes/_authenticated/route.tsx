@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { definirUsuarioDoCatalogo } from "@/lib/catalogo";
+import { definirUsuarioDoCatalogo } from "@/modules/catalogo/catalogo";
 import { supabase } from "@/integrations/supabase/client";
 import { PageLoading } from "@/components/LoadingState";
 import { atrasoAteExpirar, MENSAGENS_ACESSO, RPC_ACESSO, verificarAcesso } from "@/shared/acesso";

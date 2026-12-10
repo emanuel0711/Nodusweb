@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { invalidarCacheCatalogo } from "@/lib/catalogo";
+import { invalidarCacheCatalogo } from "@/modules/catalogo/catalogo";
 import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
