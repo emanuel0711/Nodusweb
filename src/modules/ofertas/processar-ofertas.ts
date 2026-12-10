@@ -688,10 +688,23 @@ export async function processarLinhasOfertasEmLotes(
   }
   return agruparOfertasIrmas(ofertas);
 }
+/** Códigos válidos por catálogo carregado e modo (Kg/unidade), montados uma vez. */
+const codigosPermitidos = new WeakMap<Produto[], Map<boolean, Set<string>>>();
+function permitidosNoCatalogo(catalogo: Produto[], porQuilo: boolean): Set<string> {
+  let porModo = codigosPermitidos.get(catalogo);
+  if (!porModo) {
+    porModo = new Map();
+    codigosPermitidos.set(catalogo, porModo);
+  }
+  let permitidos = porModo.get(porQuilo);
+  if (!permitidos) {
+    permitidos = new Set(catalogo.map((p) => codigoProduto(p, porQuilo)).filter(Boolean));
+    porModo.set(porQuilo, permitidos);
+  }
+  return permitidos;
+}
 export function validarCodigosNoCatalogo(oferta: Oferta, catalogo: Produto[]): boolean {
-  const permitidos = new Set(
-    catalogo.map((p) => codigoProduto(p, oferta.porQuilo)).filter(Boolean),
-  );
+  const permitidos = permitidosNoCatalogo(catalogo, oferta.porQuilo);
   const codigos = normalizarCodigos(oferta.codigos);
   return codigos.length > 0 && codigos.every((c) => permitidos.has(c));
 }
