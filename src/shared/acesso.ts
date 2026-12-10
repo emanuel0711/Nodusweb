@@ -68,3 +68,27 @@ const ATRASO_MAXIMO = 2 ** 31 - 1;
 export function atrasoAteExpirar(expiresAt: number, agora = Date.now()): number {
   return Math.min(ATRASO_MAXIMO, Math.max(0, expiresAt * 1000 - agora));
 }
+
+/**
+ * Validade da última checagem de acesso aprovada. Dentro dela, trocar de
+ * tela usa a sessão local, sem esperar dois pedidos ao Supabase (getUser +
+ * RPC) antes de mostrar a página. Os dados continuam protegidos no banco: a
+ * política "Somente conta autorizada" e as server functions checam o acesso
+ * a cada pedido.
+ */
+export const VALIDADE_ACESSO_MS = 5 * 60_000;
+
+let acessoAprovado: { usuarioId: string; ate: number } | null = null;
+
+/** Só uma aprovação é lembrada: recusa e falha de rede nunca entram aqui. */
+export function lembrarAcessoAprovado(usuarioId: string, agora = Date.now()) {
+  acessoAprovado = { usuarioId, ate: agora + VALIDADE_ACESSO_MS };
+}
+
+export function acessoAprovadoRecente(usuarioId: string, agora = Date.now()): boolean {
+  return acessoAprovado?.usuarioId === usuarioId && agora < acessoAprovado.ate;
+}
+
+export function esquecerAcessoAprovado() {
+  acessoAprovado = null;
+}

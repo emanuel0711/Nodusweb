@@ -17,6 +17,8 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Baixa o código da tela ao passar o mouse no link, antes do clique.
+    defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
   });
 

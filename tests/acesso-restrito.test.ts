@@ -32,7 +32,11 @@ const estado = () => globalThis.__supabase;
 export const supabase = {
   rpc: async (nome) => { estado().rpcs.push(nome); return estado().rpc(); },
   auth: {
-    getUser: async () => estado().getUser(),
+    getUser: async () => { estado().validacoes++; return estado().getUser(); },
+    getSession: async () => {
+      const { data } = await estado().getUser();
+      return { data: { session: data.user ? { user: data.user } : null }, error: null };
+    },
     signOut: async () => { estado().saidas++; return { error: null }; },
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
   },
@@ -52,12 +56,21 @@ registerHooks({
 type EstadoSupabase = {
   rpcs: string[];
   saidas: number;
+  validacoes: number;
   rpc: () => Promise<{ data: unknown; error: unknown }>;
   getUser: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>;
 };
 const global = globalThis as unknown as { __supabase: EstadoSupabase };
 
-const { verificarAcesso, motivoAcessoNegado, RPC_ACESSO } = await import("../src/shared/acesso");
+const {
+  verificarAcesso,
+  motivoAcessoNegado,
+  RPC_ACESSO,
+  VALIDADE_ACESSO_MS,
+  lembrarAcessoAprovado,
+  acessoAprovadoRecente,
+  esquecerAcessoAprovado,
+} = await import("../src/shared/acesso");
 
 // ---------------------------------------------------------------------------
 // Regra de acesso (falha fechada)
@@ -205,9 +218,11 @@ function prepararSupabase(
   usuario: { id: string } | null,
   rpc: EstadoSupabase["rpc"] = async () => ({ data: true, error: null }),
 ) {
+  esquecerAcessoAprovado();
   global.__supabase = {
     rpcs: [],
     saidas: 0,
+    validacoes: 0,
     rpc,
     getUser: async () => ({ data: { user: usuario }, error: usuario ? null : { message: "x" } }),
   };
@@ -263,6 +278,66 @@ test("rotas protegidas: conta autorizada entra", async () => {
     context: { queryClient: queryClientFalso() },
   })) as { user: { id: string } };
   assert.equal(contexto.user.id, "dono");
+});
+
+// Troca de abas (10/12/2026): cada troca de tela esperava getUser + RPC de
+// acesso, em sequência, antes de mostrar a página nova.
+test("rotas protegidas: troca de tela usa o acesso aprovado há pouco", async () => {
+  prepararSupabase({ id: "dono" });
+  const entrar = () =>
+    RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } }) as Promise<{
+      user: { id: string };
+    }>;
+  for (let vez = 0; vez < 3; vez++) assert.equal((await entrar()).user.id, "dono");
+  assert.equal(global.__supabase.validacoes, 1);
+  assert.deepEqual(global.__supabase.rpcs, ["nodus_usuario_autorizado"]);
+});
+
+test("rotas protegidas: outra conta ou aprovação vencida passam pela checagem completa", async () => {
+  prepararSupabase({ id: "outro" }, async () => ({ data: false, error: null }));
+  lembrarAcessoAprovado("dono");
+  await assert.rejects(
+    RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } }),
+    (r: { options?: { href?: string } }) => r.options?.href === "/auth?acesso=negado",
+  );
+  assert.equal(global.__supabase.validacoes, 1);
+  assert.equal(acessoAprovadoRecente("dono"), false);
+
+  prepararSupabase({ id: "dono" });
+  lembrarAcessoAprovado("dono", Date.now() - VALIDADE_ACESSO_MS - 1);
+  await RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } });
+  assert.equal(global.__supabase.validacoes, 1);
+});
+
+test("rotas protegidas: recusa e falha de rede nunca ficam lembradas", async () => {
+  prepararSupabase({ id: "dono" }, async () => ({ data: false, error: null }));
+  await assert.rejects(
+    RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } }),
+  );
+  assert.equal(acessoAprovadoRecente("dono"), false);
+  prepararSupabase({ id: "dono" }, async () => {
+    throw new TypeError("fetch failed");
+  });
+  await assert.rejects(
+    RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } }),
+  );
+  assert.equal(acessoAprovadoRecente("dono"), false);
+});
+
+test("aprovação de acesso dura 5 minutos e vale só para a mesma conta", () => {
+  esquecerAcessoAprovado();
+  lembrarAcessoAprovado("dono", 1_000);
+  assert.equal(acessoAprovadoRecente("dono", 1_000 + VALIDADE_ACESSO_MS - 1), true);
+  assert.equal(acessoAprovadoRecente("dono", 1_000 + VALIDADE_ACESSO_MS), false);
+  assert.equal(acessoAprovadoRecente("outro", 1_001), false);
+  esquecerAcessoAprovado();
+  assert.equal(acessoAprovadoRecente("dono", 1_001), false);
+});
+
+test("sair da conta ou trocar de conta apaga a aprovação lembrada", async () => {
+  const rota = await ler("src/routes/_authenticated/route.tsx");
+  const encerrar = rota.slice(rota.indexOf("const encerrar = () =>"));
+  assert.match(encerrar.slice(0, encerrar.indexOf("};")), /esquecerAcessoAprovado\(\)/);
 });
 
 // ---------------------------------------------------------------------------
