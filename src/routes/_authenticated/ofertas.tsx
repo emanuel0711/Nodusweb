@@ -46,8 +46,11 @@ import type {
 } from "@/modules/ofertas/agrupamento-oferta";
 import type { FardoManual } from "@/modules/ofertas/fardos";
 import {
+  acharOferta,
   custoAcimaDoClube,
   itensComCustoAcimaDoClube,
+  MOTIVO_CODIGOS_ALTERADOS,
+  mudancaComRevisao,
   nomeExibido,
   semPrecoClube,
   TAMANHO_MAXIMO_NOME,
@@ -994,14 +997,10 @@ function DialogVisualizacao({
   setSelecaoExpandida,
   conferirCustoDaOferta,
 }: ReturnType<typeof useOfertas>) {
-  const indice = modalVisualizacao
-    ? ofertas.findIndex(
-        (oferta) =>
-          oferta === modalVisualizacao ||
-          (oferta.nome === modalVisualizacao.nome &&
-            oferta.linhaOrigem === modalVisualizacao.linhaOrigem),
-      )
-    : -1;
+  // Acha a linha pelo objeto, pelo id estável ou pela linha da planilha: o
+  // modal guarda uma cópia, e a lista pode ter sido recalculada em segundo plano.
+  const ofertaDoModal = modalVisualizacao ? acharOferta(ofertas, modalVisualizacao) : undefined;
+  const indice = ofertaDoModal ? ofertas.indexOf(ofertaDoModal) : -1;
   const decisoes = modalVisualizacao
     ? Object.entries(modalVisualizacao.decisoesPorCodigo ?? {})
     : [];
@@ -1067,7 +1066,7 @@ function DialogVisualizacao({
     const imagem =
       imagemSelecionada ??
       (imagensConhecidas.has(modalVisualizacao.imagem) ? "" : modalVisualizacao.imagem);
-    const mudanca = {
+    const pedida = {
       codigos,
       decisoesPorCodigo: aplicarEscolhaManual(modalVisualizacao.decisoesPorCodigo ?? {}, codigos),
       codigo: codigos.join(";"),
@@ -1081,13 +1080,15 @@ function DialogVisualizacao({
         ? { codigoInterno: codigos[0] || "" }
         : { ean: codigos[0] || "" }),
     };
+    // Mudar códigos já confirmados devolve a oferta para revisão.
+    const mudanca = mudancaComRevisao(modalVisualizacao, pedida);
     alterar(indice, mudanca);
     setModalVisualizacao({ ...modalVisualizacao, ...mudanca, codigosEditados: true });
   }
 
   function confirmarRevisao() {
     if (!modalVisualizacao || indice < 0) return;
-    const mudanca = selecaoExpandida
+    const confirmacao = selecaoExpandida
       ? {
           codigoRevisadoManualmente: true,
           codigos: [...modalVisualizacao.codigos],
@@ -1099,6 +1100,11 @@ function DialogVisualizacao({
           codigos: [...modalVisualizacao.codigos],
           imagem: modalVisualizacao.imagem,
         };
+    // O aviso de códigos alterados some com a nova confirmação.
+    const mudanca =
+      modalVisualizacao.motivoRevisao === MOTIVO_CODIGOS_ALTERADOS
+        ? { ...confirmacao, motivoRevisao: null }
+        : confirmacao;
     alterar(indice, mudanca);
     setModalVisualizacao({ ...modalVisualizacao, ...mudanca });
   }

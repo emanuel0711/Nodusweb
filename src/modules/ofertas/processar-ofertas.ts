@@ -30,6 +30,12 @@ import {
 import { selecionarComFardos, type FardoManual, type InfoFardo } from "./fardos";
 
 export interface Oferta extends RegraOferta {
+  /**
+   * Identificador estável da oferta na lista (não vai para o Clube). Recálculos
+   * mantêm o mesmo id, então o modal e as ações acham a oferta mesmo depois de
+   * a lista ser trocada em segundo plano.
+   */
+  id?: string;
   nome: string;
   preco: number | null;
   precoClube: number | null;
@@ -244,6 +250,10 @@ export function manterRevisoesManuais<T extends Oferta>(
  */
 export function acharOferta(ofertas: readonly Oferta[], alvo: Oferta): Oferta | undefined {
   if (ofertas.includes(alvo)) return alvo;
+  if (alvo.id) {
+    const mesmaOferta = ofertas.find((oferta) => oferta.id === alvo.id);
+    if (mesmaOferta) return mesmaOferta;
+  }
   return ofertas.find(
     (oferta) =>
       oferta.nome === alvo.nome &&
@@ -645,6 +655,8 @@ export function aplicarFardoManual(
     ...(oferta.nomeManual ? { nomeManual: oferta.nomeManual } : {}),
     ...(oferta.custoConferido ? { custoConferido: oferta.custoConferido } : {}),
     ...(escolha ? { fardoManual: escolha } : {}),
+    ...(oferta.id ? { id: oferta.id } : {}),
+    ...(oferta.linhaOrigem ? { linhaOrigem: oferta.linhaOrigem } : {}),
     imagem: oferta.imagem || recalculada.imagem,
     ...(oferta.origemId ? { origemId: oferta.origemId } : {}),
     ...(oferta.nomeOriginal ? { nomeOriginal: oferta.nomeOriginal } : {}),
@@ -661,6 +673,85 @@ export function aplicarFardoManual(
         : (oferta.motivoAgrupamento ?? ""),
     motivoRevisao: recalculada.motivoRevisao || novaDuvida || null,
   };
+}
+
+function novoIdOferta(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `oferta-${Date.now()}-${Math.random()}`;
+}
+
+/** Dá um id às ofertas que ainda não têm (planilha nova, rascunho antigo). */
+export function garantirIds<T extends Oferta>(ofertas: T[]): T[] {
+  return ofertas.map((oferta) => (oferta.id ? oferta : { ...oferta, id: novoIdOferta() }));
+}
+
+/**
+ * Uma oferta recalculada (catálogo recarregado) continua sendo a mesma: mantém
+ * o id e a linha da planilha de origem. Antes a linha virava um objeto novo e
+ * o modal aberto deixava de achar a oferta, descartando cliques sem aviso.
+ */
+export function manterIdentidade<T extends Oferta>(
+  anterior: Pick<Oferta, "id" | "linhaOrigem">,
+  nova: T,
+): T {
+  return {
+    ...nova,
+    ...(anterior.id ? { id: anterior.id } : {}),
+    ...(anterior.linhaOrigem ? { linhaOrigem: anterior.linhaOrigem } : {}),
+  };
+}
+
+export const MOTIVO_CODIGOS_ALTERADOS =
+  "Os códigos mudaram depois da confirmação. Confira e confirme de novo.";
+
+function mesmosCodigosOferta(a: readonly string[], b: readonly string[]): boolean {
+  const esquerda = [...new Set(normalizarCodigos([...a]))].sort();
+  const direita = [...new Set(normalizarCodigos([...b]))].sort();
+  return esquerda.length === direita.length && esquerda.every((c, i) => c === direita[i]);
+}
+
+/**
+ * Decisão do emanuel (10/12/2026): mudar os códigos de uma oferta já
+ * confirmada ("Confirmar códigos" ou "Confirmar revisão") devolve a linha para
+ * revisão até ela ser confirmada de novo. A própria confirmação, uma mudança
+ * sem códigos novos e ofertas nunca confirmadas passam sem alteração.
+ */
+export function mudancaComRevisao(atual: Oferta, mudanca: Partial<Oferta>): Partial<Oferta> {
+  if (!Object.hasOwn(mudanca, "codigos") || mudanca.codigoRevisadoManualmente === true)
+    return mudanca;
+  if (!atual.codigoRevisadoManualmente && !atual.revisadoManualmente) return mudanca;
+  const codigos = mudanca.codigos ?? [];
+  if (mesmosCodigosOferta(atual.codigos, codigos)) return mudanca;
+  return {
+    ...mudanca,
+    codigoRevisadoManualmente: false,
+    revisadoManualmente: false,
+    motivoRevisao: codigos.length
+      ? MOTIVO_CODIGOS_ALTERADOS
+      : (mudanca.motivoRevisao ?? MOTIVO_CODIGOS_ALTERADOS),
+  };
+}
+
+/**
+ * `map` que cede a thread a cada `orcamentoMs` de trabalho, para recálculos
+ * grandes (rascunho reaberto) não travarem cliques e digitação.
+ */
+export async function mapearEmLotes<T, R>(
+  itens: readonly T[],
+  transformar: (item: T, indice: number) => R,
+  orcamentoMs = 12,
+  signal?: AbortSignal,
+): Promise<R[]> {
+  const resultado: R[] = [];
+  let inicioLote = performance.now();
+  for (const [indice, item] of itens.entries()) {
+    if (performance.now() - inicioLote >= orcamentoMs) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      inicioLote = performance.now();
+    }
+    resultado.push(transformar(item, indice));
+  }
+  return resultado;
 }
 
 function processarLinha(linha: LinhaPlanilha, catalogo: Produto[], indice: number): Oferta[] {
