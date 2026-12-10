@@ -1,7 +1,7 @@
 import type { ResumoImportacao } from "./use-historico-importacoes";
 import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -102,6 +102,66 @@ export function useConflitosCatalogo(ativo: boolean) {
   });
 }
 
+interface FiltrosPaginaCatalogo {
+  busca: string;
+  categoria: string;
+  filtroImagem: FiltroImagemCatalogo;
+}
+
+export function consultaPaginaCatalogo(filtros: FiltrosPaginaCatalogo, pagina: number) {
+  return {
+    queryKey: ["products", filtros.busca, filtros.categoria, filtros.filtroImagem, pagina],
+    queryFn: () => buscarPaginaCatalogo(filtros, pagina),
+  };
+}
+
+async function buscarPaginaCatalogo(
+  { busca: buscaAplicada, categoria, filtroImagem }: FiltrosPaginaCatalogo,
+  pagina: number,
+) {
+  const termo = termoBuscaCatalogo(buscaAplicada);
+  const codigoExato = codigoExatoDaBusca(termo);
+  const consultar = async (colunas: string, somenteCodigoExato = false) => {
+    let consulta = supabase
+      .from("products")
+      .select(colunas, { count: "exact" })
+      .order("description")
+      .order("id", { ascending: true })
+      .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
+    if (somenteCodigoExato)
+      consulta = consulta.or(
+        `internal_code.eq.${codigoExato},promotion_code.eq.${codigoExato},ean.eq.${codigoExato},additional_eans.cs.{${codigoExato}}`,
+      );
+    else
+      // Uma condição por palavra (AND entre elas), sem acento/cedilha/caixa,
+      // aplicada no banco antes da paginação: vale para o catálogo inteiro.
+      for (const filtro of filtrosBuscaCatalogo(termo)) consulta = consulta.or(filtro);
+    if (categoria === SEM_CATEGORIA) consulta = consulta.is("category", null);
+    else if (categoria !== TODAS) consulta = consulta.eq("category", categoria);
+    if (filtroImagem === "com") consulta = consulta.not("image_url", "is", null);
+    else if (filtroImagem === "sem") consulta = consulta.is("image_url", null);
+    return consulta;
+  };
+  let consulta = await consultar(COLUNAS_PRODUTO, Boolean(codigoExato));
+  if (consulta.error && erroDeCustoAusente(consulta.error))
+    consulta = await consultar(COLUNAS_PRODUTO_BASE, Boolean(codigoExato));
+  // Um número pode fazer parte da descrição (por exemplo, "carvão 4 kg").
+  // Quando nenhum identificador exato existe, preservamos a busca ampla anterior.
+  if (!consulta.error && codigoExato && (consulta.count ?? 0) === 0) {
+    consulta = await consultar(COLUNAS_PRODUTO);
+    if (consulta.error && erroDeCustoAusente(consulta.error))
+      consulta = await consultar(COLUNAS_PRODUTO_BASE);
+  }
+  if (consulta.error) throw consulta.error;
+  return {
+    linhas: ((consulta.data ?? []) as unknown as Produto[]).map((produto) => ({
+      ...produto,
+      cost: produto.cost ?? null,
+    })),
+    total: consulta.count ?? 0,
+  };
+}
+
 async function carregarCategorias(): Promise<string[]> {
   const nomes = new Set<string>();
   let semCategoria = false;
@@ -178,52 +238,23 @@ export function useCatalogo() {
   };
 
   const categorias = useQuery({ queryKey: ["product-categories"], queryFn: carregarCategorias });
+  const filtrosPagina = { busca: buscaAplicada, categoria, filtroImagem };
   const produtos = useQuery({
-    queryKey: ["products", buscaAplicada, categoria, filtroImagem, pagina],
-    queryFn: async () => {
-      const termo = termoBuscaCatalogo(buscaAplicada);
-      const codigoExato = codigoExatoDaBusca(termo);
-      const consultar = async (colunas: string, somenteCodigoExato = false) => {
-        let consulta = supabase
-          .from("products")
-          .select(colunas, { count: "exact" })
-          .order("description")
-          .order("id", { ascending: true })
-          .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
-        if (somenteCodigoExato)
-          consulta = consulta.or(
-            `internal_code.eq.${codigoExato},promotion_code.eq.${codigoExato},ean.eq.${codigoExato},additional_eans.cs.{${codigoExato}}`,
-          );
-        else
-          // Uma condição por palavra (AND entre elas), sem acento/cedilha/caixa,
-          // aplicada no banco antes da paginação: vale para o catálogo inteiro.
-          for (const filtro of filtrosBuscaCatalogo(termo)) consulta = consulta.or(filtro);
-        if (categoria === SEM_CATEGORIA) consulta = consulta.is("category", null);
-        else if (categoria !== TODAS) consulta = consulta.eq("category", categoria);
-        if (filtroImagem === "com") consulta = consulta.not("image_url", "is", null);
-        else if (filtroImagem === "sem") consulta = consulta.is("image_url", null);
-        return consulta;
-      };
-      let consulta = await consultar(COLUNAS_PRODUTO, Boolean(codigoExato));
-      if (consulta.error && erroDeCustoAusente(consulta.error))
-        consulta = await consultar(COLUNAS_PRODUTO_BASE, Boolean(codigoExato));
-      // Um número pode fazer parte da descrição (por exemplo, "carvão 4 kg").
-      // Quando nenhum identificador exato existe, preservamos a busca ampla anterior.
-      if (!consulta.error && codigoExato && (consulta.count ?? 0) === 0) {
-        consulta = await consultar(COLUNAS_PRODUTO);
-        if (consulta.error && erroDeCustoAusente(consulta.error))
-          consulta = await consultar(COLUNAS_PRODUTO_BASE);
-      }
-      if (consulta.error) throw consulta.error;
-      return {
-        linhas: ((consulta.data ?? []) as unknown as Produto[]).map((produto) => ({
-          ...produto,
-          cost: produto.cost ?? null,
-        })),
-        total: consulta.count ?? 0,
-      };
-    },
+    ...consultaPaginaCatalogo(filtrosPagina, pagina),
+    // Mantém a página atual na tela enquanto a próxima chega: a tabela e a
+    // paginação não somem a cada troca de página, filtro ou busca.
+    placeholderData: keepPreviousData,
   });
+  const totalPaginas = Math.max(1, Math.ceil((produtos.data?.total ?? 0) / POR_PAGINA));
+  const proximaPagina =
+    pagina + 1 < totalPaginas && !produtos.isPlaceholderData ? pagina + 1 : null;
+  useEffect(() => {
+    // A página seguinte já fica pronta para o próximo clique.
+    if (proximaPagina === null) return;
+    void queryClient.prefetchQuery(
+      consultaPaginaCatalogo({ busca: buscaAplicada, categoria, filtroImagem }, proximaPagina),
+    );
+  }, [queryClient, buscaAplicada, categoria, filtroImagem, proximaPagina]);
 
   const salvar = useMutation({
     mutationFn: async () => {
@@ -486,7 +517,7 @@ export function useCatalogo() {
     categorias: categorias.data ?? [],
     produtos: produtos.data?.linhas ?? [],
     total: produtos.data?.total ?? 0,
-    paginas: Math.max(1, Math.ceil((produtos.data?.total ?? 0) / POR_PAGINA)),
+    paginas: totalPaginas,
     salvar,
     excluir,
     importar,
