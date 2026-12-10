@@ -847,7 +847,23 @@ function excluido(item: Produto, excecoes: string[][]): boolean {
       (codigos.includes(tokens.join("")) || tokens.every((t) => descricao.includes(t))),
   );
 }
+/**
+ * Código do produto por modo (índice 0 = unidade, 1 = Kg). O cadastro não
+ * muda depois de carregado, então o resultado pode ser lembrado por objeto:
+ * sem isso, cada comparação de ordenação e cada filtro renormalizava a
+ * descrição de milhares de itens por linha da planilha.
+ */
+const cacheCodigoProduto = new WeakMap<Produto, [string | undefined, string | undefined]>();
 export function codigoProduto(item: Produto, porQuilo: boolean): string {
+  let salvos = cacheCodigoProduto.get(item);
+  if (!salvos) {
+    salvos = [undefined, undefined];
+    cacheCodigoProduto.set(item, salvos);
+  }
+  const posicao = porQuilo ? 1 : 0;
+  return (salvos[posicao] ??= calcularCodigoProduto(item, porQuilo));
+}
+function calcularCodigoProduto(item: Produto, porQuilo: boolean): string {
   if (
     ehPorQuilo(item.description, "", item.internal_code ?? "", item.ean ?? "", item.unit ?? "") !==
     porQuilo
@@ -1164,7 +1180,9 @@ function candidatosDaMesmaFamilia(
   const identidade = tokensFamilia(nome).filter((token) => !SABORES.has(token));
   const tamanhos = medidas(nome);
   if (!identidade.length) return [];
-  return catalogo.filter((produto) => {
+  // O índice traz só os itens que têm todos os tokens (os mesmos de
+  // `tokensFamilia`), em vez de varrer o catálogo inteiro.
+  return candidatosComTodosTokens(catalogo, identidade, false).filter((produto) => {
     if (
       !codigoProduto(produto, porQuilo) ||
       excluido(produto, excecoes) ||
@@ -1246,9 +1264,12 @@ export function selecionarCodigosOferta(
     tokens = tokensIdentidade(nome, sabores);
   if (!tokens.length) return pendente("Informe a identidade do produto.");
   const indice = catalogo.length >= 300 ? indiceDoCatalogo(catalogo) : null;
-  const exatos = (indice?.exatos.get(normalizarTexto(nome)) ?? catalogo).filter(
+  // Com índice, só as descrições idênticas entram; antes, sem descrição
+  // idêntica, o catálogo inteiro era renormalizado só para achar nenhuma.
+  const nomeNormalizado = normalizarTexto(nome);
+  const exatos = (indice ? (indice.exatos.get(nomeNormalizado) ?? []) : catalogo).filter(
     (item) =>
-      normalizarTexto(item.description) === normalizarTexto(nome) &&
+      normalizarTexto(item.description) === nomeNormalizado &&
       codigoProduto(item, porQuilo) &&
       !excluido(item, excecoes),
   );

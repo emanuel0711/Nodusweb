@@ -1,0 +1,561 @@
+[
+ {
+  "nome": "BANANA CATURRA KG",
+  "codigos": [
+   "840"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "840"
+  ]
+ },
+ {
+  "nome": "MAMÃO FORMOSA KG",
+  "codigos": [
+   "1380"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1380"
+  ]
+ },
+ {
+  "nome": "MANGA TOMMY KG",
+  "codigos": [
+   "1403"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1403"
+  ]
+ },
+ {
+  "nome": "LARANJA SUCO KG",
+  "codigos": [
+   "1083"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1083",
+   "67698"
+  ]
+ },
+ {
+  "nome": "UVA BANDEJA 500G",
+  "codigos": [],
+  "nota": 0,
+  "motivoRevisao": "A oferta não informa a marca e 10 marcas são compatíveis (PASSA UNIAGRO, BENITAKA FRUTA, FINA DOCURA VALE, VERMELHA CAPPELLARO, OURO VALE, FRUTA, VERMELHA OURO VALE, PRETA FRUTA, THOMPSON, VITORIA GOTA MEL). Selecione abaixo quais entram.",
+  "candidatos": [
+   "7896579992531",
+   "7897275133297",
+   "7898915136364",
+   "7898950352125",
+   "7898950352217",
+   "7898956087113",
+   "7898956087670",
+   "7898957749133",
+   "7898957749270",
+   "7898957749300",
+   "7898971505029",
+   "7898971505050",
+   "7898996103507",
+   "7898996103521"
+  ]
+ },
+ {
+  "nome": "MELÃO ESPANHOL KG",
+  "codigos": [
+   "1458"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1458"
+  ]
+ },
+ {
+  "nome": "ABACAXI PÉROLA UND",
+  "codigos": [
+   "1663"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1663",
+   "7891182860024",
+   "7896000724755",
+   "7898647922280",
+   "7898956818021",
+   "7898956818090",
+   "7898956818106",
+   "7898956818137"
+  ]
+ },
+ {
+  "nome": "MORANGO BANDEJA 250G",
+  "codigos": [],
+  "nota": 0,
+  "motivoRevisao": "A oferta não informa a marca e 2 marcas são compatíveis (SEIDEL, VENTURA). Selecione abaixo quais entram.",
+  "candidatos": [
+   "631911891243",
+   "742832316316",
+   "7891000094396",
+   "789606700347",
+   "7896067003473",
+   "7896312111557",
+   "7896327501114",
+   "7896577209914",
+   "7897500600921",
+   "7897500608125",
+   "7898205924220",
+   "7898307831709",
+   "7898307833291",
+   "7898591451508",
+   "7898940926060"
+  ]
+ },
+ {
+  "nome": "MAÇÃ FUGI KG",
+  "codigos": [
+   "1335"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1335"
+  ]
+ },
+ {
+  "nome": "MELANCIA KG",
+  "codigos": [
+   "1434"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1432",
+   "1434",
+   "1435"
+  ]
+ },
+ {
+  "nome": "ALFACE FOLHAS VERDES",
+  "codigos": [
+   "74468323520"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "74468323520",
+   "74468822641"
+  ]
+ },
+ {
+  "nome": "BATATA DOCE KG",
+  "codigos": [
+   "864"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "2295",
+   "857",
+   "859",
+   "864",
+   "888"
+  ]
+ },
+ {
+  "nome": "BANDEJA DE BRÓCOLIS",
+  "codigos": [
+   "631430664069",
+   "7898943152107"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "606529084271",
+   "631430664069",
+   "7891079000441",
+   "7891515600617",
+   "7891515608552",
+   "7894904574209",
+   "7898943152107",
+   "7898973228124"
+  ]
+ },
+ {
+  "nome": "REPOLHO VERDE UND",
+  "codigos": [
+   "10399"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "10382",
+   "10399"
+  ]
+ },
+ {
+  "nome": "CENOURA KG",
+  "codigos": [
+   "1007"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1007",
+   "24104"
+  ]
+ },
+ {
+  "nome": "MILHO VERDE BANDEJA COM 03UN",
+  "codigos": [
+   "7898944283237"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7898944283237"
+  ]
+ },
+ {
+  "nome": "ABORINHA ITÁLIA KG",
+  "codigos": [
+   "772"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "772"
+  ]
+ },
+ {
+  "nome": "PEPINO SALADA KG",
+  "codigos": [
+   "1533"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1526",
+   "1533",
+   "5159"
+  ]
+ },
+ {
+  "nome": "BATATA BRANCA KG",
+  "codigos": [
+   "857"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "857"
+  ]
+ },
+ {
+  "nome": "PEPINO JAPONÊS KG",
+  "codigos": [
+   "5159"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "5159"
+  ]
+ },
+ {
+  "nome": "ALHO A GRANEL A CADA 100G",
+  "codigos": [
+   "802"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "802"
+  ]
+ },
+ {
+  "nome": "BANDEJA DE OVOS BRANCOS COM 20UN",
+  "codigos": [],
+  "nota": 0,
+  "motivoRevisao": "A oferta não informa a marca e 2 marcas são compatíveis (ASI NUTREGGS, AVIMOR). Selecione abaixo quais entram.",
+  "candidatos": [
+   "7896475820129",
+   "7896475820242",
+   "7896534621957",
+   "7896534622039"
+  ]
+ },
+ {
+  "nome": "FARINHA DE TRIGO 1KG",
+  "codigos": [],
+  "nota": 0,
+  "motivoRevisao": "A oferta não informa a marca e 4 marcas são compatíveis (ORIGINALE, FARINA, ISABELA, ORQUIDEA). Selecione abaixo quais entram.",
+  "candidatos": [
+   "7891080007705",
+   "7896090082506",
+   "7896279600460",
+   "7896279603386",
+   "7896412802300",
+   "7896412819520",
+   "7896412819933",
+   "7896412851582",
+   "7896412851865"
+  ]
+ },
+ {
+  "nome": "QUEIJO FRIMESA 300G MUSSARELA FAT",
+  "codigos": [
+   "17896275985315",
+   "7896275985318"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "17896275985315",
+   "7896275985318"
+  ]
+ },
+ {
+  "nome": "IOGURTE BATAVO 1.150g PENSE ZERO",
+  "codigos": [
+   "7891097103643",
+   "7891097103650",
+   "7891097104640",
+   "7891097106422",
+   "7891097108877"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7891097103643",
+   "7891097103650",
+   "7891097104640",
+   "7891097106422",
+   "7891097108877"
+  ]
+ },
+ {
+  "nome": "LEITE DALIA 1L integral",
+  "codigos": [
+   "732783036906",
+   "7898681791620"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "732783036906",
+   "732783053156",
+   "732783053163",
+   "7898681791620",
+   "7898681791637",
+   "7898681791644",
+   "7898681791651",
+   "7898681796663"
+  ]
+ },
+ {
+  "nome": "LEITE DALIA 1L semidesnatado",
+  "codigos": [
+   "732783053156",
+   "7898681791637",
+   "7898681796663"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "732783036906",
+   "732783053156",
+   "732783053163",
+   "7898681791620",
+   "7898681791637",
+   "7898681791644",
+   "7898681791651",
+   "7898681796663"
+  ]
+ },
+ {
+  "nome": "LEITE DALIA 1L desnatado",
+  "codigos": [
+   "732783053163",
+   "7898681791644"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "732783036906",
+   "732783053156",
+   "732783053163",
+   "7898681791620",
+   "7898681791637",
+   "7898681791644",
+   "7898681791651",
+   "7898681796663"
+  ]
+ },
+ {
+  "nome": "ARROZ TOP 1KG BRANCO",
+  "codigos": [
+   "7896049962101"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7896049962101"
+  ]
+ },
+ {
+  "nome": "AÇUCAR ALTO ALEGRE 1KG REFINADO",
+  "codigos": [
+   "7896508200034"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7896508200034",
+   "7896508200119"
+  ]
+ },
+ {
+  "nome": "FILE DE PEITO DE FRANGO S/ OSSO KG",
+  "codigos": [
+   "581"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "581"
+  ]
+ },
+ {
+  "nome": "LINGUIÇA CHURRASCO FRIMESA 600G CONG",
+  "codigos": [
+   "7896275986513"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7896275986513"
+  ]
+ },
+ {
+  "nome": "REFRIGERANTE PEPSI 2L",
+  "codigos": [
+   "7892840800000",
+   "7892840802714",
+   "7892840802717"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7891991298254",
+   "7892840800000",
+   "7892840802714",
+   "7892840802717",
+   "7892840813444"
+  ]
+ },
+ {
+  "nome": "REFRIG COCA COLA 200ML tradicional",
+  "codigos": [
+   "78908901"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "78908901",
+   "7894900702217"
+  ]
+ },
+ {
+  "nome": "REFRIG COCA COLA 200ML zero",
+  "codigos": [
+   "7894900702217"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "78908901",
+   "7894900702217"
+  ]
+ },
+ {
+  "nome": "ÁGUA VALLE DO CAÍ 500ML COM GÁS",
+  "codigos": [
+   "7898571360578"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7898571360561",
+   "7898571360578"
+  ]
+ },
+ {
+  "nome": "ÁGUA VALLE DO CAÍ 500ML SEM GÁS",
+  "codigos": [
+   "7898571360561"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7898571360561",
+   "7898571360578"
+  ]
+ },
+ {
+  "nome": "ÓLEO DE SOJA COAMO 900ML",
+  "codigos": [
+   "7896279600538"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7896279600538"
+  ]
+ },
+ {
+  "nome": "CERVEJA EISENBAHN 473ML",
+  "codigos": [
+   "7898367983356",
+   "7898367984216"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7898367983356",
+   "7898367984216",
+   "7898367984513"
+  ]
+ },
+ {
+  "nome": "CERVEJA SCHIN 473ML",
+  "codigos": [
+   "7896052602391",
+   "7896052605316"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "7896052602391",
+   "7896052605316"
+  ]
+ },
+ {
+  "nome": "PÊSSEGO NACIONAL KG",
+  "codigos": [
+   "1564"
+  ],
+  "nota": 1,
+  "motivoRevisao": null,
+  "candidatos": [
+   "1564"
+  ]
+ }
+]
