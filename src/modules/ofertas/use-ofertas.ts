@@ -23,6 +23,7 @@ import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
 import { precisaRevisao } from "./pendencias";
+import { carregarEmPaginas } from "@/shared/paginacao";
 import {
   processarLinhasOfertasEmLotes,
   alterarAgrupamentoOfertas,
@@ -254,12 +255,27 @@ function aplicarMemoria(escopo: EscopoOfertas, ofertas: Oferta[], catalogo: Prod
 async function sincronizarMemoriaDoServidor(escopo: EscopoOfertas) {
   const { data: sessao } = await supabase.auth.getSession();
   const token = tokenDoUsuario(escopo.usuarioId, sessao.session);
-  const { data, error } = await supabase
-    .from("offer_match_memory")
-    .select("offer_key, codes, candidate_codes, updated_at")
-    .setHeader("Authorization", `Bearer ${token}`);
-  if (error) return;
-  const remotos = new Map((data ?? []).map((item) => [item.offer_key, item]));
+  // A memória passa de mil escolhas com o tempo: sem paginar, o servidor
+  // devolveria só a primeira página e o resto pareceria inexistente.
+  let data;
+  try {
+    data = await carregarEmPaginas(async ({ inicio, fim, contar }) => {
+      const resposta = await supabase
+        .from("offer_match_memory")
+        .select(
+          "offer_key, codes, candidate_codes, updated_at",
+          contar ? { count: "exact" } : undefined,
+        )
+        .order("offer_key")
+        .range(inicio, fim)
+        .setHeader("Authorization", `Bearer ${token}`);
+      if (resposta.error) throw resposta.error;
+      return { dados: resposta.data ?? [], total: resposta.count };
+    });
+  } catch {
+    return;
+  }
+  const remotos = new Map(data.map((item) => [item.offer_key, item]));
   const memoria = lerMemoria(escopo);
   let encontrouConflito = false;
 

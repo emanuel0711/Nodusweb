@@ -11,6 +11,7 @@ import { normalizarTexto } from "@/lib/comparar-textos";
 import {
   COLUNAS_PRODUTO,
   COLUNAS_PRODUTO_BASE,
+  carregarProdutosDaCategoria,
   carregarTodosProdutos,
   codigoExatoDaBusca,
   filtrosBuscaCatalogo,
@@ -23,8 +24,10 @@ import {
   linhaParaProdutos,
   prepararItensImportacao,
   serializarItensImportacao,
+  trocarCategoria,
   type Produto,
 } from "@/lib/catalogo";
+import { carregarEmPaginas } from "@/shared/paginacao";
 
 export const POR_PAGINA = 20;
 export const TODAS = "__all__";
@@ -56,19 +59,16 @@ export function useConflitosCatalogo(ativo: boolean) {
     queryKey: ["catalog-conflicts"],
     enabled: ativo,
     queryFn: async (): Promise<ConflitoCatalogo[]> => {
-      const todos: Produto[] = [];
-      for (let inicio = 0; ; inicio += 1000) {
-        const { data, error } = await supabase
+      const todos = await carregarEmPaginas<Produto>(async ({ inicio, fim, contar }) => {
+        const { data, error, count } = await supabase
           .from("products")
-          .select(COLUNAS_PRODUTO)
+          .select(COLUNAS_PRODUTO, contar ? { count: "exact" } : undefined)
           .order("description")
           .order("id")
-          .range(inicio, inicio + 999);
+          .range(inicio, fim);
         if (error) throw error;
-        const pagina = (data ?? []) as unknown as Produto[];
-        todos.push(...pagina);
-        if (pagina.length < 1000) break;
-      }
+        return { dados: (data ?? []) as unknown as Produto[], total: count };
+      });
       const grupos = new Map<string, Produto[]>();
       for (const produto of todos) {
         const chave = `${produto.category ?? ""}\u0000${normalizarTexto(produto.description)}`;
@@ -105,21 +105,19 @@ export function useConflitosCatalogo(ativo: boolean) {
 async function carregarCategorias(): Promise<string[]> {
   const nomes = new Set<string>();
   let semCategoria = false;
-  let inicio = 0;
-  const tamanhoPagina = 1000;
-  while (true) {
-    const { data, error } = await supabase
+  // Sem ordem fixa, o servidor pode repetir ou pular linhas entre páginas.
+  const linhas = await carregarEmPaginas(async ({ inicio, fim, contar }) => {
+    const { data, error, count } = await supabase
       .from("products")
-      .select("category")
-      .range(inicio, inicio + tamanhoPagina - 1);
+      .select("category", contar ? { count: "exact" } : undefined)
+      .order("id")
+      .range(inicio, fim);
     if (error) throw error;
-    const pagina = data ?? [];
-    pagina.forEach((produto) =>
-      produto.category ? nomes.add(produto.category) : (semCategoria = true),
-    );
-    if (pagina.length < tamanhoPagina) break;
-    inicio += tamanhoPagina;
-  }
+    return { dados: data ?? [], total: count };
+  });
+  linhas.forEach((produto) =>
+    produto.category ? nomes.add(produto.category) : (semCategoria = true),
+  );
   const lista = [...nomes].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return semCategoria ? [SEM_CATEGORIA, ...lista] : lista;
 }
@@ -337,6 +335,12 @@ export function useCatalogo() {
       let ignorados = 0;
       let erros = 0;
       let codigosSecundarios = 0;
+      // O catálogo inteiro é baixado uma vez, junto com a leitura do primeiro
+      // arquivo. Depois de cada carga, só a categoria importada é recarregada.
+      const catalogoInicial = carregarTodosProdutos();
+      catalogoInicial.catch(() => undefined);
+      let catalogo: Produto[] | null = null;
+      let categoriaAlterada: string | null = null;
 
       for (const arquivo of Array.from(arquivos)) {
         signal.throwIfAborted();
@@ -346,7 +350,13 @@ export function useCatalogo() {
         const categoriaArquivo = categoriaPeloNomeDoArquivo(arquivo.name);
         const atualizadoEm = new Date().toISOString();
         signal.throwIfAborted();
-        const existentes = await carregarTodosProdutos();
+        catalogo ??= await catalogoInicial;
+        if (categoriaAlterada !== null) {
+          const recarregados = await carregarProdutosDaCategoria(categoriaAlterada);
+          catalogo = trocarCategoria(catalogo, categoriaAlterada, recarregados);
+          categoriaAlterada = null;
+        }
+        const existentes = catalogo;
         signal.throwIfAborted();
         let errosArquivo = 0;
         const convertidos = linhas.flatMap((linha) => {
@@ -373,6 +383,7 @@ export function useCatalogo() {
         if (error) throw error;
         cargasConfirmadas++;
         invalidarCacheCatalogo();
+        categoriaAlterada = categoriaArquivo;
         const carga = data as unknown as ResumoImportacao;
 
         importados += carga.inserted_count;
