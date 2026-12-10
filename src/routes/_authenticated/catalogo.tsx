@@ -38,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { Produto } from "@/lib/catalogo";
+import type { Produto } from "@/modules/catalogo/catalogo";
 import {
   SEM_CATEGORIA,
   TODAS,

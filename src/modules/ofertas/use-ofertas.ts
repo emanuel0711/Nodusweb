@@ -17,8 +17,17 @@ import {
 import { useCarrosseis } from "./use-carrosseis";
 import { dataHoraParaClube } from "@/shared/data-hora";
 import { supabase } from "@/integrations/supabase/client";
-import { carregarTodosProdutos, limparCodigo, limparEan, type Produto } from "@/lib/catalogo";
-import { chaveBaseOferta, codigoProduto, normalizarCodigos } from "@/lib/codigos-oferta";
+import {
+  carregarTodosProdutos,
+  limparCodigo,
+  limparEan,
+  type Produto,
+} from "@/modules/catalogo/catalogo";
+import {
+  chaveBaseOferta,
+  codigoProduto,
+  normalizarCodigos,
+} from "@/modules/ofertas/codigos-oferta";
 
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
@@ -815,7 +824,7 @@ export function useOfertas(usuarioId: string) {
     try {
       const { cliente, signal, usuarioId } = await iniciar();
       const [linhas, catalogo] = await Promise.all([
-        import("@/lib/planilha").then(({ lerPlanilha }) => {
+        import("@/modules/planilhas/planilha").then(({ lerPlanilha }) => {
           signal.throwIfAborted();
           return lerPlanilha(arquivo, { preservarColunaA: true });
         }),
@@ -919,7 +928,7 @@ export function useOfertas(usuarioId: string) {
     }
     const linhas = ofertas.map(ofertaParaExportar);
     if (!montado.current) return { status: "cancelada" };
-    const { exportarModeloDoClube } = await import("@/lib/planilha");
+    const { exportarModeloDoClube } = await import("@/modules/planilhas/planilha");
     if (!montado.current) return { status: "cancelada" };
     const arquivo = exportarModeloDoClube(linhas, {
       carrossel,
