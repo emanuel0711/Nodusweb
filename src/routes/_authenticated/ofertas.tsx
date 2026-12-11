@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -75,6 +75,9 @@ export const Route = createFileRoute("/_authenticated/ofertas")({
   component: PaginaOfertas,
 });
 
+/** Só baixado quando uma planilha tem layout não reconhecido. */
+const MapeamentoColunasDialog = lazy(() => import("@/components/MapeamentoColunasDialog"));
+
 function PaginaOfertas() {
   const { user } = Route.useRouteContext();
   return <OfertasDoUsuario key={user.id} usuarioId={user.id} />;
@@ -143,6 +146,15 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
       ) : null}
       <DialogExportacao {...oferta} />
       <DialogVisualizacao {...oferta} />
+      {oferta.pedidoMapeamento ? (
+        <Suspense fallback={null}>
+          <MapeamentoColunasDialog
+            key={oferta.pedidoMapeamento.nomeArquivo}
+            pedido={oferta.pedidoMapeamento}
+            responder={oferta.responderMapeamento}
+          />
+        </Suspense>
+      ) : null}
     </AppShell>
   );
 }
