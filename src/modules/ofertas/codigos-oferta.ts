@@ -1930,6 +1930,85 @@ export function separarVariantesOferta(nome: string): string[] {
   return nomes.map((n) => (n + " " + excecao).trim());
 }
 
+/** Versão assumida quando o cadastro não cita a variante da família. */
+const VARIANTE_COMUM: Partial<Record<Variante, Variante>> = {
+  zero: "tradicional",
+  sem_gas: "com_gas",
+  sem_alcool: "com_alcool",
+  parboilizado: "branco",
+  demerara: "refinado",
+};
+
+/**
+ * Separação pelo que foi marcado (decisão do emanuel, 11/12/2026): quando a
+ * oferta não cita a variante (`LEITE DALIA 1L`) e os códigos marcados são de
+ * variantes excludentes diferentes (integral, semi, desnatado), o botão
+ * "Separar produtos" cria uma linha por variante. Os códigos da mesma
+ * variante (EAN principal e adicionais) ficam juntos. Nada é marcado
+ * sozinho: só reparte o que já está na oferta. Devolve `null` quando os
+ * códigos não formam pelo menos duas variantes distintas sem ambiguidade.
+ */
+export function separarCodigosPorVariante(
+  nomeOferta: string,
+  codigos: readonly string[],
+  descricaoPorCodigo: Readonly<Record<string, string | undefined>>,
+): Array<{ variantes: string; codigos: string[] }> | null {
+  if (codigos.length < 2) return null;
+  const pedidas = variantesDoTexto(nomeOferta);
+  const oferta = semExcecoes(nomeOferta);
+  const descricoes = codigos.map((codigo) => descricaoPorCodigo[codigo] ?? "");
+  if (descricoes.some((descricao) => !descricao.trim())) return null;
+  // Variante de cada código em cada família que a oferta não citou.
+  const porFamilia: Variante[][] = [];
+  for (const familia of FAMILIAS) {
+    if (familia.some((v) => pedidas.has(v))) continue;
+    if (familia.includes("branco") && !/\barroz\b/.test(oferta)) continue;
+    if (familia.includes("refinado") && !/\bacucar\b/.test(oferta)) continue;
+    if (
+      familia.includes("integral") &&
+      (!/\bleite\b/.test(oferta) || /\b(?:leite condensado|creme (?:de )?leite)\b/.test(oferta))
+    )
+      continue;
+    const comum = familia.map((v) => VARIANTE_COMUM[v]).find(Boolean);
+    const lidas = descricoes.map((descricao) => {
+      const achadas = familia.filter((v) => variantesDoTexto(descricao).has(v));
+      return achadas.length === 1 ? achadas[0]! : achadas.length ? null : (comum ?? undefined);
+    });
+    if (lidas.every((v) => v === undefined)) continue;
+    // Uma família sem versão comum (leite) com código sem teor, ou dois teores
+    // no mesmo cadastro, deixa a separação ambígua.
+    if (lidas.some((v) => !v)) return null;
+    porFamilia.push(lidas as Variante[]);
+  }
+  const grupos = new Map<string, { variantes: Variante[]; codigos: string[] }>();
+  codigos.forEach((codigo, i) => {
+    const variantes = porFamilia.map((lidas) => lidas[i]!);
+    const chave = variantes.join("|");
+    const grupo = grupos.get(chave) ?? { variantes, codigos: [] };
+    grupo.codigos.push(codigo);
+    grupos.set(chave, grupo);
+  });
+  if (grupos.size < 2) return null;
+  // O nome leva as variantes que não são a versão comum, com o teor antes de
+  // "zero" (`semidesnatado zero`). A versão comum só entra quando sem ela duas
+  // linhas ficariam com o mesmo nome ou uma repetiria o nome da oferta.
+  const variaveis = porFamilia.map((lidas) => new Set(lidas).size > 1);
+  const comuns = new Set(Object.values(VARIANTE_COMUM));
+  const rotular = (variantes: Variante[], comComum: boolean) =>
+    [...variantes]
+      .reverse()
+      .filter((v, f) => (comComum && variaveis[variantes.length - 1 - f]) || !comuns.has(v))
+      .map((v) => v.replaceAll("_", " "))
+      .join(" ");
+  const lista = [...grupos.values()];
+  const simples = lista.map((grupo) => rotular(grupo.variantes, false));
+  const comComum = simples.some((r) => !r) || new Set(simples).size < simples.length;
+  return lista.map((grupo, i) => ({
+    variantes: comComum ? rotular(grupo.variantes, true) : simples[i]!,
+    codigos: grupo.codigos,
+  }));
+}
+
 /**
  * Separa alternativas antes da medida somente quando o catálogo comprova
  * duas famílias distintas. Isso permite interpretar "marca A e marca B"

@@ -18,7 +18,9 @@ import {
   normalizarCodigos,
   extrairExcecoes,
   chaveBaseOferta,
+  separarCodigosPorVariante,
 } from "./codigos-oferta";
+import { aplicarEscolhaManual } from "./decisoes-manuais";
 import {
   classificarAgrupamento,
   nomesSeparadosDaOferta,
@@ -593,6 +595,71 @@ export function cruzarLinhaComAgrupamento(
  * Troca o modo de agrupamento de uma oferta e de suas irmãs da mesma linha.
  * Retorna a lista atualizada ou um erro quando não é possível separar.
  */
+export const MOTIVO_SEPARACAO_POR_VARIANTE =
+  "Separado pelas variantes dos itens marcados (uma linha por variante).";
+
+/**
+ * Reparte os códigos marcados de uma oferta, uma linha por variante
+ * excludente (decisão do emanuel, 11/12/2026: `LEITE DALIA 1L` com integral,
+ * semi e desnatado marcados vira três linhas mesmo sem o nome citar as
+ * variantes). Cada linha leva o limite e o preço da original, os códigos da
+ * sua variante (EAN principal e adicionais juntos) e o nome com a variante.
+ * Nada é marcado: só o que já estava na oferta é repartido. Devolve `null`
+ * quando os códigos não formam duas variantes distintas sem ambiguidade.
+ */
+export function separarOfertaPorVariantesEscolhidas(oferta: Oferta): Oferta[] | null {
+  const descricoes = Object.fromEntries(
+    oferta.codigos.map((codigo) => [
+      codigo,
+      oferta.nomesPorCodigo?.[codigo] ?? oferta.decisoesPorCodigo?.[codigo]?.nome,
+    ]),
+  );
+  const grupos = separarCodigosPorVariante(oferta.nome, oferta.codigos, descricoes);
+  if (!grupos) return null;
+  const custoConferido = oferta.custoConferido === assinaturaDoCusto(oferta);
+  // A variante entra antes de um "EXCETO ..." do nome, que continua valendo.
+  const comVariante = (nome: string, variantes: string) => {
+    const corte = nome.search(/\s*\(?\s*\bexceto\b/i);
+    return corte < 0
+      ? `${nome} ${variantes}`.trim()
+      : `${nome.slice(0, corte)} ${variantes}${nome.slice(corte)}`.replace(/\s+/g, " ").trim();
+  };
+  const { id, ...semId } = oferta;
+  return grupos.map((grupo, indice) => {
+    const imagem =
+      grupo.codigos
+        .map((codigo) => oferta.imagemPorCodigo?.[codigo])
+        .find((url): url is string => Boolean(url?.trim())) ?? (indice === 0 ? oferta.imagem : "");
+    const filha: Oferta = {
+      ...semId,
+      ...(indice === 0 && id ? { id } : {}),
+      nome: comVariante(oferta.nome, grupo.variantes),
+      ...(oferta.nomeManual ? { nomeManual: comVariante(oferta.nomeManual, grupo.variantes) } : {}),
+      codigos: grupo.codigos,
+      codigo: grupo.codigos.join(";"),
+      ean: oferta.porQuilo ? "" : grupo.codigos[0]!,
+      codigoInterno: oferta.porQuilo ? grupo.codigos[0]! : "",
+      codigosEditados: true,
+      encontrado:
+        [...new Set(grupo.codigos.map((codigo) => descricoes[codigo]).filter(Boolean))].join(
+          " / ",
+        ) || oferta.encontrado,
+      imagem,
+      ...(oferta.decisoesPorCodigo
+        ? { decisoesPorCodigo: aplicarEscolhaManual(oferta.decisoesPorCodigo, grupo.codigos) }
+        : {}),
+      origemId: oferta.origemId ?? id ?? `variantes-${oferta.nome}`,
+      nomeOriginal: oferta.nomeOriginal ?? oferta.nome,
+      modoAgrupamento: "split",
+      agrupamentoDetectado: "split",
+      motivoAgrupamento: MOTIVO_SEPARACAO_POR_VARIANTE,
+    };
+    delete filha.custoConferido;
+    // O custo conferido para todos os códigos vale para cada parte deles.
+    return custoConferido ? conferirCusto(filha) : filha;
+  });
+}
+
 export function alterarAgrupamentoOfertas(
   ofertas: Oferta[],
   alvo: Oferta,
@@ -609,7 +676,7 @@ export function alterarAgrupamentoOfertas(
     CLUBE: alvo.precoClube,
     LIMITE: alvo.limiteBruto,
   };
-  const novas = cruzarLinhaComAgrupamento(
+  let novas = cruzarLinhaComAgrupamento(
     linha,
     catalogo,
     origemId,
@@ -617,7 +684,11 @@ export function alterarAgrupamentoOfertas(
     nomeOriginal,
     alvo.fardoManual,
   );
-  if (modo === "split" && novas.length < 2)
+  // Sem variantes no nome, separa pelas variantes dos códigos marcados.
+  const porVariante =
+    modo === "split" && novas.length < 2 ? separarOfertaPorVariantesEscolhidas(alvo) : null;
+  if (porVariante) novas = porVariante;
+  else if (modo === "split" && novas.length < 2)
     return {
       ofertas,
       novas: [],
