@@ -30,6 +30,8 @@ Manteiga: "TABLETE" na oferta = "BARRA" ou "TAB" no ERP. "PT"/"POTE" é outra em
 
 O controle da linha permite **Automático**, **Manter agrupado** (une as ofertas separadas da mesma linha em uma só, com o nome original e todos os códigos) e **Separar produtos**. As ofertas separadas guardam `origemId` e `nomeOriginal` para poderem ser reunidas depois, inclusive após reabrir o rascunho.
 
+**Separar produtos sem variante no nome** (decisão de 11/12/2026): quando a oferta não cita a variante (`LEITE DALIA 1L`), nada é marcado sozinho e a linha vai para revisão. Se os itens marcados à mão forem de variantes excludentes diferentes (integral/semi/desnatado, tradicional/zero, com/sem gás, com/sem álcool, branco/parboilizado, refinado/demerara), **Separar produtos** cria uma linha por variante, com o nome original mais a variante (`LEITE DALIA 1L integral`), o mesmo preço e limite, e os códigos daquela variante juntos (EAN principal e adicionais). Linha extra do mesmo teor (`ESSENCIAL`) fica na linha do teor. Cadastro de leite sem teor marcado junto de um com teor deixa a separação ambígua e o botão avisa que não separa. O custo conferido para todos os códigos vale para cada parte; sem conferência, o aviso aparece em cada linha. A escolha de cada linha fica guardada na memória de códigos, e **Manter agrupado** volta a uma linha só.
+
 ## Fardos de bebida
 
 As regras só valem para bebidas (refrigerante, cerveja, água, suco, energético etc.). `LATA` ou `LT` sozinhos só contam com volume em ml ou L e sem peso: `MILHO VERDE 1,7KG LT` e `LEITE CONDENSADO 395G LATA` não são bebida.

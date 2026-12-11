@@ -57,6 +57,7 @@ import {
   manterIdentidade,
   mapearEmLotes,
   mudancaComRevisao,
+  MOTIVO_SEPARACAO_POR_VARIANTE,
   type Oferta,
 } from "./processar-ofertas";
 export type { Oferta } from "./processar-ofertas";
@@ -648,6 +649,55 @@ export function useOfertas(usuarioId: string) {
     return () => controle.abort();
   }, [escopo]);
 
+  /** Guarda a escolha de códigos da oferta (navegador e servidor). */
+  function lembrarCodigos(oferta: Oferta, codigos: string[]) {
+    const memoria = lerMemoria(escopo);
+    const candidatos = Object.keys(oferta.decisoesPorCodigo ?? oferta.nomesPorCodigo ?? {});
+    const chave = chaveBaseOferta(oferta.nome);
+    const atualizadoEm = memoria[chave]?.atualizadoEm ?? "";
+    memoria[chave] = {
+      codigos,
+      candidatos,
+      atualizadoEm,
+      pendente: true,
+      conflito: false,
+    };
+    escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
+    const anterior = temporizadoresMemoria.current.get(chave);
+    if (anterior) window.clearTimeout(anterior);
+    temporizadoresMemoria.current.set(
+      chave,
+      window.setTimeout(() => {
+        temporizadoresMemoria.current.delete(chave);
+        const maisRecente = lerMemoria(escopo)[chave];
+        if (!maisRecente?.pendente) return;
+        void salvarMemoriaNoServidor(
+          escopo,
+          chave,
+          maisRecente.codigos,
+          maisRecente.candidatos,
+          maisRecente.atualizadoEm || null,
+        )
+          .then((confirmadoEm) => {
+            if (confirmadoEm)
+              confirmarMemoriaSincronizada(
+                escopo,
+                chave,
+                maisRecente.codigos,
+                maisRecente.candidatos,
+                confirmadoEm,
+              );
+            else void sincronizarMemoriaDoServidor(escopo);
+          })
+          .catch(() =>
+            toast.warning(
+              "A escolha ficou salva neste navegador, mas não foi sincronizada. Tente novamente depois.",
+            ),
+          );
+      }, 500),
+    );
+  }
+
   function alterar(indice: number, mudancaPedida: Partial<Oferta>) {
     const atual = ofertas[indice];
     // Códigos novos numa oferta já confirmada voltam para revisão (decisão do
@@ -659,54 +709,8 @@ export function useOfertas(usuarioId: string) {
       !mesmosCodigos(atual.codigos, mudanca.codigos ?? []);
     const confirmouCodigosAgora =
       atual && mudanca.codigoRevisadoManualmente === true && !atual.codigoRevisadoManualmente;
-    if (atual && Object.hasOwn(mudanca, "codigos") && (codigosMudaram || confirmouCodigosAgora)) {
-      const memoria = lerMemoria(escopo);
-      const codigos = mudanca.codigos ?? [];
-      const candidatos = Object.keys(atual.decisoesPorCodigo ?? atual.nomesPorCodigo ?? {});
-      const chave = chaveBaseOferta(atual.nome);
-      const atualizadoEm = memoria[chave]?.atualizadoEm ?? "";
-      memoria[chave] = {
-        codigos,
-        candidatos,
-        atualizadoEm,
-        pendente: true,
-        conflito: false,
-      };
-      escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
-      const anterior = temporizadoresMemoria.current.get(chave);
-      if (anterior) window.clearTimeout(anterior);
-      temporizadoresMemoria.current.set(
-        chave,
-        window.setTimeout(() => {
-          temporizadoresMemoria.current.delete(chave);
-          const maisRecente = lerMemoria(escopo)[chave];
-          if (!maisRecente?.pendente) return;
-          void salvarMemoriaNoServidor(
-            escopo,
-            chave,
-            maisRecente.codigos,
-            maisRecente.candidatos,
-            maisRecente.atualizadoEm || null,
-          )
-            .then((confirmadoEm) => {
-              if (confirmadoEm)
-                confirmarMemoriaSincronizada(
-                  escopo,
-                  chave,
-                  maisRecente.codigos,
-                  maisRecente.candidatos,
-                  confirmadoEm,
-                );
-              else void sincronizarMemoriaDoServidor(escopo);
-            })
-            .catch(() =>
-              toast.warning(
-                "A escolha ficou salva neste navegador, mas não foi sincronizada. Tente novamente depois.",
-              ),
-            );
-        }, 500),
-      );
-    }
+    if (atual && Object.hasOwn(mudanca, "codigos") && (codigosMudaram || confirmouCodigosAgora))
+      lembrarCodigos(atual, mudanca.codigos ?? []);
     if (
       atual &&
       Object.hasOwn(mudanca, "imagem") &&
@@ -755,11 +759,16 @@ export function useOfertas(usuarioId: string) {
       return;
     }
     if (!montado.current) return;
-    const { erro } = alterarAgrupamentoOfertas(ofertas, alvo, modo, catalogo);
+    const { erro, novas } = alterarAgrupamentoOfertas(ofertas, alvo, modo, catalogo);
     if (erro) {
       toast.error(erro);
       return;
     }
+    // Linhas separadas pelos códigos marcados guardam a própria escolha, para
+    // o recálculo (catálogo novo, rascunho reaberto) não perder os códigos.
+    for (const nova of novas)
+      if (nova.motivoAgrupamento === MOTIVO_SEPARACAO_POR_VARIANTE)
+        lembrarCodigos(nova, nova.codigos);
     setOfertas((atuais) => {
       const atual = acharOferta(atuais, alvo);
       if (!atual) return atuais;
