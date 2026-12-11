@@ -337,6 +337,23 @@ function valorExato(linha: LinhaPlanilha, nomes: string[]): unknown {
 }
 
 /**
+ * O que o leitor atual (o mesmo de `cruzarOferta`) acha numa linha: nome,
+ * preço e preço Clube. A ingestão usa isto para não mexer em nenhuma planilha
+ * que já é lida hoje. Não muda nada no cruzamento.
+ */
+export function camposLidosPeloLeitorAtual(linha: LinhaPlanilha): {
+  nome: boolean;
+  preco: boolean;
+  precoClube: boolean;
+} {
+  return {
+    nome: String(valorDoCampo(linha, NOMES) || "").trim() !== "",
+    preco: valorExato(linha, PRECOS) !== null,
+    precoClube: valorExato(linha, PRECOS_CLUBE) !== null,
+  };
+}
+
+/**
  * Cruza uma linha (ou um dos nomes separados dela) com o catálogo: códigos,
  * imagem, preço, limite e unidade. Bebidas passam pelas regras de fardo de
  * `fardos.ts`, que definem se o limite em fardos é multiplicado.

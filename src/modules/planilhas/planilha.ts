@@ -59,11 +59,31 @@ const LIMITE_COLUNAS_PLANILHA = 256;
 /** O cabeçalho é procurado nas 25 primeiras linhas. */
 const LINHAS_ANTES_DOS_DADOS = 25;
 
+/**
+ * Leitura completa: a matriz da primeira aba, a linha escolhida como
+ * cabeçalho e as linhas já montadas. `linhas` é exatamente o que
+ * `lerPlanilha` devolve; a ingestão usa a matriz só quando precisa mapear
+ * colunas de um layout que as regras atuais não reconhecem.
+ */
+export interface LeituraPlanilha {
+  matriz: unknown[][];
+  indiceCabecalho: number;
+  linhas: LinhaPlanilha[];
+}
+
 /** Lê CSV/XLSX e ignora a coluna A do CSV, conforme a regra do projeto. */
 export async function lerPlanilha(
   arquivo: File,
   opcoes: { preservarColunaA?: boolean } = {},
 ): Promise<LinhaPlanilha[]> {
+  return (await lerMatrizPlanilha(arquivo, opcoes)).linhas;
+}
+
+/** Como `lerPlanilha`, mas devolve também a matriz e a linha do cabeçalho. */
+export async function lerMatrizPlanilha(
+  arquivo: File,
+  opcoes: { preservarColunaA?: boolean } = {},
+): Promise<LeituraPlanilha> {
   if (arquivo.size > LIMITE_BYTES_PLANILHA)
     throw new Error(
       `O arquivo ${arquivo.name} tem ${(arquivo.size / 1024 / 1024).toFixed(1)} MB. O limite é ${LIMITE_BYTES_PLANILHA / 1024 / 1024} MB.`,
@@ -83,7 +103,7 @@ export async function lerPlanilha(
     : XLSX.read(buffer, { type: "array", sheetRows });
   const nomeAba = workbook.SheetNames[0];
   const aba = nomeAba ? workbook.Sheets[nomeAba] : undefined;
-  if (!aba) return [];
+  if (!aba) return { matriz: [], indiceCabecalho: 0, linhas: [] };
   const erroLinhas = new Error(
     `O arquivo ${arquivo.name} passa de ${LIMITE_LINHAS_PLANILHA.toLocaleString("pt-BR")} linhas. Divida a planilha antes de importar.`,
   );
@@ -101,7 +121,7 @@ export async function lerPlanilha(
     blankrows: false,
     ...(intervalo ? { range: intervalo } : {}),
   });
-  if (!matriz.length) return [];
+  if (!matriz.length) return { matriz, indiceCabecalho: 0, linhas: [] };
   const cabecalho = acharLinhaDoCabecalho(matriz);
   if (matriz.length - cabecalho - 1 > LIMITE_LINHAS_PLANILHA) throw erroLinhas;
   const usados = new Set<string>();
@@ -115,7 +135,7 @@ export async function lerPlanilha(
   const indicesAtivos = colunas
     .map((_, indice) => indice)
     .filter((indice) => !(ehCsv && !opcoes.preservarColunaA && indice === 0));
-  return matriz
+  const linhas = matriz
     .slice(cabecalho + 1)
     .filter((linha) => linha.some(temTexto))
     .map((linha) => {
@@ -137,6 +157,7 @@ export async function lerPlanilha(
       });
       return registro;
     });
+  return { matriz, indiceCabecalho: cabecalho, linhas };
 }
 
 export interface OfertaParaExportar {

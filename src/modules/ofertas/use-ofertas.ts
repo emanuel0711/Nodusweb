@@ -33,6 +33,9 @@ import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
 import { precisaRevisao } from "./pendencias";
 import { carregarEmPaginas } from "@/shared/paginacao";
+import type { LinhaPlanilha } from "@/modules/planilhas/campos";
+import type { LeituraPlanilha } from "@/modules/planilhas/planilha";
+import type { MapeamentoColunas } from "@/modules/planilhas/ingestao";
 import {
   processarLinhasOfertasEmLotes,
   alterarAgrupamentoOfertas,
@@ -47,6 +50,7 @@ import {
   type MemoriaCustos,
   conferirCusto,
   conferirCustoNaPosicao,
+  camposLidosPeloLeitorAtual,
   ofertaParaExportar,
   renomearOferta,
   garantirIds,
@@ -63,6 +67,18 @@ const MEMORY_KEY = "nodus:memoria-eans";
 const MEMORY_IMAGES_KEY = "nodus:memoria-imagens";
 const MEMORY_REVIEWS_KEY = "nodus:memoria-revisoes";
 const MEMORY_COSTS_KEY = "nodus:memoria-custos";
+
+/** Planilha cujo layout não foi reconhecido: o diálogo de mapeamento responde. */
+export interface PedidoMapeamento {
+  nomeArquivo: string;
+  leitura: LeituraPlanilha;
+  sugestao: MapeamentoColunas;
+}
+export interface EscolhaMapeamento {
+  mapeamento: MapeamentoColunas;
+  /** Lembrar o layout neste navegador para a próxima planilha igual. */
+  lembrar: boolean;
+}
 
 export interface ItemMemoriaEans {
   codigos: string[];
@@ -526,6 +542,8 @@ export function useOfertas(usuarioId: string) {
   const tinhaRascunho = useRef(Boolean(rascunho?.ofertas.length));
   const temporizadoresMemoria = useRef(new Map<string, number>());
   const [processando, setProcessando] = useState(false);
+  const [pedidoMapeamento, setPedidoMapeamento] = useState<PedidoMapeamento | null>(null);
+  const respostaMapeamento = useRef<((escolha: EscolhaMapeamento | null) => void) | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState(rascunho?.nomeArquivo ?? "");
   const [ofertas, setOfertas] = useState<Oferta[]>(() =>
     garantirIds(
@@ -817,22 +835,96 @@ export function useOfertas(usuarioId: string) {
     setModalVisualizacao((aberta) => (aberta === alvo ? atualizada : aberta));
   }
 
-  async function processar(arquivo: File) {
+  /** Abre o diálogo de mapeamento e espera a resposta (`null` = cancelado). */
+  function pedirMapeamento(
+    pedido: PedidoMapeamento,
+    signal: AbortSignal,
+  ): Promise<EscolhaMapeamento | null> {
+    return new Promise((resolve) => {
+      const encerrar = (escolha: EscolhaMapeamento | null) => {
+        signal.removeEventListener("abort", aoAbortar);
+        respostaMapeamento.current = null;
+        if (montado.current) setPedidoMapeamento(null);
+        resolve(escolha);
+      };
+      const aoAbortar = () => encerrar(null);
+      signal.addEventListener("abort", aoAbortar, { once: true });
+      respostaMapeamento.current = encerrar;
+      setPedidoMapeamento(pedido);
+    });
+  }
+
+  function responderMapeamento(escolha: EscolhaMapeamento | null) {
+    respostaMapeamento.current?.(escolha);
+  }
+
+  /**
+   * Decide de quais colunas saem os dados. Planilha que as regras atuais já
+   * leem segue sem nenhuma mudança (mesmo array de `lerPlanilha`). Só um layout
+   * não reconhecido passa pelo mapeamento. `null` = o usuário cancelou.
+   */
+  async function resolverLinhas(
+    leitura: LeituraPlanilha,
+    arquivo: File,
+    signal: AbortSignal,
+    revisar?: MapeamentoColunas,
+  ): Promise<{ linhas: LinhaPlanilha[]; mapeamentoAutomatico?: MapeamentoColunas } | null> {
+    // Carregado sob demanda, como o leitor de planilhas: não pesa na abertura da tela.
+    const {
+      aplicarMapeamento,
+      assinaturaDoCabecalho,
+      detectarLayoutOfertas,
+      lerPerfisLayout,
+      salvarPerfilLayout,
+    } = await import("@/modules/planilhas/ingestao");
+    signal.throwIfAborted();
+    const deteccao = revisar
+      ? null
+      : detectarLayoutOfertas(leitura, lerPerfisLayout(escopo), camposLidosPeloLeitorAtual);
+    if (deteccao?.tipo === "padrao") return { linhas: leitura.linhas };
+    if (deteccao?.tipo === "perfil")
+      return { linhas: aplicarMapeamento(leitura, deteccao.mapeamento) };
+    if (deteccao?.tipo === "automatico")
+      return {
+        linhas: aplicarMapeamento(leitura, deteccao.mapeamento),
+        mapeamentoAutomatico: deteccao.mapeamento,
+      };
+    const sugestao = deteccao?.tipo === "ambiguo" ? deteccao.sugestao : revisar;
+    if (!sugestao) return null;
+    const escolha = await pedirMapeamento({ nomeArquivo: arquivo.name, leitura, sugestao }, signal);
+    signal.throwIfAborted();
+    if (!escolha) return null;
+    if (escolha.lembrar)
+      salvarPerfilLayout(
+        escopo,
+        assinaturaDoCabecalho(leitura.matriz[escolha.mapeamento.indiceCabecalho] ?? []),
+        escolha.mapeamento.colunas,
+      );
+    return { linhas: aplicarMapeamento(leitura, escolha.mapeamento) };
+  }
+
+  async function processar(arquivo: File, opcoes: { revisarMapeamento?: MapeamentoColunas } = {}) {
     if (processamentoEmCurso.current) return;
     processamentoEmCurso.current = true;
     setProcessando(true);
     try {
       const { cliente, signal, usuarioId } = await iniciar();
-      const [linhas, catalogo] = await Promise.all([
-        import("@/modules/planilhas/planilha").then(({ lerPlanilha }) => {
+      const [leitura, catalogo] = await Promise.all([
+        import("@/modules/planilhas/planilha").then(({ lerMatrizPlanilha }) => {
           signal.throwIfAborted();
-          return lerPlanilha(arquivo, { preservarColunaA: true });
+          return lerMatrizPlanilha(arquivo, { preservarColunaA: true });
         }),
         carregarTodosProdutos(),
         sincronizarMemoriaDoServidor(escopo),
       ]);
-      if (!linhas.length)
+      if (!leitura.linhas.length)
         throw new Error("A planilha não possui linhas de produtos reconhecíveis.");
+      const resolvidas = await resolverLinhas(leitura, arquivo, signal, opcoes.revisarMapeamento);
+      if (!resolvidas) {
+        if (montado.current) toast.info("Importação cancelada. Nada foi alterado.");
+        return;
+      }
+      const { linhas, mapeamentoAutomatico } = resolvidas;
       const cruzadas = await processarLinhasOfertasEmLotes(linhas, catalogo, signal);
       if (!montado.current) return;
       if (!cruzadas.length)
@@ -869,6 +961,15 @@ export function useOfertas(usuarioId: string) {
       toast.success(
         `${finais.length} oferta(s) processada(s) — ${correspondidas} com código encontrado.`,
       );
+      if (mapeamentoAutomatico && montado.current)
+        toast.info("As colunas desta planilha foram reconhecidas automaticamente.", {
+          description: "Confira se nome, preços e limite saíram das colunas certas.",
+          duration: 15_000,
+          action: {
+            label: "Revisar colunas",
+            onClick: () => void processar(arquivo, { revisarMapeamento: mapeamentoAutomatico }),
+          },
+        });
     } catch (erro) {
       if (montado.current)
         toast.error(erro instanceof Error ? erro.message : "Falha ao processar a planilha");
@@ -991,6 +1092,8 @@ export function useOfertas(usuarioId: string) {
     limparOfertas,
     setModalAberto: alterarModalAberto,
     processar,
+    pedidoMapeamento,
+    responderMapeamento,
     modalAberto,
     gerandoPlanilha,
     carrossel,
