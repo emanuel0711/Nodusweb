@@ -752,6 +752,7 @@ function DialogExportacao({
   gerandoPlanilha,
 }: ReturnType<typeof useOfertas>) {
   const [criandoCarrossel, setCriandoCarrossel] = useState(false);
+  const focarCarrosselAoFechar = useRef(false);
   const rotulos = carrosseis.map(rotuloCarrossel);
   // Um carrossel do rascunho que ainda não carregou continua selecionável.
   const opcoes = carrossel && !rotulos.includes(carrossel) ? [...rotulos, carrossel] : rotulos;
@@ -802,25 +803,12 @@ function DialogExportacao({
                   className="shrink-0"
                   aria-label="Adicionar carrossel"
                   title="Adicionar carrossel"
-                  aria-expanded={criandoCarrossel}
-                  onClick={() => setCriandoCarrossel(!criandoCarrossel)}
+                  aria-haspopup="dialog"
+                  onClick={() => setCriandoCarrossel(true)}
                 >
                   <Plus className="size-4" />
                 </Button>
               </div>
-              {criandoCarrossel && (
-                <FormNovoCarrossel
-                  adicionar={adicionarCarrossel}
-                  fechar={() => setCriandoCarrossel(false)}
-                  aoCriar={(rotulo) => {
-                    setCarrossel(rotulo);
-                    setCriandoCarrossel(false);
-                    requestAnimationFrame(() =>
-                      document.getElementById("carrossel-clube")?.focus(),
-                    );
-                  }}
-                />
-              )}
               {carrosseisSomenteLocal && (
                 <span className="mt-1 block text-xs font-normal text-muted-foreground">
                   Carrosséis novos estão salvos só neste navegador até o banco ser atualizado.
@@ -876,13 +864,42 @@ function DialogExportacao({
             )}
           </Button>
         </DialogFooter>
+        {/* Diálogo próprio por cima do modal do Clube; Escape e "Cancelar"
+            fecham só ele. Depois de salvar, o novo carrossel já vem escolhido. */}
+        <Dialog open={criandoCarrossel} onOpenChange={setCriandoCarrossel}>
+          <DialogContent
+            className="max-w-sm"
+            onCloseAutoFocus={(e) => {
+              if (!focarCarrosselAoFechar.current) return;
+              focarCarrosselAoFechar.current = false;
+              e.preventDefault();
+              document.getElementById("carrossel-clube")?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Novo carrossel</DialogTitle>
+              <DialogDescription>
+                Informe o código numérico e o nome do carrossel do Clube.
+              </DialogDescription>
+            </DialogHeader>
+            <FormNovoCarrossel
+              adicionar={adicionarCarrossel}
+              fechar={() => setCriandoCarrossel(false)}
+              aoCriar={(rotulo) => {
+                setCarrossel(rotulo);
+                focarCarrosselAoFechar.current = true;
+                setCriandoCarrossel(false);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );
 }
 
 /**
- * Formulário curto para criar um carrossel sem sair do modal. A validação
+ * Formulário do diálogo "Novo carrossel" (aberto pelo "+" do modal do Clube). A validação
  * (código numérico, nome, repetidos) fica em `validarNovoCarrossel`, chamada
  * por `adicionarCarrossel`; aqui só mostramos os erros e o estado de envio.
  */
@@ -900,11 +917,9 @@ function FormNovoCarrossel({
   const [erros, setErros] = useState<{ codigo?: string; nome?: string; geral?: string }>({});
   const [salvando, setSalvando] = useState(false);
   const campoCodigo = useRef<HTMLInputElement>(null);
-  const raiz = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     campoCodigo.current?.focus();
-    raiz.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
   async function salvar() {
@@ -929,19 +944,13 @@ function FormNovoCarrossel({
 
   return (
     <div
-      ref={raiz}
       role="group"
       aria-label="Novo carrossel"
-      className="mt-2 rounded-lg border border-border bg-muted/40 p-3 font-normal"
+      className="font-normal"
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           void salvar();
-        } else if (e.key === "Escape") {
-          // Fecha só o formulário; o modal continua aberto.
-          e.preventDefault();
-          e.stopPropagation();
-          fechar();
         }
       }}
     >
@@ -986,7 +995,7 @@ function FormNovoCarrossel({
           ))}
         </ul>
       )}
-      <div className="mt-2 flex justify-end gap-1.5">
+      <div className="mt-4 flex justify-end gap-1.5">
         <Button type="button" variant="ghost" size="sm" onClick={fechar} disabled={salvando}>
           Cancelar
         </Button>

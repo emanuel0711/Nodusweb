@@ -9,7 +9,9 @@
  *   layout do modal nem cria barra de rolagem. Abre embaixo e vira para cima
  *   quando falta espaço, sempre dentro da janela (`posicionarPopup`).
  * - Escape fecha só o calendário (o modal continua aberto); clique fora,
- *   foco fora e "Concluir" também fecham.
+ *   foco fora e "Concluir" também fecham. Clicar ou arrastar a barra de
+ *   rolagem de Hora/Min não conta como "fora": o painel tem `tabIndex=-1`
+ *   para o navegador não mandar o foco ao conteúdo do modal.
  *
  * O pop-up é `position: fixed` mas continua dentro do conteúdo do modal no
  * DOM, para o foco preso e o "clique fora" do Radix o tratarem como parte do
@@ -314,7 +316,10 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
           id={idPainel}
           role="dialog"
           aria-label={`Calendário de ${rotulo.toLowerCase()}`}
-          className="fixed z-50 flex w-[28.5rem] max-w-[calc(100vw-1rem)] flex-wrap justify-center gap-x-6 gap-y-3 rounded-lg border border-border bg-card p-3 font-normal shadow-[0_12px_32px_rgb(0_0_0/16%)]"
+          // Focável só por clique: barra de rolagem, margens e títulos do painel
+          // recebem o foco aqui, e não no conteúdo do modal (que fecharia o calendário).
+          tabIndex={-1}
+          className="fixed z-50 outline-none flex w-[28.5rem] max-w-[calc(100vw-1rem)] flex-wrap justify-center gap-x-6 gap-y-3 rounded-lg border border-border bg-card p-3 font-normal shadow-[0_12px_32px_rgb(0_0_0/16%)]"
         >
           <div className="w-[15.5rem]">
             <div className="mb-1 flex items-center justify-between">
