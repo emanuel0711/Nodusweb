@@ -32,6 +32,6 @@ test("tabela de ofertas mostra o preço Clube abaixo do normal, na mesma coluna"
   assert.match(tela, /<TableHead>Preço \/ Clube<\/TableHead>/);
   assert.match(tela, /formatarPreco\(item\.precoClube\)/);
   assert.match(tela, /clubeSemDesconto\(item\)/);
-  // Continua com 10 colunas: nada de coluna nova que estoure a largura.
-  assert.equal((tela.match(/<TableHead[ >]/g) ?? []).length, 10);
+  // 9 colunas desde que "Confiança" saiu: nada de coluna nova que estoure a largura.
+  assert.equal((tela.match(/<TableHead[ >]/g) ?? []).length, 9);
 });

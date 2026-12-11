@@ -4,13 +4,13 @@ import test from "node:test";
 
 const ler = (caminho: string) => readFile(new URL(`../${caminho}`, import.meta.url), "utf8");
 
-test("tabela de ofertas omite preço clube e mantém dez colunas", async () => {
+test("tabela de ofertas omite preço clube e confiança, com nove colunas", async () => {
   const pagina = await ler("src/routes/_authenticated/ofertas.tsx");
   const cabecalho = pagina.match(/<TableHeader>[\s\S]*?<\/TableHeader>/)?.[0] ?? "";
 
   assert.equal(cabecalho.includes("Preço clube"), false);
-  assert.equal((cabecalho.match(/<TableHead(?:>|\s)/g) ?? []).length, 10);
-  assert.match(pagina, /<TableCell colSpan=\{10\}/);
+  assert.equal((cabecalho.match(/<TableHead(?:>|\s)/g) ?? []).length, 9);
+  assert.match(pagina, /<TableCell colSpan=\{9\}/);
 });
 
 test("exclusão de oferta preserva a página atual enquanto ela existir", async () => {
