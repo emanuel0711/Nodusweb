@@ -185,10 +185,10 @@ export function imagemQuadrada(url: string): string {
 }
 
 /**
- * Coluna P ("Sobrescrever lojas") vai sempre como "SIM", em todas as linhas,
- * por decisão do emanuel (2026-12-08). Antes era "Não".
+ * Coluna P ("Sobrescrever lojas") vai sempre como "Sim", em todas as linhas,
+ * por decisão do emanuel (2026-12-08; grafia "Sim" em 2026-12-11). Antes era "Não".
  */
-export const SOBRESCREVER_LOJAS_CLUBE = "SIM";
+export const SOBRESCREVER_LOJAS_CLUBE = "Sim";
 
 export const COLUNAS_DO_CLUBE = [
   "Nome",

@@ -1,6 +1,6 @@
 /**
  * Exportação do "Configurar arquivo do Clube": coluna P ("Sobrescrever lojas")
- * sempre "SIM", e o fluxo de geração com loading, trava contra clique duplo,
+ * sempre "Sim", e o fluxo de geração com loading, trava contra clique duplo,
  * aviso de sucesso e erro com o estado liberado para tentar de novo.
  */
 import assert from "node:assert/strict";
@@ -55,7 +55,7 @@ test('coluna P do arquivo do Clube é "Sobrescrever lojas"', () => {
   assert.equal(aba["P1"]!.v, "Sobrescrever lojas");
 });
 
-test('coluna P sai "SIM" em todas as linhas, para qualquer oferta', () => {
+test('coluna P sai "Sim" em todas as linhas, para qualquer oferta', () => {
   const ofertas = [
     oferta(),
     oferta({ name: "Coca-Cola 2L", unidade: "Unidade", codeType: "EAN", code: "7894900011517" }),
@@ -66,19 +66,19 @@ test('coluna P sai "SIM" em todas as linhas, para qualquer oferta', () => {
   for (let linha = 2; linha <= ofertas.length + 1; linha++) {
     const celula = aba[`P${linha}`] as XLSX.CellObject;
     assert.equal(celula.t, "s", `P${linha} é texto`);
-    assert.equal(celula.v, "SIM", `P${linha}`);
+    assert.equal(celula.v, "Sim", `P${linha}`);
   }
   const linhas = XLSX.utils.sheet_to_json<Record<string, unknown>>(aba);
-  assert.ok(linhas.every((l) => l["Sobrescrever lojas"] === "SIM"));
+  assert.ok(linhas.every((l) => l["Sobrescrever lojas"] === "Sim"));
   assert.ok(linhas.every((l) => l["Sobrescrever lojas"] !== "Não"));
   // As demais colunas fixas continuam como antes.
   assert.ok(linhas.every((l) => l["Check-In"] === "Não"));
   assert.ok(linhas.every((l) => l["Não exigir ativação no App"] === "Ativação automática"));
 });
 
-test("modal resume Sobrescrever lojas como SIM", async () => {
+test("modal resume Sobrescrever lojas como Sim", async () => {
   const pagina = await ler("src/routes/_authenticated/ofertas.tsx");
-  assert.match(pagina, /Sobrescrever lojas: <strong>SIM<\/strong>/);
+  assert.match(pagina, /Sobrescrever lojas: <strong>Sim<\/strong>/);
 });
 
 function controle() {
