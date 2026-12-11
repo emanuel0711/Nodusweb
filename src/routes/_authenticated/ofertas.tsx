@@ -842,7 +842,7 @@ function DialogExportacao({
             />
             <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
               Check-In: <strong>Não</strong> · Dias para resgate: <strong>1</strong> · App:{" "}
-              <strong>Não exigir ativação</strong> · Sobrescrever lojas: <strong>SIM</strong>
+              <strong>Não exigir ativação</strong> · Sobrescrever lojas: <strong>Sim</strong>
             </div>
           </fieldset>
         </div>
