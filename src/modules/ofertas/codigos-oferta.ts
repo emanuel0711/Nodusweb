@@ -1179,6 +1179,64 @@ function candidatosEmOutroTamanho(
     .slice(0, 25);
 }
 
+/** "t3min" = "t3" + "min": a palavra é a junção, em ordem, de 2+ partes. */
+function juncaoDePartes(palavra: string, partes: string[]): boolean {
+  const montar = (resto: string, usadas: number, inicio: number): boolean =>
+    !resto
+      ? usadas >= 2
+      : partes.some(
+          (parte, indice) =>
+            indice >= inicio &&
+            resto.startsWith(parte) &&
+            montar(resto.slice(parte.length), usadas + 1, indice + 1),
+        );
+  return montar(palavra, 0, 0);
+}
+
+/**
+ * Último recurso para revisão quando tipo, marca e medida batem e só o
+ * código da variante está escrito de outro jeito: a oferta separa ou lista
+ * as partes ("T3/T5 MIN", "T3 MIN") e o cadastro as junta ("T3MIN",
+ * "T5MIN"), ou o contrário. Cada palavra que sobra de um lado tem que ser a
+ * junção de palavras que sobram do outro. Os itens ficam desmarcados: a
+ * escolha é manual, como nas linhas "X E Y". Preço e estoque não decidem.
+ */
+function candidatosComVarianteEscritaDiferente(
+  nome: string,
+  catalogo: Produto[],
+  porQuilo: boolean,
+  excecoes: string[][],
+): Produto[] {
+  const procurados = tokensIdentidade(nome, false);
+  const tamanhos = medidas(nome);
+  if (!tamanhos.length || procurados.length < 3) return [];
+  return candidatosComTodosTokens(catalogo, procurados.slice(0, 2), false)
+    .filter((produto) => {
+      if (
+        !codigoProduto(produto, porQuilo) ||
+        excluido(produto, excecoes) ||
+        (ehKitOuCombo(produto.description) && !ehKitOuCombo(nome)) ||
+        !variantesCompativeis(nome, produto.description) ||
+        !vinhoCompativel(nome, produto.description) ||
+        !medidas(produto.description).length ||
+        !medidasCompativeis(tamanhos, produto.description)
+      )
+        return false;
+      const encontrados = tokensIdentidade(produto.description, false);
+      // Tipo e marca (as duas primeiras palavras) têm que estar no cadastro.
+      if (!procurados.slice(0, 2).every((token) => encontrados.includes(token))) return false;
+      const daOferta = procurados.filter((token) => !encontrados.includes(token));
+      const doCadastro = encontrados.filter((token) => !procurados.includes(token));
+      if (!daOferta.length || !doCadastro.length) return false;
+      return (
+        doCadastro.every((token) => juncaoDePartes(token, daOferta)) ||
+        daOferta.every((token) => juncaoDePartes(token, doCadastro))
+      );
+    })
+    .sort((a, b) => a.description.localeCompare(b.description))
+    .slice(0, 25);
+}
+
 /**
  * Itens mostrados na escolha manual. Esta busca mantém marca/tipo, medida e
  * unidade, mas não exige a mesma variedade. Assim variantes como zero,
@@ -1489,6 +1547,15 @@ export function selecionarCodigosOferta(
         ),
       ).values(),
     ];
+    const varianteEscritaDiferente = candidatosVisiveis.length
+      ? []
+      : candidatosComVarianteEscritaDiferente(nome, catalogo, porQuilo, excecoes);
+    if (varianteEscritaDiferente.length)
+      return pendente(
+        "Tipo, marca e tamanho batem, mas a variante está escrita de outro jeito no cadastro. Marque abaixo as que entram na oferta.",
+        varianteEscritaDiferente,
+        porQuilo,
+      );
     const outrosTamanhos = candidatosVisiveis.length
       ? []
       : candidatosEmOutroTamanho(nome, catalogo, porQuilo, excecoes);
