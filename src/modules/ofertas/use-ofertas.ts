@@ -31,7 +31,7 @@ import {
 
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
-import { precisaRevisao } from "./pendencias";
+import { NOTA_MINIMA, precisaRevisao } from "./pendencias";
 import { carregarEmPaginas } from "@/shared/paginacao";
 import type { LinhaPlanilha } from "@/modules/planilhas/campos";
 import type { LeituraPlanilha } from "@/modules/planilhas/planilha";
@@ -416,7 +416,6 @@ interface Rascunho {
   carrossel: string;
   ativarEm: string;
   inativarEm: string;
-  notaMinima: number;
 }
 
 function compactarOfertaParaRascunho(oferta: Oferta): Oferta {
@@ -551,7 +550,8 @@ export function useOfertas(usuarioId: string) {
       aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, rascunho?.ofertas ?? [])),
     ),
   );
-  const [notaMinima, setNotaMinima] = useState(rascunho?.notaMinima ?? 0.55);
+  // Fixa: rascunhos antigos com outra "Sensibilidade" salva passam a usar o padrão.
+  const notaMinima = NOTA_MINIMA;
   const [modalAberto, setModalAberto] = useState(false);
   const [gerandoPlanilha, setGerandoPlanilha] = useState(false);
   const exportacaoEmCurso = useRef(false);
@@ -592,14 +592,13 @@ export function useOfertas(usuarioId: string) {
           carrossel,
           ativarEm,
           inativarEm,
-          notaMinima,
         }),
       );
     };
     salvarPendente.current = salvar;
     const temporizador = window.setTimeout(salvar, 450);
     return () => window.clearTimeout(temporizador);
-  }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, notaMinima, escopo]);
+  }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, escopo]);
 
   useEffect(() => {
     const salvarAgora = () => salvarPendente.current?.();
@@ -1089,7 +1088,6 @@ export function useOfertas(usuarioId: string) {
     processando,
     ofertas,
     notaMinima,
-    setNotaMinima,
     nomeArquivo,
     precisamRevisao: ofertas.filter((item) => precisaRevisao(item, notaMinima)).length,
     alterar,

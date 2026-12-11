@@ -198,8 +198,6 @@ function BarraAcao({
   campoArquivo,
   processando,
   ofertas,
-  notaMinima,
-  setNotaMinima,
   nomeArquivo,
   precisamRevisao,
   limparOfertas,
@@ -231,18 +229,6 @@ function BarraAcao({
           )}{" "}
           Enviar planilha da semana
         </Button>
-        <div className="offers-sensitivity flex items-center gap-2 text-sm text-muted-foreground">
-          <span>Sensibilidade</span>
-          <Input
-            type="number"
-            min={0.3}
-            max={1}
-            step={0.05}
-            className="w-24"
-            value={notaMinima}
-            onChange={(e) => setNotaMinima(Number(e.target.value) || 0.55)}
-          />
-        </div>
         <Button
           variant="outline"
           disabled={!ofertas.length}
@@ -439,7 +425,6 @@ function TabelaOfertas({
               <TableHead>Img</TableHead>
               <TableHead>Nome</TableHead>
               <TableHead>Produto encontrado</TableHead>
-              <TableHead>Confiança</TableHead>
               <TableHead>Preço / Clube</TableHead>
               <TableHead>Limite</TableHead>
               <TableHead>Tipo de produto</TableHead>
@@ -451,7 +436,7 @@ function TabelaOfertas({
           <TableBody>
             {!ofertasVisiveis.length && (
               <TableRow>
-                <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                   Nenhuma oferta corresponde a este filtro.
                 </TableCell>
               </TableRow>
@@ -503,7 +488,6 @@ function TabelaOfertas({
                       <p className="mt-1 line-clamp-1 text-warn-foreground">{item.motivoRevisao}</p>
                     )}
                   </TableCell>
-                  <TableCell>{Math.round(item.nota * 100)}%</TableCell>
                   <TableCell>
                     {/* Normal em cima, Clube embaixo: duas linhas curtas, sem alargar a coluna. */}
                     <span className="block" title="Preço normal">
@@ -1219,7 +1203,6 @@ function DialogVisualizacao({
                 conferir={() => conferirCustoDaOferta(indice)}
               />
               <Info label="Produto encontrado" value={produtoEncontrado} />
-              <Info label="Confiança" value={`${Math.round(modalVisualizacao.nota * 100)}%`} />
               <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
               <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
               <Info label="Limite lido da planilha" value={modalVisualizacao.limiteBruto || "—"} />

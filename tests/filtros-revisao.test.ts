@@ -143,3 +143,15 @@ test("barra de revisão não tem o filtro Com pendência", async () => {
     /precisamRevisao: ofertas\.filter\(\(item\) => precisaRevisao\(item, notaMinima\)\)/,
   );
 });
+
+test("sensibilidade fixa em 0,55 e sem coluna Confiança na tela", async () => {
+  const { NOTA_MINIMA } = await import("../src/modules/ofertas/pendencias.ts");
+  assert.equal(NOTA_MINIMA, 0.55);
+  const pagina = await readFile(
+    new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const removido of ["Sensibilidade", "Confiança", "setNotaMinima"]) {
+    assert.equal(pagina.includes(removido), false, removido);
+  }
+});

@@ -6,7 +6,7 @@
  *
  * - `sem_imagem`: sem imagem.
  * - `sem_codigo`: nenhum código escolhido.
- * - `com_duvida`: motivo de revisão ou nota abaixo da sensibilidade. Pode
+ * - `com_duvida`: motivo de revisão ou nota abaixo de `NOTA_MINIMA`. Pode
  *   coincidir com "Sem código" (oferta sem marca com várias marcas no
  *   catálogo fica sem código e com dúvida).
  * - `sem_preco_clube`: sem preço promocional; bloqueia a exportação.
@@ -17,6 +17,13 @@
  * de exportação: só a correção da planilha ou a conferência do custo liberam.
  */
 import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofertas";
+
+/**
+ * Nota mínima do cruzamento para a oferta não cair em "Com dúvida" e contar
+ * como correspondida. Era o campo "Sensibilidade" da tela (padrão 0,55); o
+ * campo saiu da interface e o valor ficou fixo.
+ */
+export const NOTA_MINIMA = 0.55;
 
 export type MotivoPendencia =
   "sem_imagem" | "sem_codigo" | "com_duvida" | "sem_preco_clube" | "custo_acima";
