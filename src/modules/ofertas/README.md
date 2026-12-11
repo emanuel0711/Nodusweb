@@ -76,6 +76,8 @@ Casos reais que ficavam sem código porque a oferta e o ERP escrevem o mesmo pro
 - Leve/pague com rolos (`L32RL P30RL`) vale 32 unidades, como `L32 P30`.
 - `INTEGRAL` x `DESNATADO` nomeados nos dois lados nunca casam, também fora do leite (iogurte). Sem teor na oferta, nada muda.
 - Sem versão padrão (todas as descrições têm palavras a mais, como sabores), a mais curta sem estoque não ganha sozinha quando várias outras têm saldo: a linha vai para revisão. Com versão padrão de verdade, o item 15 continua valendo.
+- Palavra colada no cadastro (regra global, dez/2026): `BATATA CONG NEWBRAZ 2KG` acha `BATATA CONG RAPNEWBRAZ 2KG TRAD`. Só sem candidato exato, fora das linhas "X E Y": uma palavra da oferta com 5+ letras que não existe em nenhum item do catálogo e forma o fim de **uma única** palavra do catálogo com até 4 letras a mais (ou o contrário) é trocada por ela, e a seleção roda de novo com todas as regras. Só vale se essa nova seleção marcar códigos; senão, nada muda.
+- Carne base que o cadastro não escreve (regra global, dez/2026): `STEAK DE FRANGO NOBRE 100G` acha `EMPANADO STEAK NOBRE 100G`. Vale só para a carne do produto (`FRANGO`, `GALINHA`, `PERU`, `CHESTER`, `SUINO`, `PEIXE`, `TILAPIA`); aroma e sabor (`SABONETE MARCA LAVANDA 90G` x `SABONETE MARCA 90G`) continuam exigidos fora do Kg (item 16). Só sem candidato exato, fora das linhas "X E Y", com tipo e marca na oferta: a seleção roda de novo sem a carne e só é aceita se nenhum item da família (marca, tipo e medida) nomear sabor ou carne e o cadastro só acrescentar palavra de preparo (`EMPANADO`, `TEMPERADO`...). Família com sabores nomeados (`PIZZA X 460G CALABRESA`) continua em revisão. Testes: `tests/palavra-colada-e-sabor-omitido.test.ts`.
 
 ### Custo acima do preço Clube
 

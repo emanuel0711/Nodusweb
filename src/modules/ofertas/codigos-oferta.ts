@@ -323,6 +323,19 @@ const PREPAROS_DE_PRODUTO = new Set([
   "defumado",
 ]);
 const APRESENTACOES_DE_PRODUTO = new Set(["refil"]);
+/**
+ * Carne/proteína base do produto. O ERP às vezes a omite quando a marca só
+ * tem uma versão ("EMPANADO STEAK NOBRE 100G" é de frango).
+ */
+const PROTEINAS_BASE = new Set([
+  "frango",
+  "galinha",
+  "peru",
+  "chester",
+  "suino",
+  "peixe",
+  "tilapia",
+]);
 export type Variante =
   | "tradicional"
   | "zero"
@@ -1223,6 +1236,72 @@ function pendente(motivo: string, candidatos: Produto[] = [], porQuilo = false):
   };
 }
 
+/** Palavras de todos os itens do catálogo (as mesmas do índice de pesquisa). */
+function palavrasDoCatalogo(catalogo: Produto[]): Iterable<string> {
+  if (catalogo.length >= 300) return indiceDoCatalogo(catalogo).porToken.keys();
+  return new Set(catalogo.flatMap((produto) => tokensIdentidade(produto.description, false)));
+}
+
+/** Troca (ou tira) uma palavra inteira do nome, sem depender de acento ou caixa. */
+function trocarPalavra(nome: string, palavra: string, nova: string): string | null {
+  const semAcento = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const trocado = semAcento.replace(
+    new RegExp(`(?<![\\p{L}\\p{N}])${palavra}(?![\\p{L}\\p{N}])`, "giu"),
+    nova,
+  );
+  return trocado === semAcento ? null : trocado.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Marca ou linha grudada a outra palavra no cadastro ("NEWBRAZ" na oferta =
+ * "RAPNEWBRAZ" no ERP). Regra global: uma palavra da oferta com 5 letras ou
+ * mais que não existe em nenhum item do catálogo, e que forma o fim de uma
+ * única palavra do catálogo com até 4 letras a mais (ou o contrário), é
+ * trocada por essa palavra. O nome trocado passa por todas as regras de
+ * seleção; sem troca possível (ou com mais de uma), devolve `null`.
+ */
+function nomeComPalavraColada(
+  nome: string,
+  catalogo: Produto[],
+): { nome: string; trocas: string[] } | null {
+  const procurados = tokensIdentidade(nome, false).filter((token) => /^[a-z]{5,}$/.test(token));
+  if (!procurados.length) return null;
+  const doCatalogo = new Set(palavrasDoCatalogo(catalogo));
+  let resultado = nome;
+  const trocas: string[] = [];
+  for (const procurado of procurados) {
+    if (doCatalogo.has(procurado)) continue;
+    const coladas = [...doCatalogo].filter(
+      (palavra) =>
+        /^[a-z]{5,}$/.test(palavra) &&
+        palavra !== procurado &&
+        Math.abs(palavra.length - procurado.length) <= 4 &&
+        (palavra.endsWith(procurado) || procurado.endsWith(palavra)),
+    );
+    if (coladas.length !== 1) continue;
+    const trocado = trocarPalavra(resultado, procurado, coladas[0]!.toUpperCase());
+    if (!trocado) continue;
+    resultado = trocado;
+    trocas.push(`${procurado.toUpperCase()} = ${coladas[0]!.toUpperCase()}`);
+  }
+  return trocas.length ? { nome: resultado, trocas } : null;
+}
+
+/** Acrescenta um motivo aos itens incluídos de uma seleção. */
+function comMotivoDosIncluidos(selecao: SelecaoCodigos, motivo: string): SelecaoCodigos {
+  return {
+    ...selecao,
+    decisoesPorCodigo: Object.fromEntries(
+      Object.entries(selecao.decisoesPorCodigo ?? {}).map(([codigo, decisao]) => [
+        codigo,
+        decisao.status === "incluido"
+          ? { ...decisao, motivos: [...decisao.motivos, motivo] }
+          : decisao,
+      ]),
+    ),
+  };
+}
+
 /** Seleção exata por palavras normalizadas. Ambiguidades ficam visíveis para revisão. */
 export function selecionarCodigosOferta(
   nome: string,
@@ -1352,6 +1431,55 @@ export function selecionarCodigosOferta(
           },
         },
       };
+    }
+    // Fora das listas "X E Y" (sempre em revisão manual), duas tolerâncias
+    // globais. Ambas refazem a seleção com o nome ajustado, então valem todas
+    // as regras de marca, variante, medida, kit, fardo e estoque.
+    if (!/\be\b/.test(canonico)) {
+      // Palavra colada no cadastro: "BATATA CONG NEWBRAZ 2KG" acha
+      // "BATATA CONG RAPNEWBRAZ 2KG TRAD".
+      const colada = nomeComPalavraColada(nome, catalogo);
+      if (colada) {
+        const selecao = selecionarCodigosOferta(colada.nome, catalogo, porQuilo, excecoes, preco);
+        if (selecao.codigos.length)
+          return comMotivoDosIncluidos(
+            selecao,
+            `palavra da oferta colada a outra no cadastro: ${colada.trocas.join(", ")}`,
+          );
+      }
+      // Proteína base que o cadastro não escreve: "STEAK DE FRANGO NOBRE
+      // 100G" acha "EMPANADO STEAK NOBRE 100G". Só para a carne do produto
+      // (FRANGO, PEIXE...); aroma e sabor (LAVANDA, MORANGO) continuam
+      // exigidos fora do Kg (item 16). Só quando tipo, marca e medida bastam:
+      // nenhum item dessa família nomeia sabor ou carne (senão ela decide e
+      // fica em revisão) e o cadastro só acrescenta palavra de preparo
+      // (EMPANADO, TEMPERADO...).
+      const saboresDaOferta = tokens.filter((token) => PROTEINAS_BASE.has(token));
+      if (saboresDaOferta.length && tokens.length - saboresDaOferta.length >= 2) {
+        let semSabor: string | null = nome;
+        for (const sabor of saboresDaOferta)
+          semSabor = semSabor && trocarPalavra(semSabor, sabor, " ");
+        const selecao = semSabor
+          ? selecionarCodigosOferta(semSabor, catalogo, porQuilo, excecoes, preco)
+          : null;
+        const semSaborNomeado = (produto: Produto) =>
+          tokensIdentidade(produto.description, false).every(
+            (token) => !SABORES.has(token) && !PROTEINAS_BASE.has(token),
+          );
+        if (
+          selecao?.codigos.length &&
+          (selecao.candidatos ?? selecao.produtos).every(semSaborNomeado) &&
+          selecao.produtos.every((produto) =>
+            tokensIdentidade(produto.description, false)
+              .filter((token) => !tokens.includes(token))
+              .every((token) => PREPAROS_DE_PRODUTO.has(token)),
+          )
+        )
+          return comMotivoDosIncluidos(
+            selecao,
+            `carne da oferta sem equivalente no cadastro (nenhum item da família nomeia sabor ou carne): ${saboresDaOferta.join(", ")}`,
+          );
+      }
     }
     const variantesListadas = candidatosDasVariantesListadas(nome, catalogo, porQuilo, excecoes);
     const candidatosVisiveis = [
