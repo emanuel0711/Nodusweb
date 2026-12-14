@@ -44,7 +44,7 @@ test("gravarLocal não lança: avisa e devolve false quando o navegador recusa",
   assert.equal(erroDeCota(new Error("outro")), false);
 });
 
-test("podarMemorias: nada some na primeira vez, o que não aparece há 180 dias sai", () => {
+test("podarMemorias: nada some na primeira vez, o que não aparece há 150 dias sai", () => {
   const agora = Date.UTC(2026, 11, 14);
   const hoje = diaDe(agora);
   const memorias = {

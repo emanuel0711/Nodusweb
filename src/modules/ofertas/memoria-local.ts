@@ -9,7 +9,7 @@ type Gravavel = Pick<Storage, "setItem">;
 
 export const MEMORY_USAGE_KEY = "nodus:memoria-uso";
 /** Itens sem uso há mais que isso saem das memórias locais. */
-export const DIAS_RETENCAO_MEMORIA = 180;
+export const DIAS_RETENCAO_MEMORIA = 150;
 /** Teto de chaves lembradas (nomes de oferta) somando as três memórias. */
 export const LIMITE_CHAVES_MEMORIA = 5000;
 
@@ -76,7 +76,7 @@ export function diaDe(agoraMs: number): number {
 
 /**
  * Marca as chaves em uso hoje e remove das memórias as chaves sem uso há mais
- * de `dias` (padrão 180) e, se ainda passar do teto, as menos usadas. Chave
+ * de `dias` (padrão 150) e, se ainda passar do teto, as menos usadas. Chave
  * antiga sem registro de uso conta como usada hoje: nada some na primeira vez.
  */
 export function podarMemorias(

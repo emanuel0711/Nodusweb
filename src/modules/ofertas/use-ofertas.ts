@@ -144,7 +144,7 @@ function lerUsoMemoria(escopo: EscopoOfertas): UsoMemoria {
 
 /**
  * Registra o uso das memórias de imagem, revisão e custo pelas ofertas da
- * tela e remove o que não aparece há mais de 180 dias (ou passa do teto). A
+ * tela e remove o que não aparece há mais de 150 dias (ou passa do teto). A
  * memória de códigos (sincronizada com o servidor) não é tocada.
  */
 function manterMemoriasLocais(escopo: EscopoOfertas, ofertas: readonly Oferta[]) {
