@@ -55,6 +55,51 @@ jobs:
       - name: Compilar cliente, SSR e Nitro
         run: pnpm build
 
+  interface:
+    name: Testes de interface (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+          run_install: false
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+
+      - name: Autorizar build nativo do Sharp
+        run: pnpm config set --location=project --json allowBuilds '{"sharp":true}'
+
+      - name: Instalar dependências pelo lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Instalar o Chromium do Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Compila o app apontando para um Supabase falso e roda e2e/ no
+      # Chromium. Nenhum segredo é usado: o Supabase real nunca é chamado.
+      - name: Executar testes de interface
+        run: pnpm test:e2e
+
+      - name: Guardar relatório do Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-playwright
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   migracoes:
     name: Migrações num Postgres limpo
     runs-on: ubuntu-latest
