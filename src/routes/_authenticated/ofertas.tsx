@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { confirmar } from "@/components/confirmar";
+import { UsarNoCatalogo } from "@/components/UsarNoCatalogo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1228,16 +1229,22 @@ function DialogVisualizacao({
           </div>
         ) : modalVisualizacao ? (
           <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
-            <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
-              {modalVisualizacao.imagem ? (
-                <img
-                  src={modalVisualizacao.imagem}
-                  alt={modalVisualizacao.nome}
-                  className="max-h-52 w-full rounded-lg object-contain bg-white"
-                />
-              ) : (
-                <ImageIcon className="size-10 text-muted-foreground" />
-              )}
+            <div className="flex flex-col gap-2">
+              <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
+                {modalVisualizacao.imagem ? (
+                  <img
+                    src={modalVisualizacao.imagem}
+                    alt={modalVisualizacao.nome}
+                    className="max-h-52 w-full rounded-lg object-contain bg-white"
+                  />
+                ) : (
+                  <ImageIcon className="size-10 text-muted-foreground" />
+                )}
+              </div>
+              <UsarNoCatalogo
+                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${modalVisualizacao.imagem}`}
+                oferta={modalVisualizacao}
+              />
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               {modalVisualizacao.motivoRevisao && (
