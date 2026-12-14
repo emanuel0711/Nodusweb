@@ -47,6 +47,7 @@ import {
   type ConflitoCatalogo,
 } from "@/modules/catalogo/use-catalogo";
 import { LoadingState } from "@/components/LoadingState";
+import { confirmar } from "@/components/confirmar";
 
 export const Route = createFileRoute("/_authenticated/catalogo")({
   head: () => ({
@@ -434,9 +435,15 @@ function TabelaCatalogo({
                       variant="ghost"
                       size="icon"
                       aria-label={`Excluir ${produto.description}`}
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        if (confirm(`Excluir ${produto.description}?`)) excluir.mutate(produto.id);
+                        const confirmou = await confirmar({
+                          titulo: "Excluir produto?",
+                          descricao: produto.description,
+                          confirmar: "Excluir",
+                          destrutiva: true,
+                        });
+                        if (confirmou) excluir.mutate(produto.id);
                       }}
                     >
                       <Trash2 className="size-4 text-destructive" />

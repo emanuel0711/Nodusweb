@@ -15,6 +15,7 @@ import {
   type ResultadoTarefaExportacao,
 } from "./exportacao-clube";
 import { useCarrosseis } from "./use-carrosseis";
+import { MEMORY_USAGE_KEY, gravarLocal, podarMemorias, type UsoMemoria } from "./memoria-local";
 import { dataHoraParaClube } from "@/shared/data-hora";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -49,7 +50,8 @@ import {
   lembrarConferenciaDeCusto,
   type MemoriaCustos,
   conferirCusto,
-  conferirCustoNaPosicao,
+  conferirCustoPorId,
+  nomeExibido,
   camposLidosPeloLeitorAtual,
   ofertaParaExportar,
   renomearOferta,
@@ -124,6 +126,46 @@ function aplicarMemoriaRevisoes(escopo: EscopoOfertas, ofertas: Oferta[]): Ofert
       ? { ...oferta, revisadoManualmente: true }
       : oferta,
   );
+}
+
+function lerUsoMemoria(escopo: EscopoOfertas): UsoMemoria {
+  try {
+    const salvo = JSON.parse(escopo.local.getItem(MEMORY_USAGE_KEY) ?? "{}") as unknown;
+    if (!salvo || typeof salvo !== "object" || Array.isArray(salvo)) return {};
+    return Object.fromEntries(
+      Object.entries(salvo as Record<string, unknown>).filter(
+        ([, dia]) => typeof dia === "number" && Number.isFinite(dia),
+      ),
+    ) as UsoMemoria;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Registra o uso das memórias de imagem, revisão e custo pelas ofertas da
+ * tela e remove o que não aparece há mais de 180 dias (ou passa do teto). A
+ * memória de códigos (sincronizada com o servidor) não é tocada.
+ */
+function manterMemoriasLocais(escopo: EscopoOfertas, ofertas: readonly Oferta[]) {
+  const antes = {
+    imagens: lerMemoriaImagens(escopo),
+    revisoes: [...lerMemoriaRevisoes(escopo)],
+    custos: lerMemoriaCustos(escopo),
+    uso: lerUsoMemoria(escopo),
+  };
+  const depois = podarMemorias(
+    antes,
+    ofertas.map((oferta) => chaveBaseOferta(oferta.nome)),
+    Date.now(),
+  );
+  if (Object.keys(depois.imagens).length !== Object.keys(antes.imagens).length)
+    gravarLocal(escopo.local, MEMORY_IMAGES_KEY, JSON.stringify(depois.imagens));
+  if (depois.revisoes.length !== antes.revisoes.length)
+    gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify(depois.revisoes));
+  if (Object.keys(depois.custos).length !== Object.keys(antes.custos).length)
+    gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(depois.custos));
+  gravarLocal(escopo.local, MEMORY_USAGE_KEY, JSON.stringify(depois.uso));
 }
 
 function lerMemoriaImagens(escopo: EscopoOfertas): MemoriaImagens {
@@ -357,7 +399,7 @@ async function sincronizarMemoriaDoServidor(escopo: EscopoOfertas) {
       conflito: false,
     };
   }
-  escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
+  gravarLocal(escopo.local, MEMORY_KEY, JSON.stringify(memoria));
   if (encontrouConflito)
     toast.warning(
       "Há uma correção mais recente em outro computador. O item foi marcado para revisão.",
@@ -386,7 +428,7 @@ function confirmarMemoriaSincronizada(
       conflito: false,
     };
   }
-  escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
+  gravarLocal(escopo.local, MEMORY_KEY, JSON.stringify(memoria));
 }
 
 async function salvarMemoriaNoServidor(
@@ -568,6 +610,7 @@ export function useOfertas(usuarioId: string) {
 
   useEffect(() => {
     void sincronizarMemoriaDoServidor(escopo).catch(() => undefined);
+    manterMemoriasLocais(escopo, ofertasAtuais.current);
   }, [escopo]);
 
   // Gravação do rascunho com atraso curto, para não serializar a lista a cada
@@ -584,16 +627,22 @@ export function useOfertas(usuarioId: string) {
     }
     const salvar = () => {
       salvarPendente.current = null;
-      escopo.local.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          ofertas: ofertas.map(compactarOfertaParaRascunho),
-          nomeArquivo,
-          carrossel,
-          ativarEm,
-          inativarEm,
-        }),
-      );
+      const texto = JSON.stringify({
+        ofertas: ofertas.map(compactarOfertaParaRascunho),
+        nomeArquivo,
+        carrossel,
+        ativarEm,
+        inativarEm,
+      });
+      // Sem espaço no armazenamento do navegador, o rascunho fica ao menos
+      // nesta aba (sessionStorage) e a cópia antiga sai, para não ser
+      // reaberta no lugar da atual. O aviso aparece uma vez.
+      if (gravarLocal(escopo.local, STORAGE_KEY, texto)) {
+        escopo.sessao.removeItem(STORAGE_KEY);
+        return;
+      }
+      if (gravarLocal(escopo.sessao, STORAGE_KEY, texto, () => undefined))
+        escopo.local.removeItem(STORAGE_KEY);
     };
     salvarPendente.current = salvar;
     const temporizador = window.setTimeout(salvar, 450);
@@ -661,7 +710,7 @@ export function useOfertas(usuarioId: string) {
       pendente: true,
       conflito: false,
     };
-    escopo.local.setItem(MEMORY_KEY, JSON.stringify(memoria));
+    gravarLocal(escopo.local, MEMORY_KEY, JSON.stringify(memoria));
     const anterior = temporizadoresMemoria.current.get(chave);
     if (anterior) window.clearTimeout(anterior);
     temporizadoresMemoria.current.set(
@@ -697,8 +746,13 @@ export function useOfertas(usuarioId: string) {
     );
   }
 
-  function alterar(indice: number, mudancaPedida: Partial<Oferta>) {
-    const atual = ofertas[indice];
+  /**
+   * Edita a oferta `alvo`, achada pelo id na lista do momento (não pela
+   * posição): um recálculo em segundo plano ou uma mudança de agrupamento
+   * entre o clique e a gravação não faz a edição cair em outra linha.
+   */
+  function alterar(alvo: Oferta, mudancaPedida: Partial<Oferta>) {
+    const atual = acharOferta(ofertas, alvo);
     // Códigos novos numa oferta já confirmada voltam para revisão (decisão do
     // emanuel, 10/12/2026).
     const mudanca = atual ? mudancaComRevisao(atual, mudancaPedida) : mudancaPedida;
@@ -720,18 +774,20 @@ export function useOfertas(usuarioId: string) {
       const imagem = String(mudanca.imagem ?? "").trim();
       if (imagem) imagens[chave] = imagem;
       else delete imagens[chave];
-      escopo.local.setItem(MEMORY_IMAGES_KEY, JSON.stringify(imagens));
+      gravarLocal(escopo.local, MEMORY_IMAGES_KEY, JSON.stringify(imagens));
     }
     if (atual && Object.hasOwn(mudanca, "revisadoManualmente")) {
       const revisoes = lerMemoriaRevisoes(escopo);
       const chave = chaveBaseOferta(atual.nome);
       if (mudanca.revisadoManualmente) revisoes.add(chave);
       else revisoes.delete(chave);
-      escopo.local.setItem(MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
+      gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
     }
-    setOfertas((atual) =>
-      atual.map((oferta, i) => {
-        if (i !== indice) return oferta;
+    setOfertas((atuais) => {
+      const linha = acharOferta(atuais, atual ?? alvo);
+      if (!linha) return atuais;
+      return atuais.map((oferta) => {
+        if (oferta !== linha) return oferta;
         const mudou = Object.entries(mudanca).some(([campo, valor]) => {
           const anterior = oferta[campo as keyof Oferta];
           return Array.isArray(anterior) && Array.isArray(valor)
@@ -745,8 +801,8 @@ export function useOfertas(usuarioId: string) {
           ...(Object.hasOwn(mudanca, "codigos") ? { codigosEditados: true } : {}),
         };
         return alterada;
-      }),
-    );
+      });
+    });
   }
 
   async function alterarAgrupamento(alvo: Oferta, modo: ModoAgrupamento) {
@@ -808,18 +864,18 @@ export function useOfertas(usuarioId: string) {
 
   /**
    * Confirma que o custo acima do preço Clube foi conferido. Vale para os
-   * códigos e o preço atuais; se mudarem, o aviso volta. Recebe a posição da
-   * oferta na lista (o modal guarda uma cópia, que não serve para achar a
-   * oferta por identidade).
+   * códigos e o preço atuais; se mudarem, o aviso volta. Acha a oferta pelo
+   * id (o modal guarda uma cópia, que não serve para achar por identidade).
    */
-  function conferirCustoDaOferta(indice: number) {
-    const atual = ofertas[indice];
+  function conferirCustoDaOferta(alvo: Oferta) {
+    const atual = acharOferta(ofertas, alvo);
     if (!atual) return;
-    escopo.local.setItem(
+    gravarLocal(
+      escopo.local,
       MEMORY_COSTS_KEY,
       JSON.stringify(lembrarConferenciaDeCusto(lerMemoriaCustos(escopo), atual)),
     );
-    setOfertas((atuais) => conferirCustoNaPosicao(atuais, indice));
+    setOfertas((atuais) => conferirCustoPorId(atuais, atual));
     setModalVisualizacao((aberta) => (aberta ? conferirCusto(aberta) : aberta));
   }
 
@@ -946,6 +1002,7 @@ export function useOfertas(usuarioId: string) {
 
       setOfertas(finais);
       setNomeArquivo(arquivo.name);
+      manterMemoriasLocais(escopo, finais);
       const correspondidas = finais.filter(
         (item) => item.nota >= notaMinima && item.codigos.length > 0,
       ).length;
@@ -988,8 +1045,36 @@ export function useOfertas(usuarioId: string) {
     }
   }
 
-  function remover(indice: number) {
-    setOfertas((atuais) => atuais.filter((_, i) => i !== indice));
+  /**
+   * Remove a linha na hora e oferece "Desfazer": a linha volta na mesma
+   * posição (ou no fim, se a lista mudou muito), com as mesmas marcações.
+   */
+  function remover(alvo: Oferta) {
+    const linha = acharOferta(ofertas, alvo);
+    if (!linha) return;
+    const posicao = ofertas.indexOf(linha);
+    const vizinhaAnterior = posicao > 0 ? ofertas[posicao - 1] : undefined;
+    setOfertas((atuais) => {
+      const atual = acharOferta(atuais, linha);
+      return atual ? atuais.filter((oferta) => oferta !== atual) : atuais;
+    });
+    setModalVisualizacao((aberta) => (aberta && acharOferta([linha], aberta) ? null : aberta));
+    toast("Item removido", {
+      description: nomeExibido(linha),
+      duration: 8_000,
+      action: {
+        label: "Desfazer",
+        onClick: () =>
+          setOfertas((atuais) => {
+            if (acharOferta(atuais, linha)) return atuais;
+            const depoisDe = vizinhaAnterior ? acharOferta(atuais, vizinhaAnterior) : undefined;
+            const indice = depoisDe
+              ? atuais.indexOf(depoisDe) + 1
+              : Math.min(posicao, atuais.length);
+            return [...atuais.slice(0, indice), linha, ...atuais.slice(indice)];
+          }),
+      },
+    });
   }
 
   function limparOfertas() {

@@ -273,7 +273,8 @@ function AuthPage() {
                     placeholder="••••••••"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres.
+                    Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres, com letras maiúsculas e
+                    minúsculas, números e símbolos.
                   </p>
                 </div>
                 <Button
