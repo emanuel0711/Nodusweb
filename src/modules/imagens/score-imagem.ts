@@ -52,12 +52,7 @@ function pontosFonte(candidato: CandidatoImagemServidor): number {
 
   const fontes: Record<string, number> = {
     cosmos: 15,
-    ean_pictures: 14,
     zaffari: 13,
-    carrefour: 13,
-    upcitemdb: candidato.eanExato ? 12 : 8,
-    upcitemdb_text: 7,
-    google_images: 5,
   };
 
   return fontes[candidato.source] ?? 3;

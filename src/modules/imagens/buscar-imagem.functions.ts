@@ -6,7 +6,7 @@ import {
 import { buscarCandidatosFabricante } from "./busca-fabricantes.functions";
 import { buscarCandidatosWeb } from "./busca-web-imagens.functions";
 import { recalcularScoreImagem } from "./score-imagem";
-import { candidatoElegivelAprovacaoAutomatica } from "./identidade-imagem";
+import { aprovavelAutomaticamente } from "./aprovacao-automatica";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -20,15 +20,6 @@ const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX_ITENS = 300;
 const MIN_CANDIDATOS_ANTES_FALLBACK = 2;
 
-const DOMINIOS_CONFIAVEIS_VARIAVEIS = [
-  "zaffari.com.br",
-  "zaffari.vtexassets.com",
-  "carrefour.com.br",
-  "mercado.carrefour.com.br",
-  "paodeacucar.com",
-  "paodeacucar.vtexassets.com",
-];
-
 type ArgumentosBuscaImagem = {
   signal?: AbortSignal;
   data: {
@@ -41,6 +32,11 @@ type ArgumentosBuscaImagem = {
 type ResultadoBuscaBase = Awaited<ReturnType<typeof buscarCandidatosImagemBase>>;
 type ResultadoBusca = Omit<ResultadoBuscaBase, "observabilidade"> & {
   candidatos: CandidatoImagemServidor[];
+  /**
+   * Algum site respondeu 429/503 mesmo após novas tentativas. Sem candidato
+   * aprovável, a fila trata o produto como falha temporária (volta a pending).
+   */
+  falhaTransitoria: boolean;
   observabilidade: {
     pipeline: ResumoObservabilidadeImagem;
     etapas: ResumoObservabilidadeImagem[];
@@ -62,7 +58,7 @@ function registrarResultadoEtapa(
 ): void {
   medidor.registrarCandidatos(etapa, candidatos.length);
   for (const candidato of candidatos)
-    medidor.registrarValido(etapa, candidatoElegivelAprovacaoAutomatica(candidato, 50));
+    medidor.registrarValido(etapa, aprovavelAutomaticamente(candidato, 50));
 }
 
 function avaliarCandidatos(
@@ -143,26 +139,6 @@ function salvarCache(chave: string, resultado: ResultadoBusca) {
   });
 }
 
-function dominioConfiavel(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return DOMINIOS_CONFIAVEIS_VARIAVEIS.some(
-      (dominio) => host === dominio || host.endsWith(`.${dominio}`),
-    );
-  } catch {
-    return false;
-  }
-}
-
-function filtrarPrincipaisParaProdutoVariavel(
-  candidatos: CandidatoImagemServidor[],
-): CandidatoImagemServidor[] {
-  return candidatos.filter((candidato) => {
-    if (candidato.source !== "google_images") return true;
-    return dominioConfiavel(candidato.url);
-  });
-}
-
 function mesclarCandidatos(
   principais: CandidatoImagemServidor[],
   adicionais: CandidatoImagemServidor[],
@@ -191,11 +167,8 @@ async function executarBusca(
   argumentos.signal?.throwIfAborted();
   const tipoProduto: TipoProdutoImagem = resultado.tipoProduto ?? "industrializado";
 
-  let candidatos =
-    tipoProduto === "variavel"
-      ? filtrarPrincipaisParaProdutoVariavel(resultado.candidatos)
-      : resultado.candidatos;
-  candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+  let falhaTransitoria = resultado.falhaTransitoria;
+  let candidatos = avaliarCandidatos(resultado.candidatos, argumentos.data.descricao, tipoProduto);
   registrarResultadoEtapa(medidor, "base", candidatos);
   let estagiosFallback = 0;
 
@@ -214,6 +187,7 @@ async function executarBusca(
     });
 
     resultadosEtapas.push(fabricante);
+    falhaTransitoria ||= fabricante.falhaTransitoria;
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, fabricante.candidatos);
     candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
@@ -234,6 +208,7 @@ async function executarBusca(
     });
 
     resultadosEtapas.push(varejistas);
+    falhaTransitoria ||= varejistas.falhaTransitoria;
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, varejistas.candidatos);
     candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
@@ -244,7 +219,7 @@ async function executarBusca(
     .map((candidato) => recalcularScoreImagem(candidato, argumentos.data.descricao, tipoProduto))
     .sort((a, b) => prioridadeIdentidade(b) - prioridadeIdentidade(a) || b.score - a.score)
     .slice(0, 5);
-  if (candidatosFinais.some((candidato) => candidatoElegivelAprovacaoAutomatica(candidato, 50)))
+  if (candidatosFinais.some((candidato) => aprovavelAutomaticamente(candidato, 50)))
     medidor.registrarAprovavel();
   const pipeline = medidor.finalizar({
     tipoProduto,
@@ -257,6 +232,7 @@ async function executarBusca(
   return {
     ...resultado,
     candidatos: candidatosFinais,
+    falhaTransitoria,
     observabilidade: pipeline
       ? { pipeline, etapas: observabilidadeDasEtapas(resultadosEtapas) }
       : null,
@@ -266,8 +242,9 @@ async function executarBusca(
 /**
  * Ponto único usado pela interface para pesquisar imagens.
  *
- * Ordem de descoberta: bases por GTIN, site oficial do fabricante quando a
- * marca é reconhecida e, por último, catálogos de varejistas confiáveis.
+ * Ordem de descoberta: Cosmos por GTIN, site oficial do fabricante quando a
+ * marca é reconhecida e, por último, o catálogo VTEX do Zaffari. Resultado
+ * com falha temporária (429/503) não entra no cache.
  */
 export async function buscarCandidatosImagem(
   argumentos: ArgumentosBuscaImagem,
@@ -283,7 +260,7 @@ export async function buscarCandidatosImagem(
     const medidor = criarMedidorBuscaImagem({ buscaId, etapa: "pipeline" });
     const resultado = await executarBusca(argumentos, buscaId, medidor);
     argumentos.signal.throwIfAborted();
-    salvarCache(chave, resultado);
+    if (!resultado.falhaTransitoria) salvarCache(chave, resultado);
     return resultado;
   }
 
@@ -296,7 +273,7 @@ export async function buscarCandidatosImagem(
   const medidor = criarMedidorBuscaImagem({ buscaId, etapa: "pipeline" });
   const promessa = executarBusca(argumentos, buscaId, medidor)
     .then((resultado) => {
-      salvarCache(chave, resultado);
+      if (!resultado.falhaTransitoria) salvarCache(chave, resultado);
       return resultado;
     })
     .finally(() => {

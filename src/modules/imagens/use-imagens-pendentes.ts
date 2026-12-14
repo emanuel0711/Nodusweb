@@ -9,10 +9,13 @@ import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
 } from "@/modules/imagens/buscar-imagem.functions";
-import { candidatoElegivelAprovacaoAutomatica } from "@/modules/imagens/identidade-imagem";
+import {
+  CONCORRENCIA_FILA_IMAGENS,
+  decidirResultadoBusca,
+} from "@/modules/imagens/aprovacao-automatica";
 import type { Json } from "@/integrations/supabase/types";
 
-const CONCORRENCIA = 12;
+const CONCORRENCIA = CONCORRENCIA_FILA_IMAGENS;
 const LIMITE_POR_EXECUCAO = 250;
 const RETENTATIVA_APOS_MS = 15 * 60 * 1000;
 const VERSAO_BUSCA = 4;
@@ -167,6 +170,20 @@ async function carregarCandidatos(productIds: string[]): Promise<CandidatoPersis
   return paginas.flat();
 }
 
+/** Endereços já rejeitados para o produto: nunca voltam a ser aprovados sozinhos. */
+async function carregarUrlsRejeitadas(
+  productId: string,
+  cliente: ClienteOperacao | typeof supabase = supabase,
+): Promise<Set<string>> {
+  const { data, error } = await cliente
+    .from("image_candidates")
+    .select("url")
+    .eq("product_id", productId)
+    .eq("status", "rejected");
+  if (error) throw error;
+  return new Set((data ?? []).map((linha) => linha.url));
+}
+
 async function atualizarProduto(
   id: string,
   dados: Partial<
@@ -318,7 +335,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
             if (claimed.error) throw claimed.error;
             if (!claimed.data?.length) continue;
             signal.throwIfAborted();
-            const { candidatos: achados } = await buscarCandidatosImagem({
+            const { candidatos: achados, falhaTransitoria } = await buscarCandidatosImagem({
               signal,
               data: {
                 ean: produto.ean ?? "",
@@ -328,11 +345,29 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
             });
 
             signal.throwIfAborted();
-            const melhor = achados.find((candidato) =>
-              candidatoElegivelAprovacaoAutomatica(candidato, PONTUACAO_MINIMA_APROVACAO),
+            const rejeitadas = await carregarUrlsRejeitadas(produto.id, cliente);
+            const decisao = decidirResultadoBusca(
+              achados,
+              falhaTransitoria,
+              PONTUACAO_MINIMA_APROVACAO,
+              rejeitadas,
             );
 
-            if (melhor) {
+            if (decisao.tipo === "tentar_depois") {
+              // Site respondeu 429/503 mesmo após novas tentativas: não é
+              // "sem resultado". Volta para pending e respeita o cooldown.
+              await atualizarProduto(
+                produto.id,
+                {
+                  image_status: "pending",
+                  image_last_checked_at: new Date().toISOString(),
+                  image_search_version: VERSAO_BUSCA,
+                },
+                cliente,
+                agora,
+              );
+            } else if (decisao.tipo === "aprovar") {
+              const melhor = decisao.candidato;
               await persistirCandidatos(produto, achados, cliente);
               await atualizarProduto(
                 produto.id,
@@ -357,7 +392,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
 
               if (erroAprovacao) throw erroAprovacao;
               setEncontrados((valor) => valor + 1);
-            } else if (achados.length) {
+            } else if (decisao.tipo === "revisar") {
               await persistirCandidatos(produto, achados, cliente);
               await atualizarProduto(
                 produto.id,
