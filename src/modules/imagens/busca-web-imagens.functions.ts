@@ -1,7 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
-import { baixarRespostaLimitada } from "./download-limitado";
-import { abrirImagemSegura, ACCEPT_IMAGEM } from "./formato-imagem";
-import { urlExternaPermitida } from "@/shared/url-externa";
+import { analisarImagem } from "./analise-imagem";
+import { requisitarExterno } from "./requisicao-externa";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -33,10 +32,6 @@ const FONTES = [
   {
     source: "zaffari",
     baseUrl: "https://www.zaffari.com.br",
-  },
-  {
-    source: "carrefour",
-    baseUrl: "https://mercado.carrefour.com.br",
   },
 ] as const;
 
@@ -70,24 +65,24 @@ function limparDescricao(descricao: string): string {
     .trim();
 }
 
-function fetchComTimeout(
+type EstadoBusca = { falhaTransitoria: boolean };
+
+async function fetchComTimeout(
   url: string,
+  estado: EstadoBusca,
   init?: RequestInit,
   medidor?: MedidorBuscaImagem,
   fonte?: string,
 ): Promise<Response | null> {
-  return baixarRespostaLimitada(
-    url,
-    TIMEOUT_MS,
-    MAX_BYTES,
-    {
-      ...init,
-      signal: getRequest().signal,
-    },
-    medidor?.observarDownload(url, fonte),
-    // SSRF: recusa destinos internos, inclusive após redirecionamento.
-    { validarUrl: urlExternaPermitida },
-  );
+  const { resposta, transitoria } = await requisitarExterno(url, {
+    timeoutMs: TIMEOUT_MS,
+    maxBytes: MAX_BYTES,
+    init: { ...init, signal: getRequest().signal },
+    medidor,
+    fonte,
+  });
+  if (transitoria) estado.falhaTransitoria = true;
+  return resposta;
 }
 
 function palavras(texto: string): string[] {
@@ -108,6 +103,7 @@ async function consultarVtex(
   baseUrl: string,
   termo: string,
   fonte: string,
+  estado: EstadoBusca,
   medidor?: MedidorBuscaImagem,
 ): Promise<ProdutoVtex[]> {
   const consultas = [
@@ -118,6 +114,7 @@ async function consultarVtex(
   for (const url of consultas) {
     const resposta = await fetchComTimeout(
       url,
+      estado,
       {
         headers: {
           Accept: "application/json",
@@ -144,11 +141,12 @@ async function consultarVtex(
 
 async function buscarCatalogos(
   termo: string,
+  estado: EstadoBusca,
   medidor?: MedidorBuscaImagem,
 ): Promise<CandidatoCatalogo[]> {
   const resultados = await Promise.all(
     FONTES.map(async ({ source, baseUrl }) => {
-      const produtos = await consultarVtex(baseUrl, termo, source, medidor);
+      const produtos = await consultarVtex(baseUrl, termo, source, estado, medidor);
       const candidatos: CandidatoCatalogo[] = [];
 
       for (const produto of produtos) {
@@ -193,86 +191,9 @@ async function buscarCatalogos(
   return candidatos;
 }
 
-async function analisarImagem(
-  url: string,
-  medidor?: MedidorBuscaImagem,
-  fonte?: string,
-): Promise<{
-  analise: { width: number; height: number; backgroundScore: number } | null;
-  motivo: string | null;
-}> {
-  const resposta = await fetchComTimeout(
-    url,
-    {
-      headers: {
-        Accept: ACCEPT_IMAGEM,
-        "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
-      },
-    },
-    medidor,
-    fonte,
-  );
-
-  if (!resposta) return { analise: null, motivo: "rede_ou_timeout" };
-  if (!resposta.ok) return { analise: null, motivo: `http_${resposta.status}` };
-
-  const tamanho = Number(resposta.headers.get("content-length") ?? 0);
-  if (tamanho > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
-
-  const buffer = Buffer.from(await resposta.arrayBuffer());
-  if (!buffer.length) return { analise: null, motivo: "arquivo_vazio" };
-  if (buffer.length > MAX_BYTES) return { analise: null, motivo: "arquivo_muito_grande" };
-
-  try {
-    // Só JPEG, PNG e WebP chegam ao sharp, com limite de pixels.
-    const aberta = await abrirImagemSegura(buffer);
-    if (aberta.motivo !== null) return { analise: null, motivo: aberta.motivo };
-    const { imagem, metadata } = aberta;
-    const width = metadata.width ?? 0;
-    const height = metadata.height ?? 0;
-    if (width < 160 || height < 160) return { analise: null, motivo: "resolucao_baixa" };
-
-    const { data, info } = await imagem
-      .resize(48, 48, { fit: "fill" })
-      .removeAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-
-    let borda = 0;
-    let claros = 0;
-    const margem = 6;
-
-    for (let y = 0; y < info.height; y += 1) {
-      for (let x = 0; x < info.width; x += 1) {
-        const naBorda =
-          x < margem || x >= info.width - margem || y < margem || y >= info.height - margem;
-        if (!naBorda) continue;
-
-        borda += 1;
-        const offset = (y * info.width + x) * info.channels;
-        const r = data[offset] ?? 0;
-        const g = data[offset + 1] ?? 0;
-        const b = data[offset + 2] ?? 0;
-
-        if (r >= 235 && g >= 235 && b >= 235) claros += 1;
-      }
-    }
-
-    return {
-      analise: {
-        width,
-        height,
-        backgroundScore: borda ? Number((claros / borda).toFixed(4)) : 0,
-      },
-      motivo: null,
-    };
-  } catch {
-    return { analise: null, motivo: "sharp_ou_formato_invalido" };
-  }
-}
-
 async function analisarComConcorrencia(
   candidatos: CandidatoCatalogo[],
+  estado: EstadoBusca,
   medidor?: MedidorBuscaImagem,
 ): Promise<CandidatoImagemServidor[]> {
   const resultados: CandidatoImagemServidor[] = [];
@@ -281,9 +202,16 @@ async function analisarComConcorrencia(
   async function trabalhador() {
     while (indice < candidatos.length && resultados.length < MAX_VALIDOS) {
       const candidato = candidatos[indice++]!;
-      const resultado = await analisarImagem(candidato.url, medidor, candidato.source);
+      const resultado = await analisarImagem(candidato.url, {
+        timeoutMs: TIMEOUT_MS,
+        maxBytes: MAX_BYTES,
+        signal: getRequest().signal,
+        medidor,
+        fonte: candidato.source,
+      });
       if (!resultado.analise) {
-        medidor?.registrarRejeicao(candidato.source, resultado.motivo ?? "desconhecido");
+        if (resultado.transitoria) estado.falhaTransitoria = true;
+        medidor?.registrarRejeicao(candidato.source, resultado.motivo);
         continue;
       }
       const analise = resultado.analise;
@@ -327,12 +255,14 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
       });
       return {
         candidatos: [] as CandidatoImagemServidor[],
+        falhaTransitoria: false,
         ...(observabilidade ? { observabilidade } : {}),
       };
     }
 
-    const candidatosCatalogo = await buscarCatalogos(termoBase, medidor);
-    const candidatos = await analisarComConcorrencia(candidatosCatalogo, medidor);
+    const estado: EstadoBusca = { falhaTransitoria: false };
+    const candidatosCatalogo = await buscarCatalogos(termoBase, estado, medidor);
+    const candidatos = await analisarComConcorrencia(candidatosCatalogo, estado, medidor);
 
     const observabilidade = medidor.finalizar({
       chaveBusca: "descricao",
@@ -342,6 +272,7 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
     });
     return {
       candidatos,
+      falhaTransitoria: estado.falhaTransitoria,
       ...(observabilidade ? { observabilidade } : {}),
     };
   });
