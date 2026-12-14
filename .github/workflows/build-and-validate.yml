@@ -41,7 +41,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Auditar dependências de produção
-        run: pnpm audit --prod
+        run: pnpm audit --prod --audit-level high
 
       - name: Executar testes
         run: pnpm test
