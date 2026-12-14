@@ -15,6 +15,8 @@ import type { CandidatoImagemServidor } from "./busca-imagens.functions";
 
 const entrada = z.object({
   descricao: z.string().min(2).max(220),
+  /** Consultas prontas (`consultasImagem`), da mais completa para a mais curta. */
+  consultas: z.array(z.string().min(2).max(160)).max(2).optional(),
   categoria: z.string().max(120).nullable().optional(),
   observabilidadeId: z.string().max(80).optional(),
 });
@@ -246,8 +248,10 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
       buscaId: data.observabilidadeId ?? criarIdObservabilidadeImagem(),
       etapa: "varejistas",
     });
-    const termoBase = limparDescricao(data.descricao);
-    if (!termoBase) {
+    const termos = (
+      data.consultas?.length ? data.consultas : [limparDescricao(data.descricao)]
+    ).filter(Boolean);
+    if (!termos.length) {
       const observabilidade = medidor.finalizar({
         chaveBusca: "descricao",
         candidatosFinais: 0,
@@ -261,7 +265,12 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
     }
 
     const estado: EstadoBusca = { falhaTransitoria: false };
-    const candidatosCatalogo = await buscarCatalogos(termoBase, estado, medidor);
+    // A consulta curta (tipo + marca) só roda quando a completa não acha nada.
+    let candidatosCatalogo: CandidatoCatalogo[] = [];
+    for (const termo of termos) {
+      candidatosCatalogo = await buscarCatalogos(termo, estado, medidor);
+      if (candidatosCatalogo.length) break;
+    }
     const candidatos = await analisarComConcorrencia(candidatosCatalogo, estado, medidor);
 
     const observabilidade = medidor.finalizar({

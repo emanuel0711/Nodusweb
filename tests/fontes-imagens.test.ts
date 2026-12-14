@@ -164,3 +164,35 @@ test("análise única recusa SVG mesmo com extensão de imagem", async () => {
   });
   assert.equal(resultado.motivo, "formato_nao_permitido");
 });
+
+test("varejistas: consulta curta (tipo + marca) só roda quando a completa não acha nada", async () => {
+  const consultas: string[] = [];
+  simular((url) => {
+    if (url.includes("/api/catalog_system/")) {
+      const termo = decodeURIComponent(url.split(/search[/?](?:ft=)?/)[1] ?? "");
+      consultas.push(termo);
+      if (termo !== "shampoo pretos seda") return Response.json([]);
+      return Response.json([
+        {
+          productName: "Shampoo Seda Pretos Luminosos 325ml",
+          items: [
+            { images: [{ imageUrl: "https://zaffari.vteximg.com.br/arquivos/ids/2/s.jpg" }] },
+          ],
+        },
+      ]);
+    }
+    if (url.includes("vteximg")) return png(grande);
+    return new Response("", { status: 404 });
+  });
+  const resultado = await buscarCandidatosWeb({
+    data: {
+      descricao: "SH SEDA 325ML PRETOS LUMINOSOS",
+      consultas: ["shampoo seda pretos luminosos", "shampoo pretos seda"],
+    },
+  });
+  assert.deepEqual(
+    [...new Set(consultas)],
+    ["shampoo seda pretos luminosos", "shampoo pretos seda"],
+  );
+  assert.equal(resultado.candidatos[0]?.titulo, "Shampoo Seda Pretos Luminosos 325ml");
+});
