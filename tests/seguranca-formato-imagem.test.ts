@@ -95,14 +95,23 @@ test("imagem acima do limite de pixels é recusada pelo sharp", async () => {
   }, /pixel limit/i);
 });
 
-test("as três buscas passam pela abertura segura e pedem só formatos aceitos", async () => {
+test("as três buscas usam só a análise única, que passa pela abertura segura", async () => {
   assert.doesNotMatch(ACCEPT_IMAGEM, /avif|svg|\*\/\*/);
+  const analise = await readFile(
+    new URL("../src/modules/imagens/analise-imagem.ts", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(analise, /\bsharp\(/);
+  assert.doesNotMatch(analise, /from "sharp"/);
+  assert.match(analise, /abrirImagemSegura\(buffer\)/);
+  assert.match(analise, /Accept: ACCEPT_IMAGEM/);
+  assert.doesNotMatch(analise, /image\/avif/);
   for (const caminho of BUSCAS) {
     const codigo = await readFile(new URL(`../${caminho}`, import.meta.url), "utf8");
     assert.doesNotMatch(codigo, /\bsharp\(/, caminho);
     assert.doesNotMatch(codigo, /from "sharp"/, caminho);
-    assert.match(codigo, /abrirImagemSegura\(buffer\)/, caminho);
-    assert.match(codigo, /Accept: ACCEPT_IMAGEM/, caminho);
+    assert.doesNotMatch(codigo, /baixarRespostaLimitada|\bfetch\(/, caminho);
+    assert.match(codigo, /from "\.\/analise-imagem"/, caminho);
     assert.doesNotMatch(codigo, /image\/avif/, caminho);
   }
 });

@@ -26,12 +26,7 @@ function formatarOrigem(origem: string): string {
 
   const nomes: Record<string, string> = {
     cosmos: "Cosmos",
-    ean_pictures: "EAN Pictures",
-    upcitemdb: "UPC Item DB",
-    upcitemdb_text: "UPC Item DB · texto",
-    google_images: "Google Imagens",
     zaffari: "Zaffari",
-    carrefour: "Carrefour",
   };
 
   return nomes[origem] ?? origem;

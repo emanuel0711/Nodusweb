@@ -75,6 +75,44 @@ test("remove uma linha e desfaz a remoção", async ({ page }) => {
   await expect(page.locator("tbody tr").nth(1)).toContainText("FEIJAO BETA 1KG");
 });
 
+test("a lixeira fica numa coluna estreita e só o botão remove", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await enviarPlanilha(page);
+
+  const larguras = await page
+    .locator("thead th")
+    .evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().width)));
+  const [codigos = 0, url = 0, lixeira = Infinity] = larguras.slice(-3);
+  expect(lixeira).toBeLessThanOrEqual(60);
+  expect(codigos).toBeGreaterThan(lixeira * 1.5);
+  expect(url).toBeGreaterThan(codigos);
+  // "Tipo de produto" e os demais cabeçalhos cabem numa linha só.
+  const tipo = page.locator("thead th").filter({ hasText: "Tipo de produto" });
+  const linhasDoTipo = await tipo.evaluate((th) => {
+    const faixa = document.createRange();
+    faixa.selectNodeContents(th);
+    return new Set([...faixa.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(linhasDoTipo).toBe(1);
+
+  const celula = linha(page, "FEIJAO BETA 1KG").locator("td").last();
+  const botao = celula.getByRole("button", { name: "Remover item" });
+  const caixaBotao = await botao.boundingBox();
+  const caixaCelula = await celula.boundingBox();
+  expect(caixaBotao!.width).toBeLessThanOrEqual(40);
+  expect(caixaBotao!.height).toBeLessThanOrEqual(40);
+
+  // Clicar na borda da célula, fora do botão, não remove a linha.
+  await celula.click({ position: { x: 2, y: 2 } });
+  await celula.click({ position: { x: caixaCelula!.width - 2, y: caixaCelula!.height - 2 } });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Desfazer" })).toHaveCount(0);
+
+  await botao.click();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+});
+
 test("o rascunho e as revisões sobrevivem ao recarregar a página", async ({ page }) => {
   await enviarPlanilha(page);
   const modal = await abrirOferta(page, "OLEO GAMA SOJA 900ML");

@@ -14,23 +14,9 @@ Use `CORRECT` para correspondência exata, `ACCEPTABLE` para uma representação
 
 Não inclua tokens, identificadores de usuário ou outros dados de conta. O arquivo não deve ser usado para alterar dados de produção.
 
-## Experimento de timeout da EAN Pictures
+## Experimento de timeout da EAN Pictures (histórico)
 
-`benchmark-timeout-atual.json` registra a repetição com o orçamento geral de seis segundos. `benchmark-timeout-experimental.json` registra a mesma amostra com orçamento específico de um segundo e meio. `relatorio-timeout-ean-pictures.json` contém a comparação calculada, inclusive cobertura, candidatos, tempos e comportamento de rate limit.
-
-As execuções ocorreram sequencialmente na mesma máquina e rede, mas as fontes externas são dinâmicas. Por isso, diferenças isoladas de candidato não são atribuídas automaticamente ao timeout. Todos os rótulos humanos permanecem `UNVERIFIED`.
-
-O experimento preservou a fonte, a ordem, o score e as regras de aceitação. A decisão técnica foi manter o timeout específico e continuar investigando os outros gargalos. Não foi implementado retorno antecipado após Cosmos nem interrupção da Zaffari após o primeiro rate limit, pois ambos poderiam ocultar candidatos úteis.
-
-Para repetir a coleta em ambiente isolado de diagnóstico, execute o benchmark em processos separados e depois gere a comparação:
-
-```sh
-node --import ./tests/register.mjs ./scripts/benchmark-timeout-ean-pictures.mjs atual ./docs/avaliacoes/imagens/benchmark-timeout-atual.json
-NODUS_EAN_PICTURES_TIMEOUT_MS=1500 node --import ./tests/register.mjs ./scripts/benchmark-timeout-ean-pictures.mjs experimental ./docs/avaliacoes/imagens/benchmark-timeout-experimental.json
-node ./scripts/comparar-timeout-ean-pictures.mjs ./docs/avaliacoes/imagens/benchmark-timeout-atual.json ./docs/avaliacoes/imagens/benchmark-timeout-experimental.json ./docs/avaliacoes/imagens/relatorio-timeout-ean-pictures.json
-```
-
-O script de benchmark ignora o transporte e a autenticação apenas no processo de diagnóstico. Ele não grava imagens nem altera o catálogo.
+`benchmark-timeout-atual.json`, `benchmark-timeout-experimental.json` e `relatorio-timeout-ean-pictures.json` registram o experimento de 01/10/2026: a EAN Pictures expirou em 16 de 16 requisições. Em 14/12/2026 a fonte foi removida do pipeline, junto com Google Imagens, UPC Item DB e Carrefour, que nunca geraram candidato salvo em produção. Os arquivos ficam apenas como histórico; os scripts do experimento foram removidos.
 
 ## Auditoria de precisão
 

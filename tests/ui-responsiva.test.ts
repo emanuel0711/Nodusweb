@@ -30,6 +30,13 @@ test("tabela cabe no desktop e preserva rolagem legível no celular", async () =
   assert.match(ajustes, /@media \(min-width: 901px\)[\s\S]*?\.offers-table-wrap \.offers-table/);
   assert.match(ajustes, /\.offers-table-wrap \.offers-table[\s\S]*?min-width: 0 !important/);
   assert.match(estilos, /\.offers-table-wrap table \{[\s\S]*?min-width: 1280px/);
+
+  // Larguras para as nove colunas atuais: a lixeira (9ª) só tem a largura do botão.
+  assert.doesNotMatch(ajustes, /\.offers-table th:nth-child\(10\)/);
+  assert.match(
+    ajustes,
+    /\.offers-table td:nth-child\(9\) \{\s*width: 56px;\s*min-width: 56px !important;/,
+  );
 });
 
 test("modais móveis ficam acima da navegação e com altura limitada", async () => {

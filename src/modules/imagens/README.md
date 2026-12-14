@@ -2,18 +2,26 @@
 
 O módulo de imagens mantém quatro responsabilidades separadas:
 
-- `busca-imagens.functions.ts`: descoberta e validação técnica dos candidatos.
+- `busca-imagens.functions.ts`: etapa base, imagem por GTIN público (Cosmos).
+- `busca-fabricantes.functions.ts` e `busca-web-imagens.functions.ts`: site oficial do fabricante e catálogo VTEX do Zaffari.
+- `analise-imagem.ts`: download e análise técnica únicos para todas as fontes.
+- `requisicao-externa.ts`: limite de requisições simultâneas por site e nova tentativa em 429/503.
+- `aprovacao-automatica.ts`: regra de aprovação sem revisão.
 - `score-imagem.ts`: cálculo de confiança, sem acesso à rede ou ao banco.
 - `buscar-imagem.functions.ts`: fachada usada pela interface para combinar busca e pontuação.
 - `use-imagens-pendentes.ts`: fila, persistência e estado da interface.
 
 ## Estratégia
 
-Produtos industrializados usam GTIN público quando disponível e consultam Cosmos, EAN Pictures, UPC Item DB e, como fallback, busca textual na web.
+Produtos industrializados com GTIN público consultam a Cosmos. Quando faltam candidatos compatíveis, o pipeline tenta o site oficial do fabricante (marcas conhecidas) e o catálogo VTEX do Zaffari pela descrição.
 
-Produtos variáveis, como hortifrúti e itens vendidos por peso, ignoram códigos internos e usam descrição normalizada na busca textual.
+Produtos variáveis, como hortifrúti e itens vendidos por peso, ignoram códigos internos e usam a descrição normalizada.
 
-A Open Food Facts não faz parte do pipeline.
+Google Imagens, UPC Item DB, EAN Pictures, Carrefour e Open Food Facts não fazem parte do pipeline: a auditoria de 14/12/2026 mostrou que as quatro primeiras nunca geraram candidato salvo em produção.
+
+## Requisições externas
+
+Cada site recebe no máximo duas requisições simultâneas por instância do servidor. Respostas 429 ou 503 são repetidas até três vezes, com espera crescente (ou o `Retry-After`, limitado a quatro segundos). Se o site continuar recusando e nenhum candidato puder ser aprovado, a busca volta com `falhaTransitoria`, não entra no cache e a fila devolve o produto para `pending` com cooldown, em vez de marcá-lo como sem resultado. A fila do navegador pesquisa quatro produtos por vez.
 
 ## Segurança dos arquivos
 
@@ -21,7 +29,7 @@ Toda imagem baixada passa por `formato-imagem.ts` antes do sharp: só arquivos q
 
 ## Aprovação
 
-O score é dividido em correspondência do produto, qualidade da imagem e confiabilidade da fonte. Candidatos com score abaixo do limite automático permanecem para revisão manual.
+O score é dividido em correspondência do produto, qualidade da imagem e confiabilidade da fonte. A aprovação automática exige score mínimo, identidade compatível (ou EAN exato), menor lado de pelo menos 300 px e endereço nunca rejeitado antes para o mesmo produto. Os demais candidatos (a partir de 160 px) permanecem para revisão manual.
 
 ## Escala
 
@@ -32,7 +40,5 @@ O sistema não tenta garantir 100% de cobertura. O objetivo é automatizar resul
 Defina `NODUS_IMAGE_OBSERVABILITY=true` no ambiente de diagnóstico para emitir um resumo JSON sanitizado por busca e por etapa. O resumo registra latência total e até o primeiro candidato válido, origem da busca (`nova`, `cache` ou `compartilhada`), sequência e duração das requisições, bytes recebidos, candidatos, rejeições, timeouts, cancelamentos, fallbacks e tamanho do payload final.
 
 A instrumentação fica desligada por padrão e não registra descrição, EAN, usuário, token ou credencial. Ela não altera fontes, ordem, concorrência, score, limite de aprovação, cache ou persistência.
-
-`NODUS_EAN_PICTURES_TIMEOUT_MS` configura somente o orçamento de tempo da fonte EAN Pictures. O padrão é `1500` ms e valores acima do timeout geral são limitados ao orçamento geral. A fonte, sua posição, o score e as regras de aceitação permanecem iguais.
 
 A base e o fluxo de avaliação humana ficam em `docs/avaliacoes/imagens`. Resultados sem conferência permanecem como `UNVERIFIED`.

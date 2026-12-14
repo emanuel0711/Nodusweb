@@ -493,7 +493,7 @@ function TabelaOfertas({
               return (
                 <TableRow
                   key={item.id ?? `${item.nome}-${item.origemId ?? ""}-${posicao}`}
-                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : precisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
+                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : precisaRevisao(item, notaMinima) ? "offers-row--revisar bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input,button,select")) return;
                     if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
@@ -598,7 +598,7 @@ function TabelaOfertas({
                       onChange={(imagem) => alterar(item, { imagem })}
                     />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="offers-table__remove-cell">
                     <Button
                       variant="ghost"
                       size="icon"
