@@ -125,6 +125,13 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {oferta.conflitoRascunho ? (
+        <AvisoConflitoRascunho
+          apagadoNaConta={!oferta.conflitoRascunho.conta}
+          usarConta={oferta.usarRascunhoDaConta}
+          manterTela={oferta.manterRascunhoDaTela}
+        />
+      ) : null}
       {oferta.processando ? (
         <LoadingState
           className="surface mt-4"
@@ -157,6 +164,40 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
         </Suspense>
       ) : null}
     </AppShell>
+  );
+}
+
+/**
+ * O rascunho mudou neste navegador e também em outro computador. Nada é
+ * sobrescrito até a pessoa escolher (decisão do emanuel, 14/12/2026).
+ */
+function AvisoConflitoRascunho({
+  apagadoNaConta,
+  usarConta,
+  manterTela,
+}: {
+  apagadoNaConta: boolean;
+  usarConta: () => void;
+  manterTela: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="surface mt-4 flex flex-wrap items-center gap-3 border border-warn p-4 text-sm"
+    >
+      <p className="min-w-0 flex-1">
+        <strong className="block">O rascunho também mudou em outro computador.</strong>
+        {apagadoNaConta
+          ? "Lá a planilha foi excluída; aqui há alterações que ainda não foram salvas na conta."
+          : "As duas versões têm alterações. Escolha qual fica: a outra será descartada."}
+      </p>
+      <Button type="button" variant="outline" onClick={usarConta}>
+        {apagadoNaConta ? "Excluir aqui também" : "Usar a versão da conta"}
+      </Button>
+      <Button type="button" onClick={manterTela}>
+        Manter a desta tela
+      </Button>
+    </div>
   );
 }
 

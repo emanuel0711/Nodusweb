@@ -48,8 +48,8 @@ test("confirma os códigos de uma oferta em dúvida", async ({ page }) => {
   await expect(linha(page, "FEIJAO BETA 1KG")).toContainText("FEIJAO BETA CARIOCA 1KG");
   await expect(chip(page, "Com dúvida")).toHaveText("Com dúvida (0)");
   // A escolha vai para a memória do servidor, para valer na próxima planilha.
-  await expect.poll(() => supabase.memorias.length).toBe(1);
-  expect(supabase.memorias[0]).toMatchObject({
+  await expect.poll(() => supabase.escolhasDeCodigos.length).toBe(1);
+  expect(supabase.escolhasDeCodigos[0]).toMatchObject({
     p_codes: [expect.stringMatching(/2001|7891000200018/)],
   });
 });

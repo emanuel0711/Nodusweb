@@ -9,6 +9,7 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 - `regras-oferta.ts`: unidade de venda, limite e fardos.
 - `use-ofertas.ts`: estado de revisão, rascunho, carregamento do catálogo e exportação.
 - `carrosseis.ts` / `use-carrosseis.ts`: carrosséis do Clube. Os fixos ficam no código; os criados no modal ("+" ao lado de Carrossel) vão para a tabela `club_carousels` (migração `20261209200000_club_carousels.sql`). Sem a tabela, o novo fica no navegador e é enviado quando ela existir.
+- `conta-ofertas.ts` / `use-rascunho-conta.ts`: rascunho e memórias (imagem escolhida, revisão, custo conferido) na conta, tabelas `offer_drafts` e `offer_memories` (migração `20261214200000_rascunho_e_memorias_na_conta.sql`). O localStorage fica como cópia local. Versão mais nova da conta abre sozinha; se este navegador e outro computador mudaram o rascunho, a tela pergunta qual fica (decisão de 14/12/2026). Memórias sem uso há 150 dias saem (`podar_memorias_ofertas`).
 - Datas do modal do Clube: `src/shared/data-hora.ts` e `src/components/CampoDataHora.tsx`. Valor interno `AAAA-MM-DDTHH:mm` (hora de parede); tela e planilha em `DD/MM/AAAA` e 24 h, convertidos só com texto, sem `new Date()`, para o fuso do computador não mover a hora.
 
 “Sabores” só expande uma família compatível e exige gramatura. Ambiguidades não escolhem o primeiro candidato. Produtos equivalentes retornam todos os códigos únicos. As variantes tradicional/zero e branco/parboilizado permanecem distintas.

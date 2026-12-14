@@ -15,7 +15,27 @@ import {
   type ResultadoTarefaExportacao,
 } from "./exportacao-clube";
 import { useCarrosseis } from "./use-carrosseis";
-import { MEMORY_USAGE_KEY, gravarLocal, podarMemorias, type UsoMemoria } from "./memoria-local";
+import {
+  DIAS_RETENCAO_MEMORIA,
+  LIMITE_CHAVES_MEMORIA,
+  MEMORY_USAGE_KEY,
+  gravarLocal,
+  podarMemorias,
+  type UsoMemoria,
+} from "./memoria-local";
+import {
+  MEMORIAS_ENVIADAS_KEY,
+  MEMORIAS_PENDENTES_KEY,
+  baixarMemoriasDaConta,
+  enfileirarMemoria,
+  enviarMemoriasPendentes,
+  idMemoria,
+  lerMemoriasPendentes,
+  manterMemoriasDaConta,
+  memoriasDaConta,
+  pendentesDasMemoriasLocais,
+} from "./conta-ofertas";
+import { useRascunhoConta } from "./use-rascunho-conta";
 import { dataHoraParaClube } from "@/shared/data-hora";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -166,6 +186,57 @@ function manterMemoriasLocais(escopo: EscopoOfertas, ofertas: readonly Oferta[])
   if (Object.keys(depois.custos).length !== Object.keys(antes.custos).length)
     gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(depois.custos));
   gravarLocal(escopo.local, MEMORY_USAGE_KEY, JSON.stringify(depois.uso));
+}
+
+/**
+ * Memórias de imagem, revisão e custo na conta: envia o que mudou neste
+ * navegador, sobe uma vez o que só existia aqui e passa a usar a cópia da
+ * conta (com o que ainda não subiu por cima). Depois marca o uso e poda.
+ */
+async function sincronizarMemoriasComConta(escopo: EscopoOfertas, ofertas: readonly Oferta[]) {
+  await enviarMemoriasPendentes(escopo);
+  let linhas = await baixarMemoriasDaConta(escopo);
+  if (!escopo.local.getItem(MEMORIAS_ENVIADAS_KEY)) {
+    const naConta = new Set(linhas.map((linha) => idMemoria(linha.kind, linha.offer_key)));
+    const daqui = pendentesDasMemoriasLocais({
+      imagens: lerMemoriaImagens(escopo),
+      revisoes: [...lerMemoriaRevisoes(escopo)],
+      custos: lerMemoriaCustos(escopo),
+    });
+    const faltam = Object.entries(daqui).filter(([id]) => !naConta.has(id));
+    if (faltam.length) {
+      const fila = { ...Object.fromEntries(faltam), ...lerMemoriasPendentes(escopo) };
+      gravarLocal(escopo.local, MEMORIAS_PENDENTES_KEY, JSON.stringify(fila));
+      await enviarMemoriasPendentes(escopo);
+      linhas = await baixarMemoriasDaConta(escopo);
+    }
+    gravarLocal(escopo.local, MEMORIAS_ENVIADAS_KEY, "1", () => undefined);
+  }
+  const memorias = memoriasDaConta(linhas, lerMemoriasPendentes(escopo));
+  gravarLocal(escopo.local, MEMORY_IMAGES_KEY, JSON.stringify(memorias.imagens));
+  gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify(memorias.revisoes));
+  gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(memorias.custos));
+  await manterMemoriasDaConta(
+    escopo,
+    ofertas.map((oferta) => chaveBaseOferta(oferta.nome)),
+    DIAS_RETENCAO_MEMORIA,
+    LIMITE_CHAVES_MEMORIA,
+  );
+}
+
+/** Lê o rascunho vindo da conta; `null` se não tiver o formato esperado. */
+function rascunhoValido(payload: unknown): Rascunho | null {
+  if (!payload || typeof payload !== "object") return null;
+  const dados = payload as Partial<Rascunho>;
+  if (!Array.isArray(dados.ofertas)) return null;
+  const texto = (valor: unknown) => (typeof valor === "string" ? valor : "");
+  return {
+    ofertas: dados.ofertas,
+    nomeArquivo: texto(dados.nomeArquivo),
+    carrossel: texto(dados.carrossel),
+    ativarEm: texto(dados.ativarEm),
+    inativarEm: texto(dados.inativarEm),
+  };
 }
 
 function lerMemoriaImagens(escopo: EscopoOfertas): MemoriaImagens {
@@ -611,7 +682,45 @@ export function useOfertas(usuarioId: string) {
   useEffect(() => {
     void sincronizarMemoriaDoServidor(escopo).catch(() => undefined);
     manterMemoriasLocais(escopo, ofertasAtuais.current);
+    void sincronizarMemoriasComConta(escopo, ofertasAtuais.current).catch(() => undefined);
   }, [escopo]);
+
+  // Mudanças nas memórias vão para a conta em lote, um pouco depois.
+  const envioMemorias = useRef<number | null>(null);
+  function agendarEnvioMemorias() {
+    if (envioMemorias.current !== null) window.clearTimeout(envioMemorias.current);
+    envioMemorias.current = window.setTimeout(() => {
+      envioMemorias.current = null;
+      void enviarMemoriasPendentes(escopo).catch(() => undefined);
+    }, 1_500);
+  }
+  useEffect(
+    () => () => {
+      if (envioMemorias.current !== null) window.clearTimeout(envioMemorias.current);
+    },
+    [],
+  );
+
+  const rascunhoConta = useRascunhoConta({
+    escopo,
+    textoInicial: rascunho ? JSON.stringify(rascunho) : null,
+    adotar: (payload) => {
+      const novo = rascunhoValido(payload);
+      recalculo.current?.abort();
+      setOfertas(
+        garantirIds(
+          aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, novo?.ofertas ?? [])),
+        ),
+      );
+      setNomeArquivo(novo?.nomeArquivo ?? "");
+      setCarrossel(novo?.carrossel ?? "");
+      setAtivarEm(novo?.ativarEm ?? "");
+      setInativarEm(novo?.inativarEm ?? "");
+      setModalVisualizacao(null);
+      if (novo?.ofertas.length) recalcularDepois.current = true;
+    },
+  });
+  const primeiraGravacao = useRef(true);
 
   // Gravação do rascunho com atraso curto, para não serializar a lista a cada
   // tecla. A gravação pendente fica em `salvarPendente` e é feita na hora ao
@@ -619,10 +728,13 @@ export function useOfertas(usuarioId: string) {
   // revisão (até 450 ms antes) se perdia ao recarregar ou trocar de tela.
   const salvarPendente = useRef<(() => void) | null>(null);
   useEffect(() => {
+    const naMontagem = primeiraGravacao.current;
+    primeiraGravacao.current = false;
     if (!ofertas.length && !nomeArquivo) {
       salvarPendente.current = null;
       escopo.local.removeItem(STORAGE_KEY);
       escopo.sessao.removeItem(STORAGE_KEY);
+      if (!naMontagem) rascunhoConta.mudou(null);
       return;
     }
     const salvar = () => {
@@ -634,6 +746,7 @@ export function useOfertas(usuarioId: string) {
         ativarEm,
         inativarEm,
       });
+      if (!naMontagem) rascunhoConta.mudou(texto);
       // Sem espaço no armazenamento do navegador, o rascunho fica ao menos
       // nesta aba (sessionStorage) e a cópia antiga sai, para não ser
       // reaberta no lugar da atual. O aviso aparece uma vez.
@@ -647,6 +760,8 @@ export function useOfertas(usuarioId: string) {
     salvarPendente.current = salvar;
     const temporizador = window.setTimeout(salvar, 450);
     return () => window.clearTimeout(temporizador);
+    // `rascunhoConta` muda a cada renderização; as funções dele leem refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ofertas, nomeArquivo, carrossel, ativarEm, inativarEm, escopo]);
 
   useEffect(() => {
@@ -666,9 +781,14 @@ export function useOfertas(usuarioId: string) {
     [],
   );
 
-  useEffect(() => {
-    if (!tinhaRascunho.current) return;
+  // Recalcula o rascunho com o catálogo atual: ao abrir a página e quando
+  // um rascunho mais novo chega da conta.
+  const recalculo = useRef<AbortController | null>(null);
+  const recalcularDepois = useRef(false);
+  function recalcularRascunho() {
+    recalculo.current?.abort();
     const controle = new AbortController();
+    recalculo.current = controle;
     void (async () => {
       const catalogo = await carregarTodosProdutos();
       controle.signal.throwIfAborted();
@@ -694,8 +814,19 @@ export function useOfertas(usuarioId: string) {
       // cópia já editada no modal fica como está: o modal acha a linha pelo id.
       setModalVisualizacao((aberta) => (aberta ? (porOriginal.get(aberta) ?? aberta) : aberta));
     })().catch(() => undefined);
-    return () => controle.abort();
+  }
+  useEffect(() => {
+    if (tinhaRascunho.current) recalcularRascunho();
+    return () => recalculo.current?.abort();
+    // Só na abertura (por usuário); o rascunho vindo da conta recalcula abaixo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [escopo]);
+  useEffect(() => {
+    if (!recalcularDepois.current) return;
+    recalcularDepois.current = false;
+    recalcularRascunho();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ofertas]);
 
   /** Guarda a escolha de códigos da oferta (navegador e servidor). */
   function lembrarCodigos(oferta: Oferta, codigos: string[]) {
@@ -775,6 +906,8 @@ export function useOfertas(usuarioId: string) {
       if (imagem) imagens[chave] = imagem;
       else delete imagens[chave];
       gravarLocal(escopo.local, MEMORY_IMAGES_KEY, JSON.stringify(imagens));
+      enfileirarMemoria(escopo, "imagem", chave, imagem || null);
+      agendarEnvioMemorias();
     }
     if (atual && Object.hasOwn(mudanca, "revisadoManualmente")) {
       const revisoes = lerMemoriaRevisoes(escopo);
@@ -782,6 +915,8 @@ export function useOfertas(usuarioId: string) {
       if (mudanca.revisadoManualmente) revisoes.add(chave);
       else revisoes.delete(chave);
       gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
+      enfileirarMemoria(escopo, "revisao", chave, mudanca.revisadoManualmente ? true : null);
+      agendarEnvioMemorias();
     }
     setOfertas((atuais) => {
       const linha = acharOferta(atuais, atual ?? alvo);
@@ -870,11 +1005,11 @@ export function useOfertas(usuarioId: string) {
   function conferirCustoDaOferta(alvo: Oferta) {
     const atual = acharOferta(ofertas, alvo);
     if (!atual) return;
-    gravarLocal(
-      escopo.local,
-      MEMORY_COSTS_KEY,
-      JSON.stringify(lembrarConferenciaDeCusto(lerMemoriaCustos(escopo), atual)),
-    );
+    const custos = lembrarConferenciaDeCusto(lerMemoriaCustos(escopo), atual);
+    gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(custos));
+    const chave = chaveBaseOferta(atual.nome);
+    enfileirarMemoria(escopo, "custo", chave, custos[chave] ?? null);
+    agendarEnvioMemorias();
     setOfertas((atuais) => conferirCustoPorId(atuais, atual));
     setModalVisualizacao((aberta) => (aberta ? conferirCusto(aberta) : aberta));
   }
@@ -1003,6 +1138,12 @@ export function useOfertas(usuarioId: string) {
       setOfertas(finais);
       setNomeArquivo(arquivo.name);
       manterMemoriasLocais(escopo, finais);
+      void manterMemoriasDaConta(
+        escopo,
+        finais.map((oferta) => chaveBaseOferta(oferta.nome)),
+        DIAS_RETENCAO_MEMORIA,
+        LIMITE_CHAVES_MEMORIA,
+      ).catch(() => undefined);
       const correspondidas = finais.filter(
         (item) => item.nota >= notaMinima && item.codigos.length > 0,
       ).length;
@@ -1198,6 +1339,9 @@ export function useOfertas(usuarioId: string) {
     inativarEm,
     setInativarEm,
     exportar,
+    conflitoRascunho: rascunhoConta.conflito,
+    usarRascunhoDaConta: rascunhoConta.usarVersaoDaConta,
+    manterRascunhoDaTela: rascunhoConta.manterVersaoDaTela,
     modalVisualizacao,
     setModalVisualizacao,
     selecaoExpandida,
