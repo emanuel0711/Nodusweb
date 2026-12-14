@@ -133,6 +133,7 @@ export type Database = {
           score_details: Json;
           source: string;
           status: string;
+          title: string | null;
           url: string;
           user_id: string;
           width: number | null;
@@ -148,6 +149,7 @@ export type Database = {
           score_details?: Json;
           source: string;
           status?: string;
+          title?: string | null;
           url: string;
           user_id: string;
           width?: number | null;
@@ -163,6 +165,7 @@ export type Database = {
           score_details?: Json;
           source?: string;
           status?: string;
+          title?: string | null;
           url?: string;
           user_id?: string;
           width?: number | null;
