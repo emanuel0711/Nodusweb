@@ -15,16 +15,18 @@ test("login aceita senhas antigas de 6 caracteres", () => {
   assert.equal(credenciaisLoginSchema.safeParse({ email: "a@b.com", password: "" }).success, false);
 });
 
-test("cadastro e redefinição exigem ao menos 8 caracteres", () => {
+test("cadastro e redefinição exigem ao menos 12 caracteres", () => {
   assert.equal(
-    credenciaisCadastroSchema.safeParse({ email: "a@b.com", password: "1234567" }).success,
+    credenciaisCadastroSchema.safeParse({ email: "a@b.com", password: "12345678901" }).success,
     false,
   );
   assert.equal(
-    credenciaisCadastroSchema.safeParse({ email: "a@b.com", password: "12345678" }).success,
+    credenciaisCadastroSchema.safeParse({ email: "a@b.com", password: "123456789012" }).success,
     true,
   );
-  assert.equal(novaSenhaSchema.safeParse("1234567").success, false);
+  assert.equal(novaSenhaSchema.safeParse("12345678").success, false);
+  assert.equal(novaSenhaSchema.safeParse("12345678901").success, false);
+  assert.equal(novaSenhaSchema.safeParse("123456789012").success, true);
   assert.equal(novaSenhaSchema.safeParse("x".repeat(73)).success, false);
 });
 

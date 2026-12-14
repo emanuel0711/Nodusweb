@@ -4,17 +4,22 @@
  * Política:
  * - Senhas **novas** (cadastro e redefinição) precisam ter entre
  *   {@link TAMANHO_MINIMO_SENHA} e {@link TAMANHO_MAXIMO_SENHA} caracteres.
- * - O **login** não aplica o mínimo novo. Contas antigas foram criadas quando o
- *   mínimo era 6 caracteres e precisam continuar entrando; elas só passam a
- *   seguir a regra nova quando trocarem a senha.
- * - Força e vazamento de senha são checados pelo Supabase Auth no servidor.
- *   Aqui só traduzimos a recusa ({@link mensagemErroSenha}); a validação local
- *   é uma conveniência de interface, não uma barreira de segurança.
+ * - O **login** não aplica o mínimo novo. Contas antigas foram criadas com
+ *   mínimos menores (6 e depois 8 caracteres) e precisam continuar entrando;
+ *   elas só passam a seguir a regra nova quando trocarem a senha.
+ * - A força da senha (mínimo e caracteres obrigatórios do painel) é checada
+ *   pelo Supabase Auth no servidor. A checagem de senha vazada só existe no
+ *   plano Pro e não está ligada. Aqui só traduzimos a recusa
+ *   ({@link mensagemErroSenha}); a validação local é uma conveniência de
+ *   interface, não uma barreira de segurança.
  */
 import { z } from "zod";
 
-/** Mínimo para senhas novas. Antes de dez/2026 era 6. */
-export const TAMANHO_MINIMO_SENHA = 8;
+/**
+ * Mínimo para senhas novas, igual ao do painel do Supabase (Authentication →
+ * Email). Era 6 até dez/2026 e 8 até 14/12/2026.
+ */
+export const TAMANHO_MINIMO_SENHA = 12;
 
 /**
  * Máximo aceito, em **bytes UTF-8** (não em caracteres). O Supabase Auth usa

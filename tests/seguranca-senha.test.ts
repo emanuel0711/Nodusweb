@@ -6,9 +6,9 @@
  * mensagens do Supabase Auth sobre senha vazada/fraca.
  *
  * A validação do navegador é só a primeira barreira: quem chama a API do
- * Supabase Auth direto não passa por ela. O mínimo de 8 caracteres e a
- * proteção contra senhas vazadas precisam estar ligados também no painel do
- * Supabase (Authentication → Policies). Ver docs/seguranca/AUDITORIA-SEGURANCA.md.
+ * Supabase Auth direto não passa por ela. O mínimo de 12 caracteres precisa
+ * estar ligado também no painel do Supabase (Authentication → Email). Ver
+ * docs/seguranca/ACESSO-RESTRITO.md.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -25,10 +25,12 @@ import {
 test("senha: cadastro recusa senha curta, vazia ou de tipo inesperado", () => {
   const cadastro = credenciaisCadastroSchema;
   const minimo = TAMANHO_MINIMO_SENHA;
-  assert.ok(minimo >= 8);
+  // Igual ao mínimo do painel do Supabase (14/12/2026).
+  assert.equal(minimo, 12);
   for (const password of [
     "",
     "1234567",
+    "12345678901",
     "x".repeat(minimo - 1),
     null,
     undefined,

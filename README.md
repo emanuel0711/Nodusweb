@@ -60,8 +60,8 @@ pnpm build
 
 As regras de senha ficam em `src/shared/senha.ts` e são usadas por `src/routes/auth.tsx`:
 
-- **Redefinição de senha:** mínimo de 8 caracteres e máximo de 72 bytes (limite do bcrypt usado pelo Supabase Auth; acentos ocupam 2 bytes e emojis 4). Senhas feitas só de espaços são recusadas.
-- **Login:** aceita qualquer senha não vazia. Contas criadas quando o mínimo era 6 caracteres continuam entrando; a regra nova só vale quando a senha é criada ou trocada.
+- **Redefinição de senha:** mínimo de 12 caracteres (o mesmo do painel do Supabase, que também exige maiúsculas, minúsculas, dígitos e símbolos) e máximo de 72 bytes (limite do bcrypt usado pelo Supabase Auth; acentos ocupam 2 bytes e emojis 4). Senhas feitas só de espaços são recusadas.
+- **Login:** aceita qualquer senha não vazia. Contas criadas quando o mínimo era menor continuam entrando; a regra nova só vale quando a senha é criada ou trocada.
 - **Senha fraca ou vazada:** quando o Supabase Auth recusa a senha, a tela mostra uma mensagem em português em vez do texto original em inglês.
 
 O Nódus é de uso interno e só uma conta entra: não há cadastro público, login com Google nem página pública de apresentação. A lista de acesso fica no banco (`private.usuarios_autorizados`) e é conferida na tela protegida, nas server functions e por RLS. Configuração e verificação: [docs/seguranca/ACESSO-RESTRITO.md](docs/seguranca/ACESSO-RESTRITO.md).
