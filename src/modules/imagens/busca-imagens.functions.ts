@@ -1,5 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { baixarRespostaLimitada } from "./download-limitado";
+import { abrirImagemSegura, ACCEPT_IMAGEM } from "./formato-imagem";
 import { urlExternaPermitida } from "@/shared/url-externa";
 import {
   criarIdObservabilidadeImagem,
@@ -9,7 +10,6 @@ import {
 } from "./observabilidade-imagens";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import sharp from "sharp";
 import { z } from "zod";
 import { normalizarTexto } from "@/shared/texto";
 import type { DiagnosticoIdentidadeImagem } from "./identidade-imagem";
@@ -507,7 +507,7 @@ async function analisarImagem(
     url,
     {
       headers: {
-        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        Accept: ACCEPT_IMAGEM,
         "User-Agent": "Mozilla/5.0 (compatible; NodusImageBot/1.0)",
       },
     },
@@ -532,8 +532,10 @@ async function analisarImagem(
   }
 
   try {
-    const imagem = sharp(buffer, { failOn: "none" });
-    const metadata = await imagem.metadata();
+    // Só JPEG, PNG e WebP chegam ao sharp, com limite de pixels.
+    const aberta = await abrirImagemSegura(buffer);
+    if (aberta.motivo !== null) return { analise: null, motivo: aberta.motivo };
+    const { imagem, metadata } = aberta;
     const width = metadata.width ?? 0;
     const height = metadata.height ?? 0;
 

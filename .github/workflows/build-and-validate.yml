@@ -40,6 +40,9 @@ jobs:
       - name: Instalar dependências pelo lockfile
         run: pnpm install --frozen-lockfile
 
+      - name: Auditar dependências de produção
+        run: pnpm audit --prod
+
       - name: Executar testes
         run: pnpm test
 

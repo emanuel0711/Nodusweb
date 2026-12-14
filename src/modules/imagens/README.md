@@ -15,6 +15,10 @@ Produtos variáveis, como hortifrúti e itens vendidos por peso, ignoram código
 
 A Open Food Facts não faz parte do pipeline.
 
+## Segurança dos arquivos
+
+Toda imagem baixada passa por `formato-imagem.ts` antes do sharp: só arquivos que começam com a assinatura de JPEG, PNG ou WebP (e que o sharp lê no mesmo formato) são analisados, com limite de 40 megapixels. SVG, AVIF, GIF, HEIC e HTML são recusados com o motivo `formato_nao_permitido`, mesmo quando a URL termina em `.jpg`. O cabeçalho `Accept` pede WebP, JPEG e PNG, para CDNs que negociam formato não entregarem AVIF.
+
 ## Aprovação
 
 O score é dividido em correspondência do produto, qualidade da imagem e confiabilidade da fonte. Candidatos com score abaixo do limite automático permanecem para revisão manual.
