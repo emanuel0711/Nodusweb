@@ -343,6 +343,19 @@ tbody tr:hover {
   z-index: 12;
 }
 
+/* A lixeira fixa é opaca (as colunas roladas passam por baixo), mas mantém a cor da linha. */
+.offers-table-wrap tbody tr.offers-row--revisar td:last-child {
+  background:
+    linear-gradient(color-mix(in srgb, var(--warn) 40%, transparent), color-mix(in srgb, var(--warn) 40%, transparent)),
+    var(--color-card);
+}
+
+.offers-table-wrap tbody tr.offers-row--sem-preco td:last-child {
+  background:
+    linear-gradient(color-mix(in srgb, var(--destructive) 10%, transparent), color-mix(in srgb, var(--destructive) 10%, transparent)),
+    var(--color-card);
+}
+
 .offers-table-wrap tbody tr:hover td:last-child {
   background: oklch(0.985 0.012 130);
 }

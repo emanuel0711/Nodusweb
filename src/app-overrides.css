@@ -1148,56 +1148,56 @@ button[class*="bg-primary"]:hover {
     }
   }
 
-  /* Colunas de texto livre ficam com a sobra; as de números ficam estreitas. */
+  /*
+   * Nove colunas: Img, Nome, Produto encontrado, Preço / Clube, Limite, Tipo de
+   * produto, Códigos, URL da imagem e a lixeira. Img cabe o selo de 64px; a
+   * lixeira só tem a largura do botão; "Tipo de produto" cabe numa linha a
+   * partir de ~1330px de janela. As de texto livre ficam com a sobra.
+   */
   .offers-table-wrap .offers-table th:nth-child(1),
   .offers-table-wrap .offers-table td:nth-child(1) {
-    width: 64px;
+    width: 80px;
   }
 
   .offers-table-wrap .offers-table th:nth-child(2),
   .offers-table-wrap .offers-table td:nth-child(2) {
-    width: 17%;
+    width: 19.5%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(3),
   .offers-table-wrap .offers-table td:nth-child(3) {
-    width: 18%;
+    width: 20.5%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(4),
   .offers-table-wrap .offers-table td:nth-child(4) {
-    width: 9%;
+    width: 10.5%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(5),
   .offers-table-wrap .offers-table td:nth-child(5) {
-    width: 7%;
+    width: 8%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(6),
   .offers-table-wrap .offers-table td:nth-child(6) {
-    width: 7%;
+    width: 12.5%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(7),
   .offers-table-wrap .offers-table td:nth-child(7) {
-    width: 8%;
+    width: 12%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(8),
   .offers-table-wrap .offers-table td:nth-child(8) {
-    width: 14%;
+    width: 17%;
   }
 
   .offers-table-wrap .offers-table th:nth-child(9),
   .offers-table-wrap .offers-table td:nth-child(9) {
-    width: 12%;
-  }
-
-  .offers-table-wrap .offers-table th:nth-child(10),
-  .offers-table-wrap .offers-table td:nth-child(10) {
-    width: 52px;
-    min-width: 52px !important;
+    width: 56px;
+    min-width: 56px !important;
   }
 
   /*
