@@ -4,11 +4,15 @@ import { registerHooks } from "node:module";
 process.env.NODUS_IMAGE_OBSERVABILITY = "true";
 const chamadas: string[] = [];
 let cancelar: AbortController | undefined;
+let falhaTransitoriaFabricante = false;
 Object.assign(globalThis, {
   __fonteAuditoria: async (fonte: string) => {
     chamadas.push(fonte);
     if (fonte === "base") cancelar?.abort();
-    return { candidatos: [] };
+    return {
+      candidatos: [],
+      falhaTransitoria: fonte === "fabricante" && falhaTransitoriaFabricante,
+    };
   },
 });
 registerHooks({
@@ -59,4 +63,18 @@ test("consultas simultâneas compartilham busca; repetição usa cache", async (
   const cache = await buscarCandidatosImagem({ data: { descricao: "cache" } });
   assert.equal(cache.observabilidade?.pipeline.origem, "cache");
   assert.equal(chamadas.length, 3);
+});
+
+test("falha transitória (429/503) chega ao resultado e não entra no cache", async () => {
+  chamadas.length = 0;
+  falhaTransitoriaFabricante = true;
+  const primeira = await buscarCandidatosImagem({ data: { descricao: "transitoria" } });
+  assert.equal(primeira.falhaTransitoria, true);
+  assert.deepEqual(chamadas, ["base", "fabricante", "web"]);
+
+  falhaTransitoriaFabricante = false;
+  const segunda = await buscarCandidatosImagem({ data: { descricao: "transitoria" } });
+  assert.equal(segunda.falhaTransitoria, false);
+  assert.equal(segunda.observabilidade?.pipeline.origem, "nova");
+  assert.deepEqual(chamadas, ["base", "fabricante", "web", "base", "fabricante", "web"]);
 });

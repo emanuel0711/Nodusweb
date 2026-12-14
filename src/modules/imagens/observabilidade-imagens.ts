@@ -91,11 +91,7 @@ function fonteDaUrl(url: string): string {
   try {
     const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
     if (host.includes("cdn-cosmos")) return "cosmos";
-    if (host.includes("eanpictures")) return "ean_pictures";
-    if (host.includes("upcitemdb")) return "upcitemdb";
-    if (host.includes("google")) return "google_images";
     if (host.includes("zaffari")) return "zaffari";
-    if (host.includes("carrefour")) return "carrefour";
     return host || "desconhecida";
   } catch {
     return "desconhecida";

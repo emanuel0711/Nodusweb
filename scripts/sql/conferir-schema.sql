@@ -42,8 +42,8 @@ select kind||' | '||k||' | '||coalesce(v,'') as linha from (
   from x group by 1
 ), esperado(tipo, itens, assinatura) as (
   values
-    ('col', 80, 'a5d5dad0c2ac23fd0ac3bcf617b36863'),
-    ('con', 34, '87d2553e00b5f5661f718562e0680dfe'),
+    ('col', 81, 'd09e4f1e160901cda2a29359bda33d53'),
+    ('con', 35, '5b643ded38f4014b8a4b36d35f221944'),
     ('fn', 10, '0761c203552f2ca553eecb93118761c6'),
     ('fnacl', 10, '7d2223b4098bcdc6c918ee4d7ac76c39'),
     ('idx', 23, '1d062c48196ec2d8cec0eae84e6801ac'),

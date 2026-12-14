@@ -59,7 +59,10 @@ test("busca de imagem recusa sessão expirada", async () => {
 });
 test("busca de imagem aceita identidade validada", async () => {
   request("valid.test.token");
-  assert.deepEqual(await buscarCandidatosWeb({ data: { descricao: "##" } }), { candidatos: [] });
+  assert.deepEqual(await buscarCandidatosWeb({ data: { descricao: "##" } }), {
+    candidatos: [],
+    falhaTransitoria: false,
+  });
 });
 test("busca de imagem valida entrada após autenticação", async () => {
   request("valid.test.token");
