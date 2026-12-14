@@ -1,6 +1,7 @@
 import { AlertTriangle, History, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/confirmar";
 import { useHistoricoImportacoes } from "@/modules/catalogo/use-historico-importacoes";
 
 export function HistoricoImportacoes() {
@@ -13,9 +14,13 @@ export function HistoricoImportacoes() {
   const ultimasPorCategoria = [...ativaPorCategoria.values()];
   const agora = Date.now();
 
-  const desfazer = (item: (typeof historico)[number]) => {
-    if (!confirm(`Desfazer a carga ${item.file_name} e restaurar a categoria ${item.category}?`))
-      return;
+  const desfazer = async (item: (typeof historico)[number]) => {
+    const confirmou = await confirmar({
+      titulo: "Desfazer esta carga?",
+      descricao: `A carga ${item.file_name} é desfeita e a categoria ${item.category} volta ao estado anterior.`,
+      confirmar: "Desfazer carga",
+    });
+    if (!confirmou) return;
     void desfazerImportacao(item.id).catch((falha) =>
       toast.error(falha instanceof Error ? falha.message : "Não foi possível desfazer"),
     );

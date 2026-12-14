@@ -9,9 +9,10 @@ import { selecionarCodigosOferta } from "../src/modules/ofertas/codigos-oferta.t
 import {
   alterarAgrupamentoOfertas,
   conferirCusto,
-  conferirCustoNaPosicao,
+  conferirCustoPorId,
   cruzarOferta,
   custoAcimaDoClube,
+  garantirIds,
   itensComCustoAcimaDoClube,
   manterAjustesManuais,
   ofertaParaExportar,
@@ -278,31 +279,40 @@ test("custo: a conferência é gravada na lista mesmo quando o modal guarda uma 
   // O modal passa a guardar uma cópia depois de "Marcar como revisado" ou de
   // trocar códigos. Antes, a conferência procurava a cópia na lista e não
   // achava: o modal mostrava "conferido" mas a linha continuava "Custo > Clube".
-  const outra = ofertaComCusto(1);
-  const lista = [outra, ofertaComCusto(6.5)];
+  const lista = garantirIds([ofertaComCusto(1), ofertaComCusto(6.5)]);
+  const outra = lista[0]!;
   const copiaDoModal = { ...lista[1]!, revisadoManualmente: true };
   assert.equal(lista.includes(copiaDoModal), false);
-  const atualizada = conferirCustoNaPosicao(lista, 1);
+  const atualizada = conferirCustoPorId(lista, copiaDoModal);
   assert.equal(custoAcimaDoClube(atualizada[1]!), false);
   assert.equal(atualizada[0], outra); // as outras ficam como estavam
   // Gravada na lista, a conferência vai junto para o rascunho salvo.
   const salva = JSON.parse(JSON.stringify(atualizada)) as Oferta[];
   assert.equal(custoAcimaDoClube(salva[1]!), false);
-  assert.deepEqual(conferirCustoNaPosicao(lista, -1), lista);
+  // Lista reordenada (recálculo/reagrupamento): a conferência segue o id.
+  const reordenada = [lista[1]!, outra];
+  const conferida = conferirCustoPorId(reordenada, copiaDoModal);
+  assert.equal(custoAcimaDoClube(conferida[0]!), false);
+  assert.equal(conferida[1], outra);
+  // Oferta que saiu da lista: nada muda.
+  assert.deepEqual(conferirCustoPorId([outra], copiaDoModal), [outra]);
 });
 
-test("custo: o botão confere pela posição da oferta, não pelo objeto do modal", async () => {
+test("custo: o botão confere pelo id da oferta do modal, não pela posição", async () => {
   const { readFile } = await import("node:fs/promises");
   const pagina = await readFile(
     new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(pagina, /conferir=\{\(\) => conferirCustoDaOferta\(indice\)\}/);
+  assert.match(
+    pagina,
+    /conferir=\{\(\) => ofertaDoModal && conferirCustoDaOferta\(ofertaDoModal\)\}/,
+  );
   const hook = await readFile(
     new URL("../src/modules/ofertas/use-ofertas.ts", import.meta.url),
     "utf8",
   );
-  assert.match(hook, /conferirCustoNaPosicao\(atuais, indice\)/);
+  assert.match(hook, /conferirCustoPorId\(atuais, atual\)/);
 });
 
 test("custo: o arquivo do Clube não leva custo", () => {

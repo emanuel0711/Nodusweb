@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import "../app-overrides.css";
 import { Toaster } from "../components/ui/sonner";
+import { DialogoConfirmacao } from "../components/Confirmacao";
 import { supabase } from "../integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -118,6 +119,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <Outlet />
       <Toaster richColors position="top-right" />
+      <DialogoConfirmacao />
     </QueryClientProvider>
   );
 }

@@ -245,17 +245,15 @@ export function manterRevisoesManuais<T extends Oferta>(
 }
 
 /**
- * Acha na lista atual a oferta `alvo`. Primeiro pelo objeto; se a lista já foi
- * trocada (catálogo recarregado, outra edição durante uma espera), pela mesma
- * linha da planilha e o mesmo nome, como o modal faz. Sem isso a edição era
- * descartada sem aviso.
+ * Acha na lista atual a oferta `alvo`. Primeiro pelo objeto, depois pelo id
+ * (o recálculo mantém o id). Uma oferta com id que não está mais na lista
+ * (removida ou separada pelo agrupamento) não é achada: cair em outra linha
+ * com o mesmo nome editaria a linha errada. Só ofertas antigas, sem id, são
+ * procuradas pela mesma linha da planilha e o mesmo nome.
  */
 export function acharOferta(ofertas: readonly Oferta[], alvo: Oferta): Oferta | undefined {
   if (ofertas.includes(alvo)) return alvo;
-  if (alvo.id) {
-    const mesmaOferta = ofertas.find((oferta) => oferta.id === alvo.id);
-    if (mesmaOferta) return mesmaOferta;
-  }
+  if (alvo.id) return ofertas.find((oferta) => oferta.id === alvo.id);
   return ofertas.find(
     (oferta) =>
       oferta.nome === alvo.nome &&
@@ -294,16 +292,13 @@ export function aplicarConferenciasDeCusto<T extends Oferta>(
 }
 
 /**
- * Confere o custo da oferta na posição `indice` da lista. Procura pela
- * posição, não pelo objeto: o modal guarda uma cópia da oferta (depois de
- * marcar como revisada ou trocar códigos), e comparar a cópia com a lista não
- * achava nada, então a conferência sumia.
+ * Confere o custo da oferta `alvo` na lista. Procura pelo id, não pelo objeto
+ * nem pela posição: o modal guarda uma cópia da oferta, e a posição muda se
+ * a lista for recalculada ou reagrupada enquanto o modal está aberto.
  */
-export function conferirCustoNaPosicao<T extends Oferta>(
-  ofertas: readonly T[],
-  indice: number,
-): T[] {
-  return ofertas.map((oferta, i) => (i === indice ? conferirCusto(oferta) : oferta));
+export function conferirCustoPorId<T extends Oferta>(ofertas: readonly T[], alvo: Oferta): T[] {
+  const atual = acharOferta(ofertas, alvo);
+  return ofertas.map((oferta) => (oferta === atual ? conferirCusto(oferta) : oferta));
 }
 
 export function itemComEstoqueZerado(item: Oferta): boolean {

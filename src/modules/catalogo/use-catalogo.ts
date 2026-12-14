@@ -28,6 +28,7 @@ import {
 } from "@/modules/catalogo/catalogo";
 import { carregarEmPaginas } from "@/shared/paginacao";
 import { urlImagemSegura } from "@/shared/url-imagem";
+import { confirmar } from "@/components/confirmar";
 
 export const POR_PAGINA = 20;
 export const TODAS = "__all__";
@@ -332,12 +333,13 @@ export function useCatalogo() {
   async function excluirSelecionadas() {
     if (!selecionadas.length) return;
     const nomes = selecionadas.map((item) => (item === SEM_CATEGORIA ? "Sem categoria" : item));
-    if (
-      !confirm(
-        `Excluir todos os produtos destes ${selecionadas.length} arquivo(s)?\n\n${nomes.join("\n")}`,
-      )
-    )
-      return;
+    const confirmou = await confirmar({
+      titulo: `Excluir todos os produtos destes ${selecionadas.length} arquivo(s)?`,
+      itens: nomes,
+      confirmar: "Excluir produtos",
+      destrutiva: true,
+    });
+    if (!confirmou) return;
     try {
       const { cliente, signal } = await iniciar();
       for (const grupo of selecionadas) {

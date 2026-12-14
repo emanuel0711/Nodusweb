@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { confirmar } from "@/components/confirmar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -233,8 +234,14 @@ function BarraAcao({
           variant="outline"
           disabled={!ofertas.length}
           className="offers-action-delete ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => {
-            if (confirm("Excluir a planilha carregada?")) limparOfertas();
+          onClick={async () => {
+            const confirmou = await confirmar({
+              titulo: "Excluir a planilha carregada?",
+              descricao: "Todas as ofertas desta planilha saem da tela e do rascunho salvo.",
+              confirmar: "Excluir planilha",
+              destrutiva: true,
+            });
+            if (confirmou) limparOfertas();
           }}
         >
           <Trash2 className="size-4" /> Excluir planilha
@@ -441,11 +448,10 @@ function TabelaOfertas({
                 </TableCell>
               </TableRow>
             )}
-            {ofertasDaPagina.map((item) => {
-              const index = ofertas.indexOf(item);
+            {ofertasDaPagina.map((item, posicao) => {
               return (
                 <TableRow
-                  key={`${item.nome}-${item.origemId ?? ""}-${index}`}
+                  key={item.id ?? `${item.nome}-${item.origemId ?? ""}-${posicao}`}
                   className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : precisaRevisao(item, notaMinima) ? "bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input,button,select")) return;
@@ -535,7 +541,7 @@ function TabelaOfertas({
                       value={item.codigos.join(";")}
                       onChange={(value) => {
                         const codigos = separarCodigos(value, !item.porQuilo);
-                        alterar(index, {
+                        alterar(item, {
                           codigos,
                           ...(item.porQuilo
                             ? { codigo: codigos.join(";") }
@@ -548,7 +554,7 @@ function TabelaOfertas({
                     <CodigoInput
                       value={item.imagem}
                       maxLength={1000}
-                      onChange={(imagem) => alterar(index, { imagem })}
+                      onChange={(imagem) => alterar(item, { imagem })}
                     />
                   </TableCell>
                   <TableCell>
@@ -559,7 +565,7 @@ function TabelaOfertas({
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        remover(index);
+                        remover(item);
                       }}
                     >
                       <Trash2 className="size-4" />
@@ -1054,7 +1060,7 @@ function DialogVisualizacao({
   }
 
   function alternarCodigo(codigo: string, marcado: boolean) {
-    if (!modalVisualizacao || indice < 0) return;
+    if (!modalVisualizacao || !ofertaDoModal) return;
     const codigos = marcado
       ? [...new Set([...modalVisualizacao.codigos, codigo])]
       : modalVisualizacao.codigos.filter((item) => item !== codigo);
@@ -1087,12 +1093,12 @@ function DialogVisualizacao({
     };
     // Mudar códigos já confirmados devolve a oferta para revisão.
     const mudanca = mudancaComRevisao(modalVisualizacao, pedida);
-    alterar(indice, mudanca);
+    alterar(ofertaDoModal, mudanca);
     setModalVisualizacao({ ...modalVisualizacao, ...mudanca, codigosEditados: true });
   }
 
   function confirmarRevisao() {
-    if (!modalVisualizacao || indice < 0) return;
+    if (!modalVisualizacao || !ofertaDoModal) return;
     const confirmacao = selecaoExpandida
       ? {
           codigoRevisadoManualmente: true,
@@ -1110,7 +1116,7 @@ function DialogVisualizacao({
       modalVisualizacao.motivoRevisao === MOTIVO_CODIGOS_ALTERADOS
         ? { ...confirmacao, motivoRevisao: null }
         : confirmacao;
-    alterar(indice, mudanca);
+    alterar(ofertaDoModal, mudanca);
     setModalVisualizacao({ ...modalVisualizacao, ...mudanca });
   }
 
@@ -1200,7 +1206,7 @@ function DialogVisualizacao({
               )}
               <AvisoCusto
                 oferta={modalVisualizacao}
-                conferir={() => conferirCustoDaOferta(indice)}
+                conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
               />
               <Info label="Produto encontrado" value={produtoEncontrado} />
               <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
