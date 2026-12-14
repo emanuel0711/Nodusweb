@@ -11,6 +11,7 @@ import {
 } from "@/modules/imagens/buscar-imagem.functions";
 import { candidatoElegivelAprovacaoAutomatica } from "@/modules/imagens/identidade-imagem";
 import type { Json } from "@/integrations/supabase/types";
+import { linhaCandidato } from "@/modules/imagens/candidato-persistido";
 
 const CONCORRENCIA = 12;
 const LIMITE_POR_EXECUCAO = 250;
@@ -44,6 +45,8 @@ export interface CandidatoPersistido {
   id: string;
   product_id: string;
   url: string;
+  /** Nome com que o candidato foi encontrado; null em linhas antigas. */
+  title: string | null;
   source: string;
   score: number;
   score_details: Json;
@@ -154,7 +157,7 @@ async function carregarCandidatos(productIds: string[]): Promise<CandidatoPersis
       const { data, error } = await supabase
         .from("image_candidates")
         .select(
-          "id, product_id, url, source, score, score_details, width, height, background_score, status, created_at",
+          "id, product_id, url, title, source, score, score_details, width, height, background_score, status, created_at",
         )
         .eq("status", "pending")
         .in("product_id", ids)
@@ -194,18 +197,7 @@ async function persistirCandidatos(
 ) {
   if (!candidatos.length) return;
 
-  const linhas = candidatos.map((candidato) => ({
-    user_id: produto.user_id,
-    product_id: produto.id,
-    url: candidato.url,
-    source: candidato.source,
-    score: candidato.score,
-    score_details: candidato.scoreDetails as unknown as Json,
-    width: candidato.width,
-    height: candidato.height,
-    background_score: candidato.backgroundScore,
-    status: "pending",
-  }));
+  const linhas = candidatos.map((candidato) => linhaCandidato(produto, candidato));
 
   const { error } = await cliente
     .from("image_candidates")

@@ -198,6 +198,15 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
                           <div className="text-sm font-medium">
                             {formatarOrigem(principal.source)}
                           </div>
+                          {principal.title ? (
+                            <div
+                              className="mt-1 text-sm break-words text-muted-foreground"
+                              title="Nome com que a imagem foi encontrada"
+                            >
+                              Encontrada como:{" "}
+                              <span className="text-foreground">{principal.title}</span>
+                            </div>
+                          ) : null}
                           <div className="mt-1 text-sm text-muted-foreground">
                             Confiança:{" "}
                             <strong className="text-foreground">{principal.score}/100</strong>
@@ -228,7 +237,7 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
                                   key={candidato.id}
                                   type="button"
                                   className="group relative flex size-20 items-center justify-center overflow-hidden rounded-md border bg-white p-1"
-                                  title={`${formatarOrigem(candidato.source)} · ${candidato.score}/100`}
+                                  title={`${formatarOrigem(candidato.source)} · ${candidato.score}/100${candidato.title ? ` · ${candidato.title}` : ""}`}
                                   onClick={() => void fila.aprovar(candidato)}
                                 >
                                   <img
