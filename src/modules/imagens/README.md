@@ -19,6 +19,12 @@ Produtos variáveis, como hortifrúti e itens vendidos por peso, ignoram código
 
 Google Imagens, UPC Item DB, EAN Pictures, Carrefour e Open Food Facts não fazem parte do pipeline: a auditoria de 14/12/2026 mostrou que as quatro primeiras nunca geraram candidato salvo em produção.
 
+## Consulta e marca
+
+- `consulta-imagem.ts`: abreviações do ERP por extenso só para imagens ("SH" = shampoo, "BISC RECH" = biscoito recheado, "LEITE COND" = leite condensado) e até duas consultas ao varejista: a descrição completa sem medida/embalagem/grade e, se nada vier, tipo + marca. Os sinônimos do cruzamento de ofertas não mudam.
+- `lexico-marcas.ts`: marcas tiradas do catálogo (palavra logo antes da medida em 2+ produtos, fora tipos e palavras genéricas). A fila monta o léxico uma vez por execução.
+- Identidade com léxico: a marca bate se aparece no achado; só conflita se o achado traz outra marca conhecida. Palavra do produto ausente no achado deixa o candidato para revisão (sem aprovação automática).
+
 ## Requisições externas
 
 Cada site recebe no máximo duas requisições simultâneas por instância do servidor. Respostas 429 ou 503 são repetidas até três vezes, com espera crescente (ou o `Retry-After`, limitado a quatro segundos). Se o site continuar recusando e nenhum candidato puder ser aprovado, a busca volta com `falhaTransitoria`, não entra no cache e a fila devolve o produto para `pending` com cooldown, em vez de marcá-lo como sem resultado. A fila do navegador pesquisa quatro produtos por vez.

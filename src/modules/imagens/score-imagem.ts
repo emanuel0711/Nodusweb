@@ -1,6 +1,6 @@
 import { normalizarTexto } from "@/shared/texto";
 import type { CandidatoImagemServidor, TipoProdutoImagem } from "./busca-imagens.functions";
-import { analisarIdentidadeImagem } from "./identidade-imagem";
+import { analisarIdentidadeImagem, type OpcoesIdentidadeImagem } from "./identidade-imagem";
 
 const PALAVRAS_IGNORADAS = new Set([
   "de",
@@ -85,6 +85,7 @@ export function recalcularScoreImagem(
   candidato: CandidatoImagemServidor,
   descricaoProduto: string,
   tipoProduto: TipoProdutoImagem,
+  opcoesIdentidade: OpcoesIdentidadeImagem = {},
 ): CandidatoImagemServidor {
   const alvo = alvoCandidato(candidato);
   const identidade = analisarIdentidadeImagem(
@@ -92,6 +93,7 @@ export function recalcularScoreImagem(
     candidato.titulo,
     candidato.url,
     candidato.eanExato,
+    opcoesIdentidade,
   );
   const termos = palavrasRelevantes(descricaoProduto, tipoProduto);
   const acertos = termos.filter((termo) => alvo.includes(termo)).length;

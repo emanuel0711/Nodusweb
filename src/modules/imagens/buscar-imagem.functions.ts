@@ -7,6 +7,8 @@ import { buscarCandidatosFabricante } from "./busca-fabricantes.functions";
 import { buscarCandidatosWeb } from "./busca-web-imagens.functions";
 import { recalcularScoreImagem } from "./score-imagem";
 import { aprovavelAutomaticamente } from "./aprovacao-automatica";
+import { consultasImagem, expandirDescricaoImagem } from "./consulta-imagem";
+import type { OpcoesIdentidadeImagem } from "./identidade-imagem";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -26,6 +28,10 @@ type ArgumentosBuscaImagem = {
     ean?: string;
     descricao: string;
     categoria?: string | null;
+    /** Marca do produto pelo léxico do catálogo (`marcaDoProduto`). */
+    marca?: string[];
+    /** Léxico de marcas do catálogo; sem ele vale a comparação antiga. */
+    marcasConhecidas?: ReadonlySet<string>;
   };
 };
 
@@ -65,8 +71,11 @@ function avaliarCandidatos(
   candidatos: CandidatoImagemServidor[],
   descricao: string,
   tipoProduto: TipoProdutoImagem,
+  opcoesIdentidade: OpcoesIdentidadeImagem,
 ): CandidatoImagemServidor[] {
-  return candidatos.map((candidato) => recalcularScoreImagem(candidato, descricao, tipoProduto));
+  return candidatos.map((candidato) =>
+    recalcularScoreImagem(candidato, descricao, tipoProduto, opcoesIdentidade),
+  );
 }
 
 function quantidadeCompativeis(candidatos: CandidatoImagemServidor[]): number {
@@ -166,9 +175,17 @@ async function executarBusca(
   resultadosEtapas.push(resultado);
   argumentos.signal?.throwIfAborted();
   const tipoProduto: TipoProdutoImagem = resultado.tipoProduto ?? "industrializado";
+  // Abreviações do ERP por extenso ("BISC RECH" -> "biscoito recheado") para
+  // comparar com o nome que o site usa. A descrição original segue para o GTIN.
+  const descricaoAvaliada = expandirDescricaoImagem(argumentos.data.descricao);
+  const opcoesIdentidade: OpcoesIdentidadeImagem = argumentos.data.marcasConhecidas
+    ? { marca: argumentos.data.marca ?? [], marcasConhecidas: argumentos.data.marcasConhecidas }
+    : {};
+  const avaliar = (lista: CandidatoImagemServidor[]) =>
+    avaliarCandidatos(lista, descricaoAvaliada, tipoProduto, opcoesIdentidade);
 
   let falhaTransitoria = resultado.falhaTransitoria;
-  let candidatos = avaliarCandidatos(resultado.candidatos, argumentos.data.descricao, tipoProduto);
+  let candidatos = avaliar(resultado.candidatos);
   registrarResultadoEtapa(medidor, "base", candidatos);
   let estagiosFallback = 0;
 
@@ -190,7 +207,7 @@ async function executarBusca(
     falhaTransitoria ||= fabricante.falhaTransitoria;
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, fabricante.candidatos);
-    candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+    candidatos = avaliar(candidatos);
     registrarResultadoEtapa(medidor, "fabricante", fabricante.candidatos);
   }
 
@@ -202,6 +219,7 @@ async function executarBusca(
       ...(argumentos.signal ? { signal: argumentos.signal } : {}),
       data: {
         descricao: argumentos.data.descricao,
+        consultas: consultasImagem(argumentos.data.descricao, argumentos.data.marca),
         categoria: argumentos.data.categoria ?? null,
         observabilidadeId: buscaId,
       },
@@ -211,12 +229,11 @@ async function executarBusca(
     falhaTransitoria ||= varejistas.falhaTransitoria;
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, varejistas.candidatos);
-    candidatos = avaliarCandidatos(candidatos, argumentos.data.descricao, tipoProduto);
+    candidatos = avaliar(candidatos);
     registrarResultadoEtapa(medidor, "varejistas", varejistas.candidatos);
   }
 
-  const candidatosFinais = candidatos
-    .map((candidato) => recalcularScoreImagem(candidato, argumentos.data.descricao, tipoProduto))
+  const candidatosFinais = avaliar(candidatos)
     .sort((a, b) => prioridadeIdentidade(b) - prioridadeIdentidade(a) || b.score - a.score)
     .slice(0, 5);
   if (candidatosFinais.some((candidato) => aprovavelAutomaticamente(candidato, 50)))

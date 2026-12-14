@@ -332,6 +332,78 @@ function compararMarca(alvo: string[], candidato: string[]): ComparacaoDimensaoI
   return { ...base, estado: corresponde ? "MATCH" : "CONFLICT" };
 }
 
+/** Marca do produto e marcas conhecidas do catálogo (`lexico-marcas.ts`). */
+export interface OpcoesIdentidadeImagem {
+  marca?: readonly string[];
+  marcasConhecidas?: ReadonlySet<string>;
+}
+
+function palavrasDoTexto(texto: string): Set<string> {
+  return new Set(
+    normalizarTexto(texto)
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean),
+  );
+}
+
+/**
+ * Comparação de marca pelo léxico do catálogo. Bate quando alguma palavra da
+ * marca aparece no nome ou endereço achado. Só conflita quando o achado traz
+ * outra marca conhecida, que não está na descrição do produto; sem marca
+ * nenhuma no achado, fica desconhecida (vai para revisão).
+ */
+function compararMarcaPorLexico(
+  descricaoProduto: string,
+  textoAchado: string,
+  marca: readonly string[],
+  marcasConhecidas: ReadonlySet<string>,
+): ComparacaoDimensaoIdentidade {
+  const palavrasAchado = palavrasDoTexto(textoAchado);
+  const palavrasProduto = palavrasDoTexto(descricaoProduto);
+  const outrasMarcas = [...palavrasAchado].filter(
+    (token) => marcasConhecidas.has(token) && !palavrasProduto.has(token),
+  );
+  const presentes = marca.filter((token) => palavrasAchado.has(token));
+  const alvo = [...marca];
+  const candidato = presentes.length ? presentes : outrasMarcas;
+  const base = compararListas(alvo, candidato, "MEDIUM");
+  if (!alvo.length || !candidato.length) return base;
+  return { ...base, estado: presentes.length ? "MATCH" : "CONFLICT" };
+}
+
+/** Palavras que não descrevem o produto (embalagem, conectivos, unidades). */
+const FORA_DOS_DESCRITORES = new Set([
+  ...TERMOS_NAO_MARCA,
+  "bandeja",
+  "dos",
+  "das",
+  "garrafa",
+  "lata",
+  "pet",
+  "pote",
+  "sache",
+  "vidro",
+]);
+
+/**
+ * Palavras do produto que o achado não traz. Aceita abreviação de um lado e
+ * palavra inteira do outro ("hidrat" e "hidratacao").
+ */
+export function descritoresAusentes(descricaoProduto: string, textoAchado: string): string[] {
+  const achado = [...palavrasDoTexto(textoAchado)];
+  const presente = (palavra: string) =>
+    achado.some(
+      (outra) => outra.startsWith(palavra) || (outra.length >= 4 && palavra.startsWith(outra)),
+    );
+  return [...palavrasDoTexto(descricaoProduto)].filter(
+    (palavra) =>
+      palavra.length >= 3 &&
+      !/\d/.test(palavra) &&
+      !FORA_DOS_DESCRITORES.has(palavra) &&
+      !presente(palavra),
+  );
+}
+
 function compararMedidas(
   alvo: MedidaNormalizada[],
   candidato: MedidaNormalizada[],
@@ -365,11 +437,20 @@ export function analisarIdentidadeImagem(
   tituloCandidato: string,
   urlCandidato: string,
   eanExato: boolean,
+  opcoes: OpcoesIdentidadeImagem = {},
 ): DiagnosticoIdentidadeImagem {
   const alvo = extrairIdentidade(descricaoProduto);
-  const candidato = extrairIdentidade(textoCandidato(tituloCandidato, urlCandidato));
+  const textoAchado = textoCandidato(tituloCandidato, urlCandidato);
+  const candidato = extrairIdentidade(textoAchado);
   const dimensoes: DiagnosticoIdentidadeImagem["dimensoes"] = {
-    marca: compararMarca(alvo.marca, candidato.marca),
+    marca: opcoes.marcasConhecidas
+      ? compararMarcaPorLexico(
+          descricaoProduto,
+          textoAchado,
+          opcoes.marca ?? [],
+          opcoes.marcasConhecidas,
+        )
+      : compararMarca(alvo.marca, candidato.marca),
     familia: compararListas(alvo.familia, candidato.familia),
     medida: compararMedidas(alvo.medidas, candidato.medidas),
     variante: compararListas(alvo.variante, candidato.variante, "MEDIUM"),
@@ -419,7 +500,13 @@ export function analisarIdentidadeImagem(
   const correspondencias = Object.values(dimensoes).filter(
     (item) => item.estado === "MATCH",
   ).length;
-  if (incompleta || correspondencias < 2) {
+  // Com o léxico, a marca bate com mais facilidade; por isso uma palavra do
+  // produto que falta no achado ("hialuronico" contra "Kids") manda para
+  // revisão em vez de aprovar sozinho.
+  const faltamDescritores =
+    opcoes.marcasConhecidas !== undefined &&
+    descritoresAusentes(descricaoProduto, textoAchado).length > 0;
+  if (incompleta || faltamDescritores || correspondencias < 2) {
     return { estado: "UNKNOWN", motivo: "metadados_incompletos", dimensoes, conflitos: [] };
   }
 

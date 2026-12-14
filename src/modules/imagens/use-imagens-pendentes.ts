@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { invalidarCacheCatalogo } from "@/modules/catalogo/catalogo";
+import { carregarTodosProdutos, invalidarCacheCatalogo } from "@/modules/catalogo/catalogo";
 import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
@@ -15,11 +15,17 @@ import {
 } from "@/modules/imagens/aprovacao-automatica";
 import type { Json } from "@/integrations/supabase/types";
 import { linhaCandidato } from "@/modules/imagens/candidato-persistido";
+import {
+  construirLexicoMarcas,
+  marcaDoProduto,
+  type LexicoMarcas,
+} from "@/modules/imagens/lexico-marcas";
 
 const CONCORRENCIA = CONCORRENCIA_FILA_IMAGENS;
 const LIMITE_POR_EXECUCAO = 250;
 const RETENTATIVA_APOS_MS = 15 * 60 * 1000;
-const VERSAO_BUSCA = 4;
+// 5: consultas com abreviações por extenso e marca pelo léxico do catálogo.
+const VERSAO_BUSCA = 5;
 const TODAS_CATEGORIAS = "__all__";
 const SEM_CATEGORIA = "__uncategorized__";
 
@@ -173,6 +179,19 @@ async function carregarCandidatos(productIds: string[]): Promise<CandidatoPersis
   return paginas.flat();
 }
 
+/**
+ * Léxico de marcas tirado do catálogo inteiro (já em cache na tela). Se o
+ * catálogo não carregar, a busca segue com a comparação de marca antiga.
+ */
+async function carregarLexicoMarcas(): Promise<LexicoMarcas | null> {
+  try {
+    const catalogo = await carregarTodosProdutos();
+    return construirLexicoMarcas(catalogo.map((produto) => produto.description));
+  } catch {
+    return null;
+  }
+}
+
 /** Endereços já rejeitados para o produto: nunca voltam a ser aprovados sozinhos. */
 async function carregarUrlsRejeitadas(
   productId: string,
@@ -303,6 +322,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
 
     try {
       const { cliente, signal } = await iniciar();
+      const marcasConhecidas = await carregarLexicoMarcas();
       let indice = 0;
 
       const trabalhador = async () => {
@@ -333,6 +353,12 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
                 ean: produto.ean ?? "",
                 descricao: produto.description,
                 categoria: produto.category,
+                ...(marcasConhecidas
+                  ? {
+                      marca: marcaDoProduto(produto.description, marcasConhecidas),
+                      marcasConhecidas,
+                    }
+                  : {}),
               },
             });
 
