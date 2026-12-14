@@ -43,6 +43,15 @@ export interface SupabaseFalso {
   escolhasDeCodigos: Record<string, unknown>[];
   /** Pedidos a hosts do Supabase que não são o falso (devem ficar vazios). */
   bloqueados: string[];
+  /** Linhas de image_candidates em memória. */
+  candidatosImagem: Record<string, unknown>[];
+  /** Escritas em products e image_candidates, na ordem (método, tabela, filtros, corpo). */
+  escritasImagem: Array<{
+    metodo: string;
+    tabela: string;
+    filtros: Record<string, string>;
+    corpo: unknown;
+  }>;
 }
 
 const usuario = {
@@ -80,11 +89,20 @@ export async function prepararSupabaseFalso(
   page: Page,
   { produtos, banco = criarBancoFalso() }: { produtos: ProdutoFalso[]; banco?: BancoFalso },
 ): Promise<SupabaseFalso> {
-  const estado: SupabaseFalso = { banco, execucoes: [], escolhasDeCodigos: [], bloqueados: [] };
+  const estado: SupabaseFalso = {
+    banco,
+    execucoes: [],
+    escolhasDeCodigos: [],
+    bloqueados: [],
+    candidatosImagem: [],
+    escritasImagem: [],
+  };
   const catalogo = produtos.map((produto) => ({
     promotion_code: null,
     additional_eans: [],
     image_url: null,
+    image_status: "pending",
+    image_last_checked_at: null,
     stock_quantity: null,
     stock_updated_at: null,
     updated_at: "2026-12-01T00:00:00Z",
@@ -119,6 +137,25 @@ export async function prepararSupabaseFalso(
       estado.escolhasDeCodigos.push(pedido.postDataJSON() as Record<string, unknown>);
       return json(route, new Date().toISOString());
     }
+    if (caminho === "/rest/v1/products" && metodo === "GET" && filtroIgual(url, "id")) {
+      const linhas = catalogo.filter((produto) => produto.id === filtroIgual(url, "id"));
+      return responderLinhas(route, linhas);
+    }
+    if (caminho === "/rest/v1/products" && metodo === "PATCH") {
+      const corpo = pedido.postDataJSON() as Record<string, unknown>;
+      estado.escritasImagem.push({
+        metodo,
+        tabela: "products",
+        filtros: filtrosDe(url),
+        corpo,
+      });
+      const linhas = catalogo.filter((produto) => produto.id === filtroIgual(url, "id"));
+      for (const produto of linhas) Object.assign(produto, corpo);
+      return json(route, linhas);
+    }
+    if (caminho === "/rest/v1/image_candidates") {
+      return rotaCandidatos(route, url, estado);
+    }
     if (caminho === "/rest/v1/products" && metodo === "GET") {
       const inicio = Number(url.searchParams.get("offset") ?? 0);
       const limite = Number(url.searchParams.get("limit") ?? catalogo.length);
@@ -142,6 +179,62 @@ export async function prepararSupabaseFalso(
   });
 
   return estado;
+}
+
+function filtrosDe(url: URL): Record<string, string> {
+  const filtros: Record<string, string> = {};
+  for (const [chave, valor] of url.searchParams) if (chave !== "select") filtros[chave] = valor;
+  return filtros;
+}
+
+/** Responde lista ou objeto único (`.single()` / `.maybeSingle()`), como o PostgREST. */
+function responderLinhas(route: Route, linhas: unknown[]) {
+  const objeto = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+  if (!objeto) return json(route, linhas);
+  return linhas.length === 1
+    ? json(route, linhas[0])
+    : json(route, { code: "PGRST116", message: `${linhas.length} rows` }, 406);
+}
+
+async function rotaCandidatos(route: Route, url: URL, estado: SupabaseFalso) {
+  const pedido = route.request();
+  const metodo = pedido.method();
+  const confere = (linha: Record<string, unknown>) =>
+    ["id", "product_id", "url", "status"].every((coluna) => {
+      const valor = url.searchParams.get(coluna);
+      if (!valor) return true;
+      if (valor.startsWith("eq.")) return String(linha[coluna]) === valor.slice(3);
+      if (valor.startsWith("neq.")) return String(linha[coluna]) !== valor.slice(4);
+      if (valor.startsWith("in.")) return filtroLista(url, coluna).includes(String(linha[coluna]));
+      return true;
+    });
+  if (metodo === "GET") return responderLinhas(route, estado.candidatosImagem.filter(confere));
+  const corpo = metodo === "DELETE" ? null : pedido.postDataJSON();
+  estado.escritasImagem.push({
+    metodo,
+    tabela: "image_candidates",
+    filtros: filtrosDe(url),
+    corpo,
+  });
+  if (metodo === "POST") {
+    const linhas = (Array.isArray(corpo) ? corpo : [corpo]) as Record<string, unknown>[];
+    for (const linha of linhas)
+      estado.candidatosImagem.push({ id: `c-${estado.candidatosImagem.length + 1}`, ...linha });
+    return json(route, null, 201);
+  }
+  const alvo = estado.candidatosImagem.filter(confere);
+  if (metodo === "PATCH") {
+    for (const linha of alvo) Object.assign(linha, corpo as Record<string, unknown>);
+    return json(
+      route,
+      alvo.map((linha) => ({ id: linha["id"] })),
+    );
+  }
+  if (metodo === "DELETE") {
+    estado.candidatosImagem = estado.candidatosImagem.filter((linha) => !alvo.includes(linha));
+    return json(route, []);
+  }
+  return json(route, []);
 }
 
 /** Valor de um filtro PostgREST simples (`eq.3`). */

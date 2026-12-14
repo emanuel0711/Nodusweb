@@ -218,3 +218,49 @@ test("bloqueia a exportação com pendências e exporta o arquivo do Clube depoi
   expect(JSON.stringify(linhas)).not.toContain("9.5");
   expect(arquivo.suggestedFilename()).toMatch(/\.xlsx$/);
 });
+
+test("usa a imagem da oferta no catálogo só depois de confirmar, e desfaz", async ({ page }) => {
+  await enviarPlanilha(page);
+  const nova = "https://imagens.example.test/arroz-alfa-5kg.jpg";
+  const campoImagem = linha(page, "ARROZ ALFA 5KG").getByRole("textbox").last();
+  await campoImagem.fill(nova);
+  await campoImagem.press("Tab");
+
+  const modal = await abrirOferta(page, "ARROZ ALFA 5KG");
+  // Nada é gravado só por abrir a oferta ou trocar a imagem nela.
+  expect(supabase.escritasImagem).toEqual([]);
+  await modal.getByRole("button", { name: "Usar no catálogo" }).click();
+  const grupo = modal.getByRole("group", { name: "Usar no catálogo" });
+  await expect(grupo.getByRole("checkbox", { name: /ARROZ ALFA TIPO 1 5KG/ })).toBeChecked();
+  await grupo.getByRole("button", { name: "Gravar no catálogo" }).click();
+
+  await expect(modal.getByText("Imagem gravada no catálogo.")).toBeVisible();
+  const produto = supabase.escritasImagem.find(
+    (escrita) => escrita.tabela === "products" && escrita.metodo === "PATCH",
+  );
+  expect(produto).toMatchObject({
+    filtros: { id: "eq.p-arroz" },
+    corpo: { image_url: nova, image_status: "found" },
+  });
+  expect(supabase.candidatosImagem).toEqual([
+    expect.objectContaining({
+      product_id: "p-arroz",
+      url: nova,
+      source: "manual_oferta",
+      status: "approved",
+    }),
+  ]);
+
+  // Com o diálogo aberto, o desfazer fica no próprio diálogo.
+  await modal.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page.getByText("Imagem do catálogo restaurada.")).toBeVisible();
+  await expect(modal.getByRole("button", { name: "Usar no catálogo" })).toBeVisible();
+  const ultimaDoProduto = supabase.escritasImagem
+    .filter((escrita) => escrita.tabela === "products")
+    .at(-1);
+  expect(ultimaDoProduto).toMatchObject({
+    filtros: { id: "eq.p-arroz" },
+    corpo: { image_url: null },
+  });
+  expect(supabase.candidatosImagem).toEqual([]);
+});
