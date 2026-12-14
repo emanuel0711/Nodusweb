@@ -79,6 +79,7 @@ O Nódus é de uso interno e só uma conta entra: não há cadastro público, lo
 - [Validações funcionais](docs/validacoes/)
 - [Auditoria de segurança](docs/seguranca/AUDITORIA-SEGURANCA.md): achados, correções e testes `tests/seguranca-*.test.ts`
 - [Acesso restrito a uma conta](docs/seguranca/ACESSO-RESTRITO.md): auditoria de acesso, passos no Supabase e testes `tests/acesso-restrito.test.ts`
+- Armazenamento (plano gratuito, 500 MB): `scripts/sql/relatorio-armazenamento.sql` (só leitura) mostra as maiores tabelas, a memória de códigos e o histórico do pg_cron, que é limpo todo dia (14 dias).
 
 ## Evolução
 
