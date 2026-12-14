@@ -110,7 +110,12 @@ rollback;
    **Email** continua ligado (é o login).
 3. **Authentication → Users:** apague as contas que não são suas (passo 1.1).
    Os dados delas são apagados em cascata.
-4. Mantenha o que já foi feito: senha mínima 8 e _Leaked password protection_.
+4. **Authentication → Sign In / Providers → Email:** senha mínima **12** e
+   _Password requirements_ com maiúsculas, minúsculas, dígitos e símbolos
+   (configurado em 14/12/2026). O app pede o mesmo mínimo
+   (`TAMANHO_MINIMO_SENHA` em `src/shared/senha.ts`).
+   _Leaked password protection_ só existe no plano Pro; o projeto fica no
+   plano gratuito sem ela (decisão de 14/12/2026).
 5. Opcional: ligar MFA (TOTP) para a sua conta.
 
 ## 4. Depois do merge (Vercel)
@@ -157,6 +162,27 @@ create or replace function private.bloquear_novas_contas() returns trigger
 O laço do passo 2.1 só aplicou "Somente conta autorizada" às tabelas que já
 existiam. Toda tabela nova em `public` precisa criar a mesma política na
 própria migração (exemplo: `20261209200000_club_carousels.sql`).
+
+### RLS nas tabelas privadas (14/12/2026)
+
+`private.usuarios_autorizados` e `private.cadastros_permitidos` têm RLS ligado
+e **nenhuma política**: só o dono (`postgres`) e as funções `SECURITY DEFINER`
+que pertencem a ele (`nodus_usuario_autorizado()` e o gatilho
+`bloquear_novas_contas`) leem ou gravam. É uma defesa extra: o schema
+`private` já não tem `USAGE` nem grants para `anon`/`authenticated`.
+
+Até 14/12/2026 o RLS estava desligado em produção, embora a migração de
+08/12 o ligasse (o SQL colado no SQL Editor era uma versão anterior). A
+migração `20261214180000_alinhar_producao_e_repositorio.sql` ligou o RLS e
+alinhou o resto do schema. Para conferir a qualquer momento se produção
+continua igual ao repositório, rode `scripts/sql/conferir-schema.sql` no SQL
+Editor: todas as linhas devem sair `ok`. A CI faz a mesma conferência num
+Postgres limpo a cada push (job "Migrações num Postgres limpo").
+
+Para criar uma tabela nova em `public` ou mudar uma função, crie a migração
+no repositório, rode-a no SQL Editor e registre a versão em
+`supabase_migrations.schema_migrations` (`insert ... (version, name)`), e
+atualize a tabela `esperado` de `scripts/sql/conferir-schema.sql`.
 
 ## 6. Auditoria — achados
 

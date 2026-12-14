@@ -54,3 +54,36 @@ jobs:
 
       - name: Compilar cliente, SSR e Nitro
         run: pnpm build
+
+  migracoes:
+    name: Migrações num Postgres limpo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        # Mesma versão principal do banco de produção (Postgres 17).
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nodus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Aplicar as migrações e conferir o schema
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: nodus
+        run: scripts/sql/aplicar-migracoes.sh
