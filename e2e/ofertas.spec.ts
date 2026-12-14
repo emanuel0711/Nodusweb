@@ -1,0 +1,182 @@
+import { expect, test } from "@playwright/test";
+import { lerPlanilha } from "./apoio/planilha";
+import { CATALOGO } from "./apoio/dados";
+import { prepararSupabaseFalso, type SupabaseFalso } from "./apoio/supabase-falso";
+import { NOME_PLANILHA, abrirOferta, chip, enviarPlanilha, linha } from "./apoio/fluxo";
+
+let supabase: SupabaseFalso;
+
+test.beforeEach(async ({ page }) => {
+  supabase = await prepararSupabaseFalso(page, { produtos: CATALOGO });
+});
+
+test.afterEach(() => {
+  // Nenhum pedido pode escapar para um Supabase real.
+  expect(supabase.bloqueados).toEqual([]);
+});
+
+test("importa a planilha e mostra o cruzamento com o catálogo", async ({ page }) => {
+  await enviarPlanilha(page);
+
+  await expect(
+    page.getByText("3 oferta(s) processada(s) — 2 com código encontrado."),
+  ).toBeVisible();
+  await expect(page.getByText(NOME_PLANILHA, { exact: true })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(linha(page, "ARROZ ALFA 5KG")).toContainText("ARROZ ALFA TIPO 1 5KG");
+  await expect(linha(page, "FEIJAO BETA 1KG")).toContainText("Não encontrado");
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).toContainText("Custo > Clube");
+  await expect(chip(page, "Com dúvida")).toHaveText("Com dúvida (1)");
+  await expect(chip(page, "Custo acima do Clube")).toHaveText("Custo acima do Clube (1)");
+
+  // O histórico da planilha foi gravado com os totais.
+  expect(supabase.execucoes).toEqual([
+    expect.objectContaining({ file_name: NOME_PLANILHA, total_items: 3, matched_items: 2 }),
+  ]);
+});
+
+test("confirma os códigos de uma oferta em dúvida", async ({ page }) => {
+  await enviarPlanilha(page);
+
+  const modal = await abrirOferta(page, "FEIJAO BETA 1KG");
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
+  await modal.getByRole("button", { name: "Confirmar códigos" }).click();
+  await expect(modal.getByRole("button", { name: "Códigos confirmados" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await expect(linha(page, "FEIJAO BETA 1KG")).toContainText("FEIJAO BETA CARIOCA 1KG");
+  await expect(chip(page, "Com dúvida")).toHaveText("Com dúvida (0)");
+  // A escolha vai para a memória do servidor, para valer na próxima planilha.
+  await expect.poll(() => supabase.memorias.length).toBe(1);
+  expect(supabase.memorias[0]).toMatchObject({
+    p_codes: [expect.stringMatching(/2001|7891000200018/)],
+  });
+});
+
+test("revisa o custo acima do preço Clube", async ({ page }) => {
+  await enviarPlanilha(page);
+
+  const modal = await abrirOferta(page, "OLEO GAMA SOJA 900ML");
+  await modal.getByRole("button", { name: /Custo conferido, manter na oferta/ }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).not.toContainText("Custo > Clube");
+  await expect(chip(page, "Custo acima do Clube")).toHaveCount(0);
+});
+
+test("remove uma linha e desfaz a remoção", async ({ page }) => {
+  await enviarPlanilha(page);
+
+  await linha(page, "FEIJAO BETA 1KG").getByRole("button", { name: "Remover item" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.locator("tbody tr").nth(1)).toContainText("FEIJAO BETA 1KG");
+});
+
+test("o rascunho e as revisões sobrevivem ao recarregar a página", async ({ page }) => {
+  await enviarPlanilha(page);
+  const modal = await abrirOferta(page, "OLEO GAMA SOJA 900ML");
+  await modal.getByRole("button", { name: /Custo conferido, manter na oferta/ }).click();
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByText(NOME_PLANILHA, { exact: true })).toBeVisible();
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).not.toContainText("Custo > Clube");
+});
+
+test("bloqueia a exportação com pendências e exporta o arquivo do Clube depois da revisão", async ({
+  page,
+}) => {
+  await enviarPlanilha(page);
+
+  const abrirExportacao = async () => {
+    await page.getByRole("button", { name: "Baixar arquivo do Clube" }).click();
+    const modal = page.getByRole("dialog", { name: "Configurar arquivo do Clube" });
+    await expect(modal).toBeVisible();
+    return modal;
+  };
+  const preencher = async (modal: Awaited<ReturnType<typeof abrirExportacao>>) => {
+    await modal.getByLabel("Carrossel", { exact: true }).selectOption({ index: 1 });
+    await modal
+      .getByRole("textbox", { name: "Ativação automática", exact: true })
+      .fill("01/03/2030");
+    await modal.getByLabel("Hora de ativação automática (24 h)").fill("08:00");
+    await modal.getByRole("textbox", { name: "Inativar em", exact: true }).fill("03/03/2030");
+    await modal.getByLabel("Hora de inativar em (24 h)").fill("23:59");
+  };
+
+  // Com dúvida e custo acima do Clube pendentes, o arquivo não sai.
+  let modal = await abrirExportacao();
+  await preencher(modal);
+  await modal.getByRole("button", { name: "Gerar planilha" }).click();
+  await expect(page.getByText(/oferta\(s\) com custo acima do preço Clube/)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Revisão: código do feijão e custo do óleo.
+  const feijao = await abrirOferta(page, "FEIJAO BETA 1KG");
+  await feijao.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await feijao.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
+  await feijao.getByRole("button", { name: "Confirmar códigos" }).click();
+  await page.keyboard.press("Escape");
+  const oleo = await abrirOferta(page, "OLEO GAMA SOJA 900ML");
+  await oleo.getByRole("button", { name: /Custo conferido, manter na oferta/ }).click();
+  await page.keyboard.press("Escape");
+
+  modal = await abrirExportacao();
+  const download = page.waitForEvent("download");
+  await modal.getByRole("button", { name: "Gerar planilha" }).click();
+  const arquivo = await download;
+  await expect(page.getByText(/Planilha do Clube gerada/)).toBeVisible();
+
+  const caminho = await arquivo.path();
+  const { readFile } = await import("node:fs/promises");
+  const [cabecalho, ...linhas] = lerPlanilha(await readFile(caminho));
+  const coluna = (nome: string) => cabecalho!.indexOf(nome);
+  const resumo = linhas.map((l) => ({
+    nome: l[coluna("Nome")],
+    preco: l[coluna("Preço")],
+    promocional: l[coluna("Preço promocional")],
+    limite: l[coluna("Limite por cliente")],
+    tipo: l[coluna("Tipo do código")],
+    codigos: l[coluna("Códigos dos produtos")],
+    ativar: l[coluna("Ativar em")],
+    inativar: l[coluna("Inativar em")],
+  }));
+  const periodo = { ativar: "01/03/2030 08:00:00", inativar: "03/03/2030 23:59:00" };
+  expect(resumo).toEqual([
+    {
+      nome: "ARROZ ALFA 5KG",
+      preco: 27.9,
+      promocional: 22.9,
+      limite: 5,
+      tipo: "EAN",
+      codigos: "7891000100011",
+      ...periodo,
+    },
+    {
+      nome: "FEIJAO BETA 1KG",
+      preco: 9.9,
+      promocional: 7.49,
+      limite: 0,
+      tipo: "EAN",
+      codigos: "7891000200018",
+      ...periodo,
+    },
+    {
+      nome: "OLEO GAMA SOJA 900ML",
+      preco: 10.9,
+      promocional: 8.99,
+      limite: 0,
+      tipo: "EAN",
+      codigos: "7891000300015",
+      ...periodo,
+    },
+  ]);
+  // O custo do catálogo nunca vai para o arquivo do Clube.
+  expect(cabecalho!.some((nome) => /custo/i.test(String(nome)))).toBe(false);
+  expect(JSON.stringify(linhas)).not.toContain("9.5");
+  expect(arquivo.suggestedFilename()).toMatch(/\.xlsx$/);
+});

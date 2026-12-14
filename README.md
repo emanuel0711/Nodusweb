@@ -56,6 +56,13 @@ pnpm lint
 pnpm build
 ```
 
+Testes de interface (Playwright, pasta `e2e/`): compilam o app apontando para um Supabase falso e rodam no Chromium os fluxos principais (importar planilha, revisar, confirmar códigos, exportar para o Clube). Não usam segredos nem chamam o Supabase real.
+
+```bash
+pnpm exec playwright install chromium  # uma vez
+pnpm test:e2e
+```
+
 ## Autenticação e senhas
 
 As regras de senha ficam em `src/shared/senha.ts` e são usadas por `src/routes/auth.tsx`:
