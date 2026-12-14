@@ -65,6 +65,42 @@ export type Database = {
         Update: { code?: string; name?: string };
         Relationships: [];
       };
+      offer_drafts: {
+        Row: {
+          user_id: string;
+          payload: Json;
+          revision: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          payload: Json;
+          revision?: number;
+          updated_at?: string;
+        };
+        Update: { payload?: Json; revision?: number };
+        Relationships: [];
+      };
+      offer_memories: {
+        Row: {
+          user_id: string;
+          kind: "imagem" | "revisao" | "custo";
+          offer_key: string;
+          value: Json;
+          last_used_on: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          kind: "imagem" | "revisao" | "custo";
+          offer_key: string;
+          value: Json;
+          last_used_on?: string;
+          updated_at?: string;
+        };
+        Update: { value?: Json; last_used_on?: string };
+        Relationships: [];
+      };
       offer_match_memory: {
         Row: {
           id: string;
@@ -251,6 +287,8 @@ export type Database = {
         };
         Returns: Json;
       };
+      marcar_uso_memorias_ofertas: { Args: { p_chaves: string[] }; Returns: number };
+      podar_memorias_ofertas: { Args: { p_dias?: number; p_limite?: number }; Returns: number };
       save_offer_match_memory: {
         Args: {
           p_candidate_codes: string[];

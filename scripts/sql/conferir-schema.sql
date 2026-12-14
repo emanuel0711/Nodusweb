@@ -42,16 +42,16 @@ select kind||' | '||k||' | '||coalesce(v,'') as linha from (
   from x group by 1
 ), esperado(tipo, itens, assinatura) as (
   values
-    ('col', 70, '2e306224816e47a96f556612be9f6c03'),
-    ('con', 25, 'adf3e969f1381ad9cf001d934526372e'),
-    ('fn', 8, '21c883d2fe8e13edfb34ba06ac6092cf'),
-    ('fnacl', 8, 'da90467be83202e11a4a21e29b941459'),
-    ('idx', 21, '66752d224917bfdfd397772a8b7ec7ff'),
-    ('pol', 12, '840324e1c05d341faeea7a99125c5127'),
-    ('rls', 8, '1ac73eb3a449431ab7b745e0ca50ae33'),
+    ('col', 80, 'a5d5dad0c2ac23fd0ac3bcf617b36863'),
+    ('con', 34, '87d2553e00b5f5661f718562e0680dfe'),
+    ('fn', 10, '0761c203552f2ca553eecb93118761c6'),
+    ('fnacl', 10, '7d2223b4098bcdc6c918ee4d7ac76c39'),
+    ('idx', 23, '1d062c48196ec2d8cec0eae84e6801ac'),
+    ('pol', 16, '596268cc1acce7ba524ad86d7496a387'),
+    ('rls', 10, '80a90c50ee93bbc59079d9fad93a37d3'),
     ('schemaacl', 2, 'd067198bc63cfacca19136ef3d07b246'),
-    ('tblacl', 12, '49679a38c150923a5c46a15edcf3b416'),
-    ('trg', 2, '293e7f1dfac6ad21dc49a026f40baf36')
+    ('tblacl', 16, 'cee9633c117264ed9a8eca1983926410'),
+    ('trg', 4, '907ba79c8909cb044b9c1d8f04176f05')
 )
 select coalesce(e.tipo, a.tipo) as tipo,
        case when e.assinatura = a.assinatura then 'ok' else 'DIFERENTE' end as status,

@@ -24,3 +24,6 @@ if [ -z "$resultado" ] || echo "$resultado" | grep -qv ' ok '; then
   exit 1
 fi
 echo "Schema igual ao esperado."
+
+# Acesso às tabelas do rascunho e das memórias na conta (RLS).
+tr -d '\r' < "$raiz/scripts/sql/testar-rls-rascunho.sql" | psql -q -v ON_ERROR_STOP=1 -f -

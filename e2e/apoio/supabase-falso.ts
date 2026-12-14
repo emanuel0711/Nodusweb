@@ -23,11 +23,24 @@ export interface ProdutoFalso {
   stock_quantity?: number | null;
 }
 
+/** Tabelas da conta guardadas pelo Supabase falso (compartilháveis entre navegadores). */
+export interface BancoFalso {
+  rascunho: { payload: Record<string, unknown>; revision: number } | null;
+  /** "tipo|chave" -> valor */
+  memorias: Map<string, unknown>;
+}
+
+export function criarBancoFalso(): BancoFalso {
+  return { rascunho: null, memorias: new Map() };
+}
+
 export interface SupabaseFalso {
+  /** Rascunho e memórias na conta. */
+  banco: BancoFalso;
   /** Linhas inseridas em `offer_runs` (histórico de planilhas processadas). */
   execucoes: Record<string, unknown>[];
   /** Escolhas de códigos enviadas para `save_offer_match_memory`. */
-  memorias: Record<string, unknown>[];
+  escolhasDeCodigos: Record<string, unknown>[];
   /** Pedidos a hosts do Supabase que não são o falso (devem ficar vazios). */
   bloqueados: string[];
 }
@@ -65,9 +78,9 @@ function json(route: Route, corpo: unknown, status = 200, cabecalhos: Record<str
 
 export async function prepararSupabaseFalso(
   page: Page,
-  { produtos }: { produtos: ProdutoFalso[] },
+  { produtos, banco = criarBancoFalso() }: { produtos: ProdutoFalso[]; banco?: BancoFalso },
 ): Promise<SupabaseFalso> {
-  const estado: SupabaseFalso = { execucoes: [], memorias: [], bloqueados: [] };
+  const estado: SupabaseFalso = { banco, execucoes: [], escolhasDeCodigos: [], bloqueados: [] };
   const catalogo = produtos.map((produto) => ({
     promotion_code: null,
     additional_eans: [],
@@ -103,7 +116,7 @@ export async function prepararSupabaseFalso(
     if (caminho === "/auth/v1/logout") return route.fulfill({ status: 204 });
     if (caminho === "/rest/v1/rpc/nodus_usuario_autorizado") return json(route, true);
     if (caminho === "/rest/v1/rpc/save_offer_match_memory") {
-      estado.memorias.push(pedido.postDataJSON() as Record<string, unknown>);
+      estado.escolhasDeCodigos.push(pedido.postDataJSON() as Record<string, unknown>);
       return json(route, new Date().toISOString());
     }
     if (caminho === "/rest/v1/products" && metodo === "GET") {
@@ -120,9 +133,101 @@ export async function prepararSupabaseFalso(
       estado.execucoes.push(...(Array.isArray(corpo) ? corpo : [corpo]));
       return json(route, null, 201);
     }
+    if (caminho === "/rest/v1/offer_drafts") return rotaRascunho(route, url, banco);
+    if (caminho === "/rest/v1/offer_memories") return rotaMemorias(route, url, banco);
+    if (caminho.startsWith("/rest/v1/rpc/") && /memorias_ofertas$/.test(caminho))
+      return json(route, 0);
     if (caminho.startsWith("/rest/v1/")) return json(route, [], 200, { "content-range": "*/0" });
     return json(route, {});
   });
 
   return estado;
+}
+
+/** Valor de um filtro PostgREST simples (`eq.3`). */
+function filtroIgual(url: URL, coluna: string): string | null {
+  const valor = url.searchParams.get(coluna);
+  return valor?.startsWith("eq.") ? valor.slice(3) : null;
+}
+
+/** Lista de um filtro `in.("A","B")`. */
+function filtroLista(url: URL, coluna: string): string[] {
+  const valor = url.searchParams.get(coluna);
+  if (!valor?.startsWith("in.(")) return [];
+  const itens = valor.slice(4, -1).match(/"(?:[^"\\]|\\.)*"|[^,]+/g) ?? [];
+  return itens.map((item) =>
+    item.startsWith('"') ? (JSON.parse(item) as string) : decodeURIComponent(item),
+  );
+}
+
+async function rotaRascunho(route: Route, url: URL, banco: BancoFalso) {
+  const pedido = route.request();
+  const metodo = pedido.method();
+  const atual = banco.rascunho;
+  if (metodo === "GET") {
+    const linhas = atual ? [{ payload: atual.payload, revision: atual.revision }] : [];
+    if ((pedido.headers()["accept"] ?? "").includes("vnd.pgrst.object")) {
+      return linhas.length
+        ? json(route, linhas[0])
+        : json(route, { code: "PGRST116", message: "0 rows" }, 406);
+    }
+    return json(route, linhas);
+  }
+  if (metodo === "POST") {
+    if (atual) return json(route, { code: "23505", message: "duplicate key" }, 409);
+    const corpo = pedido.postDataJSON() as Record<string, unknown> | Record<string, unknown>[];
+    const linha = (Array.isArray(corpo) ? corpo[0] : corpo) as Record<string, unknown>;
+    banco.rascunho = {
+      payload: linha["payload"] as Record<string, unknown>,
+      revision: Number(linha["revision"] ?? 1),
+    };
+    return json(route, [{ revision: banco.rascunho.revision }], 201);
+  }
+  const revisao = Number(filtroIgual(url, "revision"));
+  const confere = atual !== null && atual.revision === revisao;
+  if (metodo === "PATCH") {
+    if (!confere) return json(route, []);
+    const corpo = pedido.postDataJSON() as Record<string, unknown>;
+    banco.rascunho = {
+      payload: corpo["payload"] as Record<string, unknown>,
+      revision: Number(corpo["revision"]),
+    };
+    return json(route, [{ revision: banco.rascunho.revision }]);
+  }
+  if (metodo === "DELETE") {
+    if (!confere) return json(route, []);
+    banco.rascunho = null;
+    return json(route, [{ revision: revisao }]);
+  }
+  return json(route, []);
+}
+
+async function rotaMemorias(route: Route, url: URL, banco: BancoFalso) {
+  const pedido = route.request();
+  const metodo = pedido.method();
+  if (metodo === "GET") {
+    const linhas = [...banco.memorias].map(([id, value]) => {
+      const [kind, ...resto] = id.split("|");
+      return { kind, offer_key: resto.join("|"), value };
+    });
+    const inicio = Number(url.searchParams.get("offset") ?? 0);
+    const limite = Number(url.searchParams.get("limit") ?? linhas.length);
+    const pagina = linhas.slice(inicio, inicio + limite);
+    const fim = inicio + Math.max(pagina.length - 1, 0);
+    return json(route, pagina, 200, {
+      "content-range": linhas.length ? `${inicio}-${fim}/${linhas.length}` : "*/0",
+    });
+  }
+  if (metodo === "POST") {
+    const corpo = pedido.postDataJSON() as Record<string, unknown>[];
+    for (const linha of Array.isArray(corpo) ? corpo : [corpo])
+      banco.memorias.set(`${String(linha["kind"])}|${String(linha["offer_key"])}`, linha["value"]);
+    return json(route, null, 201);
+  }
+  if (metodo === "DELETE") {
+    const tipo = filtroIgual(url, "kind");
+    for (const chave of filtroLista(url, "offer_key")) banco.memorias.delete(`${tipo}|${chave}`);
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+  }
+  return json(route, []);
 }
