@@ -359,6 +359,33 @@ export function camposLidosPeloLeitorAtual(linha: LinhaPlanilha): {
   };
 }
 
+/** Colunas de limite procuradas por `cruzarOferta`, na mesma ordem. */
+const LIMITES = ["Limite por cliente", "Limite por CPF", "LIMITE", "Limite"];
+
+/** Campos de uma linha de oferta lidos exatamente como `cruzarOferta` os lê. */
+export interface CamposDaLinha {
+  nome: string;
+  preco: number | null;
+  precoClube: number | null;
+  limiteBruto: string;
+}
+
+/**
+ * Nome, preço normal, preço Clube e limite de uma linha, com as mesmas colunas
+ * e o mesmo leitor de números de `cruzarOferta`, sem cruzar com o catálogo.
+ * Outras telas (ex.: Reativação) usam isto para ler planilhas de oferta sem
+ * duplicar a regra de quais colunas valem. A coluna EAN não é lida: no modelo
+ * de cartazes ela traz o aviso de vigência.
+ */
+export function lerCamposDaLinha(linha: LinhaPlanilha): CamposDaLinha {
+  return {
+    nome: String(valorDoCampo(linha, NOMES) || "").trim(),
+    preco: lerPreco(valorExato(linha, PRECOS)),
+    precoClube: lerPreco(valorExato(linha, PRECOS_CLUBE)),
+    limiteBruto: String(valorDoCampo(linha, LIMITES) ?? "").trim(),
+  };
+}
+
 /** Linhas cuja célula de preço tem número que não virou preço (aviso após a importação). */
 export function contarPrecosIlegiveis(linhas: readonly LinhaPlanilha[]): number {
   return linhas.filter((linha) => camposLidosPeloLeitorAtual(linha).precoIlegivel).length;

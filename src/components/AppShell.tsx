@@ -11,6 +11,7 @@ import {
   Settings2,
   X,
   History,
+  RotateCcw,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +29,7 @@ const NAV = [
     subitem: true,
   },
   { to: "/ofertas", label: "Ofertas", icon: Sparkles },
+  { to: "/reativacao", label: "Reativação", icon: RotateCcw, subitem: true },
 ] as const;
 
 const THEME_STORAGE_KEY = "nodus:tema";

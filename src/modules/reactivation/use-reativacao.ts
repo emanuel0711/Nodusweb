@@ -1,0 +1,224 @@
+/**
+ * Estado da aba Reativação: lê o rascunho ativo de Ofertas, mantém o lote de
+ * campanhas e as decisões manuais (salvos no navegador, por usuário) e gera os
+ * arquivos de saída. A lógica de cruzamento e preço fica nas funções puras do
+ * módulo; aqui só há estado de tela.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { confirmar } from "@/components/confirmar";
+import { useCarrosseis } from "@/modules/ofertas/use-carrosseis";
+import { lerRascunho, type Rascunho } from "@/modules/ofertas/use-ofertas";
+import { lerPerfisLayout } from "@/modules/planilhas/ingestao";
+import { criarEscopoOfertas } from "@/shared/armazenamento-ofertas";
+import { dataHoraParaClube } from "@/shared/data-hora";
+import {
+  ESTADO_INICIAL,
+  itensDoRascunho,
+  juntarAoLote,
+  lerEstadoReativacao,
+  salvarEstadoReativacao,
+  type EstadoReativacao,
+} from "./estado-reativacao";
+import {
+  ROTULOS_STATUS,
+  gerarRelatorioReativacao,
+  linhaExportavel,
+  linhaParaExportar,
+  motivoBloqueioReativacao,
+  resumoForaDaExportacao,
+} from "./exportar-reativacao";
+import { lerArquivoCampanha, registrosDoLote } from "./ler-campanhas";
+import {
+  conferirCustoDaLinha,
+  contarPendentes,
+  contarStatus,
+  desfazerEscolha,
+  escolherRegistro,
+  marcarTratado,
+  montarReativacao,
+} from "./montar-reativacao";
+import type { ArquivoCampanha, LinhaReativacao, StatusReativacao } from "./tipos";
+
+const NOME_ARQUIVO_CLUBE = "reativacao para o clube.xlsx";
+const NOME_RELATORIO = "relatorio da reativacao.xlsx";
+
+function baixar(conteudo: ArrayBuffer, nomeArquivo: string) {
+  const url = URL.createObjectURL(
+    new Blob([conteudo], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = nomeArquivo;
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export function useReativacao(usuarioId: string) {
+  const escopo = useMemo(
+    () => criarEscopoOfertas(usuarioId, window.localStorage, window.sessionStorage),
+    [usuarioId],
+  );
+  const { carrosseis, carrosseisSomenteLocal, adicionarCarrossel } = useCarrosseis(escopo);
+  // O rascunho de Ofertas (a planilha ativa) é lido depois da montagem, e não
+  // no primeiro render: vindo pelo menu, a aba Ofertas só grava o rascunho
+  // pendente ao desmontar, o que acontece depois do primeiro render desta tela.
+  // `undefined` = ainda não lido.
+  const [rascunho, setRascunho] = useState<Rascunho | null | undefined>(undefined);
+  useEffect(() => {
+    setRascunho(lerRascunho(escopo));
+  }, [escopo]);
+  const itens = useMemo(() => itensDoRascunho(rascunho ?? null), [rascunho]);
+  const leituraInicial = useRef(lerEstadoReativacao(escopo));
+  const [estado, setEstado] = useState<EstadoReativacao>(() =>
+    leituraInicial.current.tipo === "lido" ? leituraInicial.current.estado : ESTADO_INICIAL,
+  );
+  const [lendoArquivos, setLendoArquivos] = useState(false);
+
+  useEffect(() => {
+    if (leituraInicial.current.tipo === "invalido")
+      toast.warning(
+        "O lote salvo da Reativação estava ilegível e foi descartado. Carregue as planilhas de novo.",
+      );
+  }, []);
+
+  useEffect(() => {
+    try {
+      salvarEstadoReativacao(escopo, estado);
+    } catch {
+      toast.error("Não foi possível salvar a Reativação neste navegador (espaço cheio?).");
+    }
+  }, [escopo, estado]);
+
+  const registros = useMemo(() => registrosDoLote(estado.arquivos), [estado.arquivos]);
+  const linhas = useMemo(
+    () => montarReativacao(itens, registros, estado.decisoes),
+    [itens, registros, estado.decisoes],
+  );
+  const contagem = useMemo(() => contarStatus(linhas), [linhas]);
+  const pendentes = useMemo(() => contarPendentes(linhas), [linhas]);
+
+  function alterar(parcial: Partial<EstadoReativacao>) {
+    setEstado((atual) => ({ ...atual, ...parcial }));
+  }
+
+  async function carregarArquivos(arquivos: File[]) {
+    if (!arquivos.length || lendoArquivos) return;
+    setLendoArquivos(true);
+    try {
+      const perfis = lerPerfisLayout(escopo);
+      const lidos: ArquivoCampanha[] = [];
+      for (const arquivo of arquivos) lidos.push(await lerArquivoCampanha(arquivo, perfis));
+      setEstado((atual) => ({ ...atual, arquivos: juntarAoLote(atual.arquivos, lidos) }));
+      const naoLidos = lidos.filter((arquivo) => arquivo.situacao === "nao_lido").length;
+      if (naoLidos)
+        toast.warning(`${naoLidos} arquivo(s) não lido(s). Veja o motivo na lista do lote.`);
+      else toast.success(`${lidos.length} arquivo(s) lido(s).`);
+    } finally {
+      setLendoArquivos(false);
+    }
+  }
+
+  function removerArquivo(nomeArquivo: string) {
+    setEstado((atual) => ({
+      ...atual,
+      arquivos: atual.arquivos.filter((arquivo) => arquivo.nomeArquivo !== nomeArquivo),
+    }));
+  }
+
+  function escolher(idItem: string, idRegistro: string) {
+    setEstado((atual) => ({
+      ...atual,
+      decisoes: escolherRegistro(atual.decisoes, idItem, idRegistro),
+    }));
+  }
+
+  function desfazer(idItem: string) {
+    setEstado((atual) => ({ ...atual, decisoes: desfazerEscolha(atual.decisoes, idItem) }));
+  }
+
+  function alternarTratado(idItem: string, tratado: boolean) {
+    setEstado((atual) => ({ ...atual, decisoes: marcarTratado(atual.decisoes, idItem, tratado) }));
+  }
+
+  function conferirCusto(linha: LinhaReativacao) {
+    setEstado((atual) => ({ ...atual, decisoes: conferirCustoDaLinha(atual.decisoes, linha) }));
+  }
+
+  const campos = {
+    carrossel: estado.carrossel,
+    ativarEm: estado.ativarEm,
+    inativarEm: estado.inativarEm,
+  };
+  const bloqueioExportacao = motivoBloqueioReativacao(linhas, campos);
+
+  async function exportar(): Promise<boolean> {
+    if (bloqueioExportacao) {
+      toast.error(bloqueioExportacao);
+      return false;
+    }
+    const fora = resumoForaDaExportacao(linhas);
+    const itensFora = (Object.entries(fora) as [StatusReativacao, number][]).map(
+      ([status, total]) => `${ROTULOS_STATUS[status]}: ${total}`,
+    );
+    const exportaveis = linhas.filter(linhaExportavel);
+    if (itensFora.length) {
+      const seguir = await confirmar({
+        titulo: `Exportar ${exportaveis.length} item(ns) para o Clube?`,
+        descricao: "Estes itens ficam fora do arquivo:",
+        itens: itensFora,
+        confirmar: "Exportar",
+      });
+      if (!seguir) return false;
+    }
+    const { gerarPlanilhaDoClube } = await import("@/modules/planilhas/planilha");
+    baixar(
+      gerarPlanilhaDoClube(exportaveis.map(linhaParaExportar), {
+        carrossel: estado.carrossel,
+        ativarEm: dataHoraParaClube(estado.ativarEm),
+        inativarEm: dataHoraParaClube(estado.inativarEm),
+      }),
+      NOME_ARQUIVO_CLUBE,
+    );
+    toast.success(`Arquivo do Clube gerado com ${exportaveis.length} item(ns).`);
+    return true;
+  }
+
+  function baixarRelatorio() {
+    baixar(gerarRelatorioReativacao(linhas), NOME_RELATORIO);
+  }
+
+  return {
+    carregandoSexta: rascunho === undefined,
+    nomeArquivoSexta: rascunho?.nomeArquivo ?? "",
+    itens,
+    arquivos: estado.arquivos,
+    linhas,
+    contagem,
+    pendentes,
+    lendoArquivos,
+    carregarArquivos,
+    removerArquivo,
+    escolher,
+    desfazer,
+    alternarTratado,
+    conferirCusto,
+    carrossel: estado.carrossel,
+    setCarrossel: (carrossel: string) => alterar({ carrossel }),
+    ativarEm: estado.ativarEm,
+    setAtivarEm: (ativarEm: string) => alterar({ ativarEm }),
+    inativarEm: estado.inativarEm,
+    setInativarEm: (inativarEm: string) => alterar({ inativarEm }),
+    carrosseis,
+    carrosseisSomenteLocal,
+    adicionarCarrossel,
+    bloqueioExportacao,
+    exportar,
+    baixarRelatorio,
+  };
+}

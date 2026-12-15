@@ -1,0 +1,121 @@
+import { expect, test, type Page } from "@playwright/test";
+import { lerPlanilha, planilhaDeOfertas, type LinhaOferta } from "./apoio/planilha";
+import { CATALOGO } from "./apoio/dados";
+import { prepararSupabaseFalso, type SupabaseFalso } from "./apoio/supabase-falso";
+import { enviarPlanilha } from "./apoio/fluxo";
+
+let supabase: SupabaseFalso;
+
+test.beforeEach(async ({ page }) => {
+  supabase = await prepararSupabaseFalso(page, { produtos: CATALOGO });
+});
+
+test.afterEach(() => {
+  expect(supabase.bloqueados).toEqual([]);
+});
+
+const CAMPANHA_A: LinhaOferta[] = [
+  {
+    descricao: "ARROZ ALFA 5KG",
+    precoNormal: 27.9,
+    precoPromocional: 24.9,
+    limite: "LIMITE DE 06 UNDS POR CPF",
+  },
+  { descricao: "FEIJAO BETA 1KG", precoNormal: 9.9, precoPromocional: 8.49 },
+];
+const CAMPANHA_B: LinhaOferta[] = [
+  { descricao: "ARROZ ALFA 5KG", precoNormal: 27.9, precoPromocional: 23.9 },
+];
+
+function linha(page: Page, nome: string) {
+  return page.locator("tbody tr").filter({ hasText: nome });
+}
+
+async function abrirReativacao(page: Page) {
+  // Navegação pelo menu: o rascunho de Ofertas é gravado ao sair da tela.
+  await page.getByRole("link", { name: "Reativação" }).first().click();
+  await expect(page.getByRole("heading", { name: "Reativação sexta e sábado" })).toBeVisible();
+}
+
+async function carregarCampanhas(page: Page) {
+  await page.getByTestId("reativacao-arquivos").setInputFiles([
+    {
+      name: "CLUBE A.xlsx",
+      mimeType: "application/octet-stream",
+      buffer: planilhaDeOfertas(CAMPANHA_A),
+    },
+    {
+      name: "CLUBE B.xlsx",
+      mimeType: "application/octet-stream",
+      buffer: planilhaDeOfertas(CAMPANHA_B),
+    },
+  ]);
+  await expect(page.getByText("2 arquivo(s) lido(s).")).toBeVisible();
+}
+
+test("sem planilha em Ofertas, a aba aponta para lá", async ({ page }) => {
+  await page.goto("/reativacao");
+  await expect(page.getByTestId("reativacao-sem-sexta")).toBeVisible();
+});
+
+test("cruza a sexta com as campanhas, resolve pendências e exporta só os prontos", async ({
+  page,
+}) => {
+  await enviarPlanilha(page);
+  await abrirReativacao(page);
+  await expect(page.getByText("3 itens", { exact: true })).toBeVisible();
+  await carregarCampanhas(page);
+
+  // Arroz com preços diferentes nas duas campanhas, feijão sem código em Ofertas,
+  // óleo fora do lote.
+  await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "ambiguo");
+  await expect(linha(page, "FEIJAO BETA 1KG")).toHaveAttribute("data-status", "sem_codigo");
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).toHaveAttribute("data-status", "so_sexta");
+  await expect(page.getByTestId("reativacao-pendentes")).toHaveText("3 item(ns) pedem ação");
+
+  // Filtro por status.
+  await page.getByRole("button", { name: "Só sexta (1)" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Todos/ }).click();
+
+  await linha(page, "ARROZ ALFA 5KG")
+    .getByRole("combobox")
+    .selectOption({ label: "ARROZ ALFA 5KG · CLUBE A.xlsx · R$ 24,90" });
+  await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "pronto");
+  await expect(linha(page, "ARROZ ALFA 5KG")).toContainText("Escolha manual");
+  await linha(page, "OLEO GAMA SOJA 900ML").getByRole("checkbox").check();
+  await expect(page.getByTestId("reativacao-pendentes")).toHaveText("1 item(ns) pedem ação");
+
+  // O trabalho continua depois de recarregar.
+  await page.reload();
+  await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "pronto");
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).toContainText("tratado");
+
+  await page.getByLabel("Carrossel", { exact: true }).selectOption({ index: 1 });
+  await page.getByRole("textbox", { name: "Ativação automática", exact: true }).fill("01/03/2030");
+  await page.getByLabel("Hora de ativação automática (24 h)").fill("00:00");
+  await page.getByRole("textbox", { name: "Inativar em", exact: true }).fill("03/03/2030");
+  await page.getByLabel("Hora de inativar em (24 h)").fill("23:59");
+  await page.getByRole("button", { name: "Exportar para o Clube" }).click();
+  const confirmacao = page.getByRole("dialog");
+  await expect(confirmacao).toContainText("Sem código: 1");
+  await expect(confirmacao).toContainText("Só sexta: 1");
+  const download = page.waitForEvent("download");
+  await confirmacao.getByRole("button", { name: "Exportar" }).click();
+  const arquivo = await download;
+
+  const { readFile } = await import("node:fs/promises");
+  const [cabecalho, ...linhas] = lerPlanilha(await readFile(await arquivo.path()));
+  const coluna = (nome: string) => cabecalho!.indexOf(nome);
+  expect(
+    linhas.map((l) => ({
+      nome: l[coluna("Nome")],
+      preco: l[coluna("Preço")],
+      promocional: l[coluna("Preço promocional")],
+      limite: l[coluna("Limite por cliente")],
+      codigos: l[coluna("Códigos dos produtos")],
+    })),
+  ).toEqual([
+    { nome: "ARROZ ALFA 5KG", preco: 27.9, promocional: 24.9, limite: 6, codigos: "7891000100011" },
+  ]);
+});

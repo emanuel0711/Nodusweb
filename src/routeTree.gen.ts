@@ -16,6 +16,7 @@ import { Route as AuthenticatedCatalogoRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedHistoricoImportacoesRouteImport } from './routes/_authenticated/historico-importacoes'
 import { Route as AuthenticatedOfertasRouteImport } from './routes/_authenticated/ofertas'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
+import { Route as AuthenticatedReativacaoRouteImport } from './routes/_authenticated/reativacao'
 import { Route as AuthenticatedCatalogoImportacoesRouteImport } from './routes/_authenticated/catalogo.importacoes'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +54,11 @@ const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
   path: '/painel',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedReativacaoRoute = AuthenticatedReativacaoRouteImport.update({
+  id: '/reativacao',
+  path: '/reativacao',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedCatalogoImportacoesRoute =
   AuthenticatedCatalogoImportacoesRouteImport.update({
     id: '/importacoes',
@@ -67,6 +73,7 @@ export interface FileRoutesByFullPath {
   '/historico-importacoes': typeof AuthenticatedHistoricoImportacoesRoute
   '/ofertas': typeof AuthenticatedOfertasRoute
   '/painel': typeof AuthenticatedPainelRoute
+  '/reativacao': typeof AuthenticatedReativacaoRoute
   '/catalogo/importacoes': typeof AuthenticatedCatalogoImportacoesRoute
 }
 export interface FileRoutesByTo {
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/historico-importacoes': typeof AuthenticatedHistoricoImportacoesRoute
   '/ofertas': typeof AuthenticatedOfertasRoute
   '/painel': typeof AuthenticatedPainelRoute
+  '/reativacao': typeof AuthenticatedReativacaoRoute
   '/catalogo/importacoes': typeof AuthenticatedCatalogoImportacoesRoute
 }
 export interface FileRoutesById {
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/_authenticated/historico-importacoes': typeof AuthenticatedHistoricoImportacoesRoute
   '/_authenticated/ofertas': typeof AuthenticatedOfertasRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
+  '/_authenticated/reativacao': typeof AuthenticatedReativacaoRoute
   '/_authenticated/catalogo/importacoes': typeof AuthenticatedCatalogoImportacoesRoute
 }
 export interface FileRouteTypes {
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/historico-importacoes'
     | '/ofertas'
     | '/painel'
+    | '/reativacao'
     | '/catalogo/importacoes'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/historico-importacoes'
     | '/ofertas'
     | '/painel'
+    | '/reativacao'
     | '/catalogo/importacoes'
   id:
     | '__root__'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/_authenticated/historico-importacoes'
     | '/_authenticated/ofertas'
     | '/_authenticated/painel'
+    | '/_authenticated/reativacao'
     | '/_authenticated/catalogo/importacoes'
   fileRoutesById: FileRoutesById
 }
@@ -177,6 +189,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPainelRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/reativacao': {
+      id: '/_authenticated/reativacao'
+      path: '/reativacao'
+      fullPath: '/reativacao'
+      preLoaderRoute: typeof AuthenticatedReativacaoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/catalogo/importacoes': {
       id: '/_authenticated/catalogo/importacoes'
       path: '/importacoes'
@@ -205,6 +224,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHistoricoImportacoesRoute: typeof AuthenticatedHistoricoImportacoesRoute
   AuthenticatedOfertasRoute: typeof AuthenticatedOfertasRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
+  AuthenticatedReativacaoRoute: typeof AuthenticatedReativacaoRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -213,6 +233,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedHistoricoImportacoesRoute,
   AuthenticatedOfertasRoute: AuthenticatedOfertasRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
+  AuthenticatedReativacaoRoute: AuthenticatedReativacaoRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

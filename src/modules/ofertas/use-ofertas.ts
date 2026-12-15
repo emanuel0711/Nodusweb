@@ -530,7 +530,8 @@ async function salvarMemoriaNoServidor(
   return typeof data === "string" && data ? data : null;
 }
 
-interface Rascunho {
+/** Rascunho da aba Ofertas, como fica salvo no navegador. */
+export interface Rascunho {
   ofertas: Oferta[];
   nomeArquivo: string;
   carrossel: string;
@@ -549,7 +550,8 @@ function compactarOfertaParaRascunho(oferta: Oferta): Oferta {
   return compacta;
 }
 
-function lerRascunho(escopo: EscopoOfertas): Rascunho | null {
+/** Rascunho salvo da aba Ofertas (a planilha de ofertas ativa), ou `null`. */
+export function lerRascunho(escopo: EscopoOfertas): Rascunho | null {
   try {
     const salvo = escopo.local.getItem(STORAGE_KEY) ?? escopo.sessao.getItem(STORAGE_KEY);
     return salvo ? (JSON.parse(salvo) as Rascunho) : null;
