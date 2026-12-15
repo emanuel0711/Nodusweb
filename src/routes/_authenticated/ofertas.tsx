@@ -428,7 +428,7 @@ function ControleAgrupamento({
         <option value="split">Separar produtos</option>
       </select>
       <span
-        className={`text-[11px] font-normal ${classificacao === "review" ? "text-warn-foreground" : "text-muted-foreground"}`}
+        className={`text-[11px] font-normal ${classificacao === "review" ? "ofertas-tabela__motivo" : "text-muted-foreground"}`}
       >
         {ROTULOS_AGRUPAMENTO[classificacao]}
       </span>
@@ -543,36 +543,41 @@ function TabelaOfertas({
             e.currentTarget.setAttribute("data-rolado", rolou);
         }}
       >
-        <Table
-          containerClassName="overflow-visible"
-          className="offers-table w-full table-fixed text-xs [&_td]:px-2 [&_th]:px-2"
-        >
+        {/* Visual e larguras em src/ofertas-tabela.css: cada coluna tem uma
+            classe `ofertas-col--*`, usada no cabeçalho e nas células. */}
+        <Table containerClassName="overflow-visible" className="offers-table">
           <TableHeader>
             <TableRow>
-              <TableHead>Img</TableHead>
-              <TableHead>Nome</TableHead>
-              <TableHead>Produto encontrado</TableHead>
-              <TableHead>Preço / Clube</TableHead>
-              <TableHead>Limite</TableHead>
-              <TableHead>Tipo de produto</TableHead>
-              <TableHead>Códigos</TableHead>
-              <TableHead>URL da imagem</TableHead>
-              <TableHead />
+              <TableHead className="ofertas-col--imagem">Img</TableHead>
+              <TableHead className="ofertas-col--nome">Nome</TableHead>
+              <TableHead className="ofertas-col--produto">Produto encontrado</TableHead>
+              <TableHead className="ofertas-col--preco">Preço / Clube</TableHead>
+              <TableHead className="ofertas-col--limite">Limite</TableHead>
+              <TableHead className="ofertas-col--tipo">Tipo de produto</TableHead>
+              <TableHead className="ofertas-col--codigos">Códigos</TableHead>
+              <TableHead className="ofertas-col--url">URL da imagem</TableHead>
+              <TableHead className="ofertas-col--acoes">
+                <span className="sr-only">Ações</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {!ofertasVisiveis.length && (
               <TableRow>
-                <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
-                  Nenhuma oferta corresponde a este filtro.
-                </TableCell>
+                <TableCell colSpan={9}>Nenhuma oferta corresponde a este filtro.</TableCell>
               </TableRow>
             )}
             {ofertasDaPagina.map((item, posicao) => {
               return (
                 <TableRow
                   key={item.id ?? `${item.nome}-${item.origemId ?? ""}-${posicao}`}
-                  className={`${semPrecoClube(item) ? "offers-row--sem-preco bg-destructive/10" : precisaRevisao(item, notaMinima) ? "offers-row--revisar bg-warn/40" : ""} h-20 cursor-pointer hover:bg-muted/60`}
+                  className={
+                    semPrecoClube(item)
+                      ? "offers-row--sem-preco"
+                      : precisaRevisao(item, notaMinima)
+                        ? "offers-row--revisar"
+                        : undefined
+                  }
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input,button,select")) return;
                     if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
@@ -583,46 +588,45 @@ function TabelaOfertas({
                     }, 220);
                   }}
                 >
-                  <TableCell className="offers-table__image-cell">
+                  <TableCell className="ofertas-col--imagem">
                     {item.imagem ? (
                       <img
                         src={item.imagem}
                         alt={item.nome}
                         loading="lazy"
-                        className="size-10 rounded-md object-contain bg-white"
+                        className="ofertas-tabela__imagem"
                       />
                     ) : (
-                      <span
-                        className="flex min-h-10 min-w-16 flex-col items-center justify-center rounded-md bg-warn px-1 text-warn-foreground"
-                        title="Imagem ausente"
-                      >
+                      <span className="ofertas-tabela__sem-imagem" title="Imagem ausente">
                         <ImageIcon className="size-4" />
-                        <span className="mt-0.5 text-[10px] font-medium">Sem imagem</span>
+                        Sem imagem
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="w-[15%] max-w-52 break-words font-medium">
+                  <TableCell className="ofertas-col--nome break-words font-medium">
                     <NomeEditavel item={item} renomear={renomear} />
                     <AvisoLeitura item={item} />
                     <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
                     <ControleFardo item={item} alterarFardo={alterarFardo} />
                   </TableCell>
-                  <TableCell className="w-[17%] max-w-56 break-words text-xs text-muted-foreground">
+                  <TableCell className="ofertas-col--produto break-words text-muted-foreground">
                     <span className="line-clamp-2" title={resumirProdutoDaOferta(item)}>
                       {resumirProdutoDaOferta(item)}
                     </span>
                     {item.motivoRevisao && (
-                      <p className="mt-1 line-clamp-1 text-warn-foreground">{item.motivoRevisao}</p>
+                      <p className="ofertas-tabela__motivo mt-1 line-clamp-1">
+                        {item.motivoRevisao}
+                      </p>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="ofertas-col--preco">
                     {/* Normal em cima, Clube embaixo: duas linhas curtas, sem alargar a coluna. */}
-                    <span className="block" title="Preço normal">
+                    <span className="ofertas-tabela__preco-normal" title="Preço normal">
                       {formatarPreco(item.preco)}
                     </span>
                     {!semPrecoClube(item) && (
                       <span
-                        className={`block font-semibold ${clubeSemDesconto(item) ? "text-destructive" : "text-foreground"}`}
+                        className={`ofertas-tabela__preco-clube ${clubeSemDesconto(item) ? "text-destructive" : ""}`}
                         title={
                           clubeSemDesconto(item)
                             ? "Preço Clube igual ou maior que o normal: confira a planilha."
@@ -646,18 +650,18 @@ function TabelaOfertas({
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="ofertas-col--limite">
                     {item.limite ?? (
                       <span
-                        className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
+                        className="ofertas-tabela__sem-limite"
                         title="A planilha não traz limite: a oferta sai sem limite por cliente."
                       >
                         sem limite
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>{item.unidade}</TableCell>
-                  <TableCell className="offers-table__remove-cell">
+                  <TableCell className="ofertas-col--tipo">{item.unidade}</TableCell>
+                  <TableCell className="ofertas-col--codigos">
                     <CodigoInput
                       value={item.codigos.join(";")}
                       onChange={(value) => {
@@ -671,14 +675,14 @@ function TabelaOfertas({
                       }}
                     />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="ofertas-col--url">
                     <CodigoInput
                       value={item.imagem}
                       maxLength={1000}
                       onChange={(imagem) => alterar(item, { imagem })}
                     />
                   </TableCell>
-                  <TableCell className="offers-table__remove-cell">
+                  <TableCell className="ofertas-col--acoes">
                     <Button
                       variant="ghost"
                       size="icon"

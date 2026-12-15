@@ -22,21 +22,29 @@ test("exclusão de oferta preserva a página atual enquanto ela existir", async 
 });
 
 test("tabela cabe no desktop e preserva rolagem legível no celular", async () => {
-  const [ajustes, estilos] = await Promise.all([
+  const [tabela, ajustes, estilos] = await Promise.all([
+    ler("src/ofertas-tabela.css"),
     ler("src/app-overrides.css"),
     ler("src/styles.css"),
   ]);
 
-  assert.match(ajustes, /@media \(min-width: 901px\)[\s\S]*?\.offers-table-wrap \.offers-table/);
-  assert.match(ajustes, /\.offers-table-wrap \.offers-table[\s\S]*?min-width: 0 !important/);
-  assert.match(estilos, /\.offers-table-wrap table \{[\s\S]*?min-width: 1280px/);
-
-  // Larguras para as nove colunas atuais: a lixeira (9ª) só tem a largura do botão.
-  assert.doesNotMatch(ajustes, /\.offers-table th:nth-child\(10\)/);
+  // Larguras fixas por coluna nomeada; abaixo da largura mínima a tabela rola
+  // de lado dentro do próprio contêiner, em vez de espremer as colunas.
   assert.match(
-    ajustes,
-    /\.offers-table td:nth-child\(9\) \{\s*width: 56px;\s*min-width: 56px !important;/,
+    tabela,
+    /\.offers-table-wrap \.offers-table \{[\s\S]*?min-width: 1040px;[\s\S]*?table-layout: fixed;/,
   );
+  assert.match(tabela, /\.offers-table-wrap \{[\s\S]*?overflow: auto;/);
+  // A lixeira (9ª coluna) só tem a largura do botão e fica fixa à direita.
+  assert.match(tabela, /\.offers-table \.ofertas-col--acoes \{\s*width: 52px;/);
+  assert.match(
+    tabela,
+    /\.offers-table-wrap \.offers-table \.ofertas-col--acoes \{\s*position: sticky;\s*right: 0;/,
+  );
+
+  // Um lugar só: as regras da tabela não voltam a ser corrigidas em camadas.
+  assert.doesNotMatch(ajustes, /\.offers-table[^{}]*nth-child/);
+  assert.doesNotMatch(estilos, /\.offers-table/);
 });
 
 test("modais móveis ficam acima da navegação e com altura limitada", async () => {

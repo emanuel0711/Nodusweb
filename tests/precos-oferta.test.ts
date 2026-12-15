@@ -29,7 +29,7 @@ test("tabela de ofertas mostra o preço Clube abaixo do normal, na mesma coluna"
     new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(tela, /<TableHead>Preço \/ Clube<\/TableHead>/);
+  assert.match(tela, /<TableHead className="ofertas-col--preco">Preço \/ Clube<\/TableHead>/);
   assert.match(tela, /formatarPreco\(item\.precoClube\)/);
   assert.match(tela, /clubeSemDesconto\(item\)/);
   // 9 colunas desde que "Confiança" saiu: nada de coluna nova que estoure a largura.
