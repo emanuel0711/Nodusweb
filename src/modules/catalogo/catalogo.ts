@@ -5,7 +5,7 @@ import { carregarEmPaginas } from "@/shared/paginacao";
 import { normalizarTexto, lerNumero, lerPreco } from "@/shared/texto";
 import { urlImagemSegura } from "@/shared/url-imagem";
 import { ehPorQuilo } from "@/modules/ofertas/regras-oferta";
-import { limparEan, limparCodigo } from "@/shared/codigos";
+import { limparEan, limparCodigo, lerCodigoProduto, lerCodigosProduto } from "@/shared/codigos";
 export { limparEan, limparCodigo } from "@/shared/codigos";
 import { valorDaColuna, valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
 
@@ -173,7 +173,10 @@ function normalizarProduto(produto: Produto): Produto {
     ...produto,
     internal_code: null,
     ean: limparEan(produto.ean) || null,
-    additional_eans: [...new Set((produto.additional_eans ?? []).map(limparEan).filter(pareceEan))],
+    // "Código 2" é um código oficial: vale com qualquer quantidade de dígitos.
+    additional_eans: [
+      ...new Set((produto.additional_eans ?? []).map(limparEan).filter(Boolean)),
+    ].filter((codigo) => codigo !== limparEan(produto.ean)),
   };
 }
 
@@ -446,6 +449,11 @@ export function linhaParaProduto(
       "Cod",
     ]),
   );
+  // Coluna B do ERP ("Código"): é o código principal do produto por unidade,
+  // com qualquer quantidade de dígitos. Lida pelo nome exato do cabeçalho;
+  // uma coluna "EAN" explícita (outros layouts) continua tendo prioridade.
+  const colunaCodigo = campoExato(linha, NOMES_COLUNA_CODIGO);
+  const colunaEan = campoExato(linha, NOMES_COLUNA_EAN);
 
   let internalCode = "";
   let ean = "";
@@ -455,7 +463,10 @@ export function linhaParaProduto(
       (!pareceEan(eanInformado) ? eanInformado : "") ||
       (!pareceEan(codigoGenerico) ? codigoGenerico : "");
   } else {
-    ean = eanInformado || (pareceEan(codigoGenerico) ? limparEan(codigoGenerico) : "");
+    ean =
+      colunaCodigo !== undefined || colunaEan !== undefined
+        ? lerCodigoProduto(colunaEan) || lerCodigoProduto(colunaCodigo)
+        : eanInformado || (pareceEan(codigoGenerico) ? limparEan(codigoGenerico) : "");
   }
 
   const custoPorCabecalho = valorDoCampo(linha, [
@@ -527,7 +538,32 @@ export function linhaParaProdutos(
   if (!produto) return [];
   if (unidadeEhKg(produto.unit, produto.description)) return [produto];
 
-  const nomesColunaSecundaria = [
+  const informado = Object.keys(linha).some((chave) =>
+    NOMES_COLUNA_SECUNDARIA.has(chaveColuna(chave)),
+  );
+  // Coluna B fica como código principal; "Código 2" é código oficial adicional.
+  // Nenhum dos dois é filtrado por quantidade de dígitos.
+  const codigosSecundarios = lerCodigosProduto(campoExato(linha, NOMES_COLUNA_SECUNDARIA));
+  const codigos = [...new Set([produto.ean ?? "", ...codigosSecundarios].filter(Boolean))];
+  return [
+    {
+      ...produto,
+      ean: codigos[0] ?? null,
+      additional_eans: codigos.slice(1),
+      additional_eans_informados: informado,
+    },
+  ];
+}
+
+const chaveColuna = (valor: string) => normalizarTexto(valor).replace(/[^a-z0-9]/g, "");
+const NOMES_COLUNA_CODIGO = new Set(
+  ["Código", "Codigo", "Cód.", "Cod.", "Código do produto", "Codigo do produto"].map(chaveColuna),
+);
+const NOMES_COLUNA_EAN = new Set(
+  ["EAN", "Código de barras", "Codigo de barras", "GTIN", "EAN13"].map(chaveColuna),
+);
+const NOMES_COLUNA_SECUNDARIA = new Set(
+  [
     "Código 2",
     "Codigo 2",
     "Cód. 2",
@@ -536,23 +572,14 @@ export function linhaParaProdutos(
     "Código de barras 2",
     "Codigo de barras 2",
     "GTIN 2",
-  ];
-  const chaveColuna = (valor: string) => normalizarTexto(valor).replace(/[^a-z0-9]/g, "");
-  const aliases = new Set(nomesColunaSecundaria.map(chaveColuna));
-  const campoSecundario = Object.entries(linha).find(([chave]) => aliases.has(chaveColuna(chave)));
-  const codigosSecundarios = String(campoSecundario?.[1] ?? "")
-    .split(/[;,|\n]+/)
-    .map(limparEan)
-    .filter(pareceEan);
-  const eans = [...new Set([produto.ean ?? "", ...codigosSecundarios].filter(pareceEan))];
-  return [
-    {
-      ...produto,
-      ean: eans[0] ?? produto.ean,
-      additional_eans: eans.slice(1),
-      additional_eans_informados: Boolean(campoSecundario),
-    },
-  ];
+  ].map(chaveColuna),
+);
+
+/** Valor da primeira coluna cujo cabeçalho é exatamente um dos nomes (sem parcial). */
+function campoExato(linha: LinhaPlanilha, nomes: Set<string>): unknown {
+  for (const [chave, valor] of Object.entries(linha))
+    if (nomes.has(chaveColuna(chave))) return valor;
+  return undefined;
 }
 
 /** Campo omitido preserva o cadastro; coluna presente vazia limpa os códigos. */

@@ -215,11 +215,13 @@
  {
   "nome": "MILHO VERDE BANDEJA COM 03UN",
   "codigos": [
+   "40141380760",
    "7898944283237"
   ],
   "nota": 1,
   "motivoRevisao": null,
   "candidatos": [
+   "40141380760",
    "7898944283237"
   ]
  },
@@ -470,18 +472,21 @@
   "motivoRevisao": null,
   "candidatos": [
    "78908901",
+   "78933873",
    "7894900702217"
   ]
  },
  {
   "nome": "REFRIG COCA COLA 200ML zero",
   "codigos": [
+   "78933873",
    "7894900702217"
   ],
   "nota": 1,
   "motivoRevisao": null,
   "candidatos": [
    "78908901",
+   "78933873",
    "7894900702217"
   ]
  },

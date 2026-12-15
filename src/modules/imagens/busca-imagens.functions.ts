@@ -10,6 +10,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { normalizarTexto } from "@/shared/texto";
+import { gtinValido } from "@/shared/codigos";
 import type { DiagnosticoIdentidadeImagem } from "./identidade-imagem";
 import { recalcularScoreImagem } from "./score-imagem";
 
@@ -84,26 +85,6 @@ type ProdutoBuscaImagem = {
 
 function somenteNumeros(valor: unknown): string {
   return String(valor ?? "").replace(/\D/g, "");
-}
-
-function gtinValido(codigo: string): boolean {
-  if (![8, 12, 13, 14].includes(codigo.length) || !/^\d+$/.test(codigo)) {
-    return false;
-  }
-
-  const digitos = codigo.split("").map(Number);
-  const verificador = digitos.pop();
-  if (verificador == null) return false;
-
-  let soma = 0;
-  let peso = 3;
-
-  for (let indice = digitos.length - 1; indice >= 0; indice -= 1) {
-    soma += digitos[indice]! * peso;
-    peso = peso === 3 ? 1 : 3;
-  }
-
-  return (10 - (soma % 10)) % 10 === verificador;
 }
 
 export function eanPublicoValido(ean: string): boolean {
