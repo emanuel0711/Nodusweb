@@ -468,7 +468,8 @@ function semExcecoes(valor: string): string {
     .trim();
 }
 const cacheMedidas = new Map<string, string[]>();
-function medidas(valor: string): string[] {
+/** Medidas do texto em g, ml e un ("1L" = "1000ml", "1,150G" = "1150g"), sem as exceções. */
+export function medidas(valor: string): string[] {
   const texto = semExcecoes(valor);
   const salva = cacheMedidas.get(texto);
   if (salva) return salva;
