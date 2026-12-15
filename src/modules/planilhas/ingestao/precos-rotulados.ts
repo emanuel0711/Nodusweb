@@ -25,11 +25,19 @@ const ROTULOS: Record<string, Tipo> = {
   promocao: "promocao",
   de: "normal",
   venda: "normal",
+  normal: "normal",
+  antes: "normal",
+  tabela: "normal",
+  socio: "clube",
+  cartao: "clube",
+  fidelidade: "clube",
+  app: "clube",
+  agora: "clube",
 };
 
 /** Rótulo, ":" opcional, "R$" opcional e o valor com duas casas, sem nada colado depois. */
 const PAR =
-  /(?<![a-z0-9])(clube|club|por|promocao|de|venda)\s*:?\s*(?:r\s*\$\s*)?(\d{1,5},\d{2})(?![\d.,a-z])/g;
+  /(?<![a-z0-9])(clube|club|socio|cartao|fidelidade|app|agora|por|promocao|de|venda|normal|antes|tabela)\s*:?\s*(?:r\s*\$\s*)?(\d{1,5},\d{2})(?![\d.,a-z])/g;
 /** Qualquer valor no formato de preço, para achar os que ficaram sem rótulo. */
 const VALOR = /(?<![\d.,])\d{1,5},\d{2}(?![\d.,a-z])/g;
 /** Promoções de quantidade e preço por fração: outra regra cuida, ou é revisão manual. */

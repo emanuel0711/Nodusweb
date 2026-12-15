@@ -34,6 +34,11 @@ export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "venda",
     "preco venda",
     "preco de venda",
+    "normal",
+    "antes",
+    "preco antes",
+    "preco cheio",
+    "tabela",
   ],
   precoClube: [
     "clube",
@@ -47,6 +52,16 @@ export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "preco promocao",
     "club",
     "preco club",
+    "socio",
+    "preco socio",
+    "cartao",
+    "preco cartao",
+    "fidelidade",
+    "preco fidelidade",
+    "app",
+    "preco app",
+    "agora",
+    "preco agora",
   ],
   limite: [
     "limite",
@@ -80,11 +95,40 @@ export function normalizarCabecalhoIngestao(valor: unknown): string {
   return normalizarTexto(String(valor ?? ""));
 }
 
+/**
+ * Abreviações comuns em cabeçalho, trocadas pela palavra inteira só para dar
+ * nota ("VLR CLUBE" = "valor clube", "P. NORMAL" = "preco normal", "DESCR" =
+ * "descricao"). A assinatura do layout salvo continua usando o cabeçalho sem
+ * expandir, para os layouts já salvos seguirem valendo.
+ */
+const ABREVIACOES: Readonly<Record<string, string>> = {
+  vlr: "valor",
+  pr: "preco",
+  p: "preco",
+  desc: "descricao",
+  descr: "descricao",
+};
+
+/** Cabeçalho normalizado, sem "R$" e com as abreviações por extenso. */
+export function cabecalhoExpandido(cabecalho: unknown): string {
+  const semMoeda = String(cabecalho ?? "").replace(/r\s*\$/gi, " ");
+  const tokens = normalizarCabecalhoIngestao(semMoeda).split(" ");
+  // "P" ou "PR" sozinhos não dizem preço; "P. CLUBE" diz.
+  return tokens
+    .map((token) => (token.length > 2 || tokens.length > 1 ? (ABREVIACOES[token] ?? token) : token))
+    .join(" ");
+}
+
 /** Nota de um cabeçalho para um campo: 1 = sinônimo exato, 0,7 = contém o sinônimo. */
 export function notaDoCabecalho(cabecalho: unknown, campo: CampoOferta): number {
-  const normalizado = normalizarCabecalhoIngestao(cabecalho);
+  // Célula com valor de preço ("... NORMAL 3,49 SÓCIO 2,99") é dado, não cabeçalho.
+  if (/\d,\d{2}(?!\d)/.test(String(cabecalho ?? ""))) return 0;
+  const normalizado = cabecalhoExpandido(cabecalho);
   if (!normalizado) return 0;
-  const tokens = new Set(normalizado.split(" "));
+  const lista = normalizado.split(" ");
+  // Cabeçalho é curto; frase longa é descrição de produto com uma palavra igual.
+  if (lista.length > 6) return 0;
+  const tokens = new Set(lista);
   let nota = 0;
   for (const sinonimo of SINONIMOS[campo]) {
     if (normalizado === sinonimo) return 1;

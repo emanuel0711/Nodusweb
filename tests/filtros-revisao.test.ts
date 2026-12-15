@@ -52,6 +52,7 @@ test("item pronto não aparece em nenhum filtro de revisão", () => {
     com_duvida: false,
     sem_preco_clube: false,
     custo_acima: false,
+    verificar_leitura: false,
   });
 });
 

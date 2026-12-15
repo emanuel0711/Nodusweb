@@ -6,6 +6,7 @@ export {
   CHAVES_CANONICAS,
 } from "./aplicar-mapeamento";
 export { lerPrecosRotulados, type PrecosRotulados } from "./precos-rotulados";
+export { ehCabecalhoDeSecao, separarCabecalhosDeSecao } from "./secoes";
 export {
   detectarLayoutOfertas,
   sugerirMapeamento,
@@ -14,7 +15,12 @@ export {
   lidoPeloLeitorAtual,
   type LeitorAtual,
 } from "./detectar-layout";
-export { normalizarCabecalhoIngestao, notaDoCabecalho, SINONIMOS } from "./sinonimos";
+export {
+  cabecalhoExpandido,
+  normalizarCabecalhoIngestao,
+  notaDoCabecalho,
+  SINONIMOS,
+} from "./sinonimos";
 export {
   lerPerfisLayout,
   salvarPerfilLayout,

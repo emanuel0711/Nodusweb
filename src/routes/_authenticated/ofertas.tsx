@@ -64,6 +64,7 @@ import {
   precisaRevisao,
   type FiltroPendencia,
 } from "@/modules/ofertas/pendencias";
+import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-leitura";
 import { LoadingState } from "@/components/LoadingState";
 import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
 
@@ -142,6 +143,11 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
       ) : null}
       {!oferta.processando && oferta.ofertas.length ? (
         <>
+          <ResumoDaLeitura
+            resumo={oferta.resumoLeitura}
+            fechar={oferta.fecharResumoLeitura}
+            setFiltro={setFiltroPendencia}
+          />
           <PainelPendencias
             ofertas={oferta.ofertas}
             notaMinima={oferta.notaMinima}
@@ -202,8 +208,80 @@ function AvisoConflitoRascunho({
   );
 }
 
+/** Selo "Verificar leitura" com o motivo; "Revisado manualmente" tira o selo. */
+function AvisoLeitura({ item }: { item: Oferta }) {
+  if (item.revisadoManualmente) return null;
+  const motivos = motivosLeitura(item);
+  if (!motivos.length) return null;
+  return (
+    <span className="mt-1 block text-[11px] font-normal" title={motivos.join(" ")}>
+      <span className="rounded-full bg-warn px-2 py-0.5 font-medium text-warn-foreground">
+        Verificar leitura
+      </span>{" "}
+      <span className="text-warn-foreground">{motivos[0]}</span>
+    </span>
+  );
+}
+
 function moeda(valor: number): string {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+/**
+ * Resumo da última importação: linhas lidas, títulos de seção ignorados,
+ * preços ilegíveis e leituras para conferir, com atalhos para os filtros.
+ * Só aparece quando há algo para conferir.
+ */
+function ResumoDaLeitura({
+  resumo,
+  fechar,
+  setFiltro,
+}: {
+  resumo: ReturnType<typeof useOfertas>["resumoLeitura"];
+  fechar: () => void;
+  setFiltro: (filtro: FiltroPendencia) => void;
+}) {
+  if (!resumo || !(resumo.secoes.length || resumo.precosIlegiveis || resumo.duvidosas)) return null;
+  return (
+    <div
+      className="mt-4 rounded-lg border border-warn bg-warn/30 px-3 py-2 text-sm"
+      role="status"
+      data-testid="resumo-leitura"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">Leitura da planilha:</span>
+        <span>{textoResumoLeitura(resumo)}.</span>
+        {resumo.precosIlegiveis ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setFiltro("sem_preco_clube")}
+          >
+            Ver sem preço clube
+          </Button>
+        ) : null}
+        {resumo.duvidosas ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setFiltro("verificar_leitura")}
+          >
+            Ver leituras para verificar
+          </Button>
+        ) : null}
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={fechar}>
+          Fechar
+        </Button>
+      </div>
+      {resumo.secoes.length ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Títulos de seção ignorados (não viraram oferta): {resumo.secoes.join(", ")}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function PainelPendencias({
@@ -525,6 +603,7 @@ function TabelaOfertas({
                   </TableCell>
                   <TableCell className="w-[15%] max-w-52 break-words font-medium">
                     <NomeEditavel item={item} renomear={renomear} />
+                    <AvisoLeitura item={item} />
                     <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
                     <ControleFardo item={item} alterarFardo={alterarFardo} />
                   </TableCell>
@@ -1252,6 +1331,14 @@ function DialogVisualizacao({
                   {modalVisualizacao.motivoRevisao}
                 </div>
               )}
+              {!modalVisualizacao.revisadoManualmente &&
+              motivosLeitura(modalVisualizacao).length ? (
+                <div className="sm:col-span-2 rounded-md bg-warn p-3" data-testid="motivos-leitura">
+                  <span className="font-medium">Verificar leitura:</span>{" "}
+                  {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
+                  certo, marque como revisado manualmente.
+                </div>
+              ) : null}
               <AvisoCusto
                 oferta={modalVisualizacao}
                 conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
