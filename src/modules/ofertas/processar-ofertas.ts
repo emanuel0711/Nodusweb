@@ -337,17 +337,31 @@ function valorExato(linha: LinhaPlanilha, nomes: string[]): unknown {
  * O que o leitor atual (o mesmo de `cruzarOferta`) acha numa linha: nome,
  * preço e preço Clube. A ingestão usa isto para não mexer em nenhuma planilha
  * que já é lida hoje. Não muda nada no cruzamento.
+ * `precoIlegivel`: a célula de preço tem número, mas `lerPreco` não a
+ * entende (ex.: "PROMOÇÃO 21,99 CLUBE 19,99", "27,90 / 25,90").
  */
 export function camposLidosPeloLeitorAtual(linha: LinhaPlanilha): {
   nome: boolean;
   preco: boolean;
   precoClube: boolean;
+  precoComDigito: boolean;
+  precoIlegivel: boolean;
 } {
+  const preco = valorExato(linha, PRECOS);
+  const precoClube = valorExato(linha, PRECOS_CLUBE);
+  const comDigito = [preco, precoClube].filter((valor) => /\d/.test(String(valor ?? "")));
   return {
     nome: String(valorDoCampo(linha, NOMES) || "").trim() !== "",
-    preco: valorExato(linha, PRECOS) !== null,
-    precoClube: valorExato(linha, PRECOS_CLUBE) !== null,
+    preco: preco !== null,
+    precoClube: precoClube !== null,
+    precoComDigito: comDigito.length > 0,
+    precoIlegivel: comDigito.some((valor) => lerPreco(valor) === null),
   };
+}
+
+/** Linhas cuja célula de preço tem número que não virou preço (aviso após a importação). */
+export function contarPrecosIlegiveis(linhas: readonly LinhaPlanilha[]): number {
+  return linhas.filter((linha) => camposLidosPeloLeitorAtual(linha).precoIlegivel).length;
 }
 
 /**

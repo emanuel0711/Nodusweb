@@ -73,6 +73,7 @@ import {
   conferirCustoPorId,
   nomeExibido,
   camposLidosPeloLeitorAtual,
+  contarPrecosIlegiveis,
   ofertaParaExportar,
   renomearOferta,
   garantirIds,
@@ -1067,11 +1068,17 @@ export function useOfertas(usuarioId: string) {
     arquivo: File,
     signal: AbortSignal,
     revisar?: MapeamentoColunas,
-  ): Promise<{ linhas: LinhaPlanilha[]; mapeamentoAutomatico?: MapeamentoColunas } | null> {
+  ): Promise<{
+    linhas: LinhaPlanilha[];
+    mapeamentoAutomatico?: MapeamentoColunas;
+    /** Linhas com texto com preços que o leitor estrito não entendeu. */
+    textosSemPreco?: number;
+  } | null> {
     // Carregado sob demanda, como o leitor de planilhas: não pesa na abertura da tela.
     const {
       aplicarMapeamento,
       assinaturaDoCabecalho,
+      contarTextosSemPreco,
       detectarLayoutOfertas,
       lerPerfisLayout,
       salvarPerfilLayout,
@@ -1082,7 +1089,10 @@ export function useOfertas(usuarioId: string) {
       : detectarLayoutOfertas(leitura, lerPerfisLayout(escopo), camposLidosPeloLeitorAtual);
     if (deteccao?.tipo === "padrao") return { linhas: leitura.linhas };
     if (deteccao?.tipo === "perfil")
-      return { linhas: aplicarMapeamento(leitura, deteccao.mapeamento) };
+      return {
+        linhas: aplicarMapeamento(leitura, deteccao.mapeamento),
+        textosSemPreco: contarTextosSemPreco(leitura, deteccao.mapeamento),
+      };
     if (deteccao?.tipo === "automatico")
       return {
         linhas: aplicarMapeamento(leitura, deteccao.mapeamento),
@@ -1099,7 +1109,10 @@ export function useOfertas(usuarioId: string) {
         assinaturaDoCabecalho(leitura.matriz[escolha.mapeamento.indiceCabecalho] ?? []),
         escolha.mapeamento.colunas,
       );
-    return { linhas: aplicarMapeamento(leitura, escolha.mapeamento) };
+    return {
+      linhas: aplicarMapeamento(leitura, escolha.mapeamento),
+      textosSemPreco: contarTextosSemPreco(leitura, escolha.mapeamento),
+    };
   }
 
   async function processar(arquivo: File, opcoes: { revisarMapeamento?: MapeamentoColunas } = {}) {
@@ -1123,7 +1136,7 @@ export function useOfertas(usuarioId: string) {
         if (montado.current) toast.info("Importação cancelada. Nada foi alterado.");
         return;
       }
-      const { linhas, mapeamentoAutomatico } = resolvidas;
+      const { linhas, mapeamentoAutomatico, textosSemPreco = 0 } = resolvidas;
       const cruzadas = await processarLinhasOfertasEmLotes(linhas, catalogo, signal);
       if (!montado.current) return;
       if (!cruzadas.length)
@@ -1167,6 +1180,18 @@ export function useOfertas(usuarioId: string) {
       toast.success(
         `${finais.length} oferta(s) processada(s) — ${correspondidas} com código encontrado.`,
       );
+      const semPrecoLido = contarPrecosIlegiveis(linhas) + textosSemPreco;
+      if (semPrecoLido > 0 && montado.current)
+        toast.warning(
+          semPrecoLido === 1
+            ? "1 linha tem preço que não consegui ler."
+            : `${semPrecoLido} linhas têm preço que não consegui ler.`,
+          {
+            description:
+              "Elas ficaram sem preço Clube (em vermelho). Confira os preços dessas linhas na planilha.",
+            duration: 15_000,
+          },
+        );
       if (mapeamentoAutomatico && montado.current)
         toast.info("As colunas desta planilha foram reconhecidas automaticamente.", {
           description: "Confira se nome, preços e limite saíram das colunas certas.",

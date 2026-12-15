@@ -15,10 +15,15 @@ export const CAMPOS_OFERTA = [
   "ean",
   "codigoInterno",
   "observacao",
+  /** Célula com nome e preços juntos ("CAFÉ 500G PROMOÇÃO 21,99 CLUBE 19,99"). */
+  "textoComPrecos",
 ] as const;
 export type CampoOferta = (typeof CAMPOS_OFERTA)[number];
 
-/** Campos sem os quais a oferta não pode ser exportada para o Clube. */
+/**
+ * Campos sem os quais a oferta não pode ser exportada para o Clube. Uma
+ * coluna de texto com preços supre os dois (ver `erroDoMapeamento`).
+ */
 export const CAMPOS_OBRIGATORIOS: readonly CampoOferta[] = ["nome", "precoClube"];
 
 /** Campo -> índice da coluna na matriz (o nome pode se repetir; o índice não). */
