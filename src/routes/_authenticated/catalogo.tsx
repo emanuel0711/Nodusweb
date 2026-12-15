@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ImagensPendentes } from "@/components/ImagensPendentes";
+import { ProgressoDoLote, RelatorioImportacao } from "@/components/RelatorioImportacao";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -182,6 +183,10 @@ function BarraCatalogo({
   campoArquivo,
   importar,
   importando,
+  progressoImportacao,
+  pararImportacao,
+  relatorioImportacao,
+  fecharRelatorioImportacao,
   novoProduto,
   selecionadas,
   setSelecionadas,
@@ -338,10 +343,12 @@ function BarraCatalogo({
           {importando ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
           Importar CSV/Excel
         </Button>
+        <RelatorioImportacao relatorio={relatorioImportacao} fechar={fecharRelatorioImportacao} />
 
         <Button onClick={novoProduto}>
           <Plus className="size-4" /> Novo produto
         </Button>
+        <ProgressoDoLote progresso={progressoImportacao} parar={pararImportacao} />
       </div>
 
       <Button
