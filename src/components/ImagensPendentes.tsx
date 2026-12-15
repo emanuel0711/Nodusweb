@@ -10,9 +10,14 @@ import {
 } from "@/components/ui/dialog";
 import { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
 import { LoadingState } from "@/components/LoadingState";
+import { descreverSelecao } from "@/modules/imagens/selecao-imagens";
 
 interface ImagensPendentesProps {
+  /** Texto da busca já aplicado à tabela (depois da pausa de digitação). */
+  busca?: string;
   categoria?: string;
+  /** O texto digitado ainda não chegou à tabela: espera para não buscar a seleção antiga. */
+  buscaPendente?: boolean;
 }
 
 function formatarOrigem(origem: string): string {
@@ -32,16 +37,14 @@ function formatarOrigem(origem: string): string {
   return nomes[origem] ?? origem;
 }
 
-export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProps) {
-  const fila = useImagensPendentes(categoria);
+export function ImagensPendentes({
+  busca = "",
+  categoria = "__all__",
+  buscaPendente = false,
+}: ImagensPendentesProps) {
+  const fila = useImagensPendentes({ busca, categoria });
   const [revisaoAberta, setRevisaoAberta] = useState(false);
-
-  const categoriaLabel =
-    categoria === "__all__"
-      ? "Todas as categorias"
-      : categoria === "__uncategorized__"
-        ? "Sem categoria"
-        : categoria;
+  const selecaoLabel = descreverSelecao(categoria, busca);
 
   const totalProdutos = fila.totalConcluidos + fila.totalSemImagem;
   const percentual = (valor: number) =>
@@ -53,7 +56,7 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
     ["Para revisar", fila.aguardandoAprovacao, percentual(fila.aguardandoAprovacao)],
   ] as const;
 
-  const podeBuscar = fila.totalNaFila > 0;
+  const podeBuscar = fila.totalNaFila > 0 && !buscaPendente && !fila.carregando;
   const podeRevisar = fila.aguardandoAprovacao > 0;
   const podeTentarNovamente = fila.totalSemResultado > 0;
 
@@ -64,8 +67,10 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Imagens do catálogo</h2>
             <p className="text-sm text-muted-foreground">
-              {categoriaLabel}. O Nódus encontra imagens e envia apenas os casos duvidosos para
-              revisão.
+              <span className="font-medium text-foreground" data-testid="selecao-imagens">
+                {selecaoLabel}
+              </span>
+              . O Nódus encontra imagens e envia apenas os casos duvidosos para revisão.
             </p>
           </div>
 
@@ -97,7 +102,15 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
               <RotateCcw className="size-4" /> Tentar novamente
             </Button>
 
-            <Button disabled={fila.rodando || !podeBuscar} onClick={() => void fila.completar()}>
+            <Button
+              disabled={fila.rodando || !podeBuscar}
+              onClick={() => void fila.completar()}
+              title={
+                podeBuscar
+                  ? `Buscar imagens de ${Math.min(fila.totalNaFila, fila.limitePorExecucao)} produto(s): ${selecaoLabel}`
+                  : "Nenhum produto desta seleção na fila de imagens"
+              }
+            >
               {fila.rodando ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -131,7 +144,18 @@ export function ImagensPendentes({ categoria = "__all__" }: ImagensPendentesProp
         {fila.rodando ? (
           <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
             Buscando imagens: <strong>{fila.processados}</strong> de até{" "}
-            <strong>{fila.limitePorExecucao}</strong> produtos neste lote.
+            <strong>{fila.limitePorExecucao}</strong> produtos neste lote
+            {fila.escopoExecucao ? (
+              <>
+                {" "}
+                (
+                <strong>
+                  {descreverSelecao(fila.escopoExecucao.categoria, fila.escopoExecucao.busca)}
+                </strong>
+                )
+              </>
+            ) : null}
+            .
           </div>
         ) : null}
 

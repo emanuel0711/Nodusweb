@@ -468,6 +468,34 @@ body {
   background: var(--primary-soft);
   color: var(--primary);
 }
+.catalog-file-chip--filtro {
+  color: var(--foreground);
+}
+.catalog-file-chip--filtro:hover {
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.catalog-file-chip--filtro[data-active="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.catalog-file-chip--filtro:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  outline-offset: 2px;
+}
+.catalog-files-list[data-modo="exclusao"] .catalog-file-chip {
+  border-style: dashed;
+}
+.catalog-files-list[data-modo="exclusao"] .catalog-file-chip:has(input:checked) {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+}
+.catalog-files-list[data-modo="exclusao"] .catalog-file-chip input:checked {
+  border-color: var(--destructive);
+  background: var(--destructive);
+}
 .catalog-file-chip input {
   appearance: none;
   display: inline-grid;
