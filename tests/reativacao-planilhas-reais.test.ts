@@ -8,10 +8,8 @@
  * fixture guarda só DESCRICAO, REFERENCIA, EAN e os dois preços.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as XLSX from "xlsx";
-import { separarVariantesOferta } from "../src/modules/ofertas/codigos-oferta.ts";
 import { gerarPlanilhaDoClube } from "../src/modules/planilhas/planilha.ts";
 import {
   MOTIVO_LAYOUT_NAO_RECONHECIDO,
@@ -32,36 +30,15 @@ import {
   motivoBloqueioReativacao,
 } from "../src/modules/reactivation/exportar-reativacao.ts";
 import { xlsx } from "./ingestao-apoio.ts";
-import { itemSexta } from "./reativacao-apoio.ts";
+import { itensDaSexta, lerFimDeSemanaGravado, loteDeCampanhas } from "./reativacao-apoio.ts";
 
-const PLANILHAS = JSON.parse(
-  readFileSync(new URL("./fixtures/reativacao/planilhas-reais.json", import.meta.url), "utf8"),
-) as Record<string, unknown[][]>;
-const SEXTA = "SEXTA E SÁBADO 20.11-21.11.xlsx";
-
-async function loteDeCampanhas() {
-  const arquivos = [];
-  for (const [nome, matriz] of Object.entries(PLANILHAS))
-    if (nome !== SEXTA) arquivos.push(await lerArquivoCampanha(xlsx(matriz, nome)));
-  return arquivos;
-}
-
-/** Itens da sexta como a aba Ofertas os deixa: uma linha por variante listada. */
-async function itensDaSexta() {
-  const sexta = await lerArquivoCampanha(xlsx(PLANILHAS[SEXTA]!, SEXTA));
-  return sexta.registros.flatMap((linha) =>
-    separarVariantesOferta(linha.descricao).map((nome) =>
-      itemSexta(nome, {
-        preco: linha.precoNormal,
-        precoClube: linha.precoClube,
-        limiteBruto: linha.limiteBruto,
-      }),
-    ),
-  );
-}
+const FIM_DE_SEMANA = lerFimDeSemanaGravado(
+  "planilhas-reais.json",
+  "SEXTA E SÁBADO 20.11-21.11.xlsx",
+);
 
 test("lê as seis campanhas reais pelo caminho da tela, sem ler a coluna EAN", async () => {
-  const arquivos = await loteDeCampanhas();
+  const arquivos = await loteDeCampanhas(FIM_DE_SEMANA);
   assert.deepEqual(
     arquivos.map((a) => [a.nomeArquivo, a.situacao, a.registros.length]),
     [
@@ -85,8 +62,8 @@ test("lê as seis campanhas reais pelo caminho da tela, sem ler a coluna EAN", a
 });
 
 test("cada item da sexta real termina com um status explícito", async () => {
-  const registros = registrosDoLote(await loteDeCampanhas());
-  const linhas = montarReativacao(await itensDaSexta(), registros, DECISOES_VAZIAS);
+  const registros = registrosDoLote(await loteDeCampanhas(FIM_DE_SEMANA));
+  const linhas = montarReativacao(await itensDaSexta(FIM_DE_SEMANA), registros, DECISOES_VAZIAS);
   const resumo = linhas.map((l) => [l.item.nome.trim(), l.status, l.registro?.precoClube ?? null]);
   assert.deepEqual(resumo, [
     ["PALETA SUINA COM PELE RESF KG", "pronto", 9.99],
@@ -123,8 +100,8 @@ test("cada item da sexta real termina com um status explícito", async () => {
 });
 
 test("exporta só as linhas prontas, com preços e limite da campanha e códigos da sexta", async () => {
-  const registros = registrosDoLote(await loteDeCampanhas());
-  const linhas = montarReativacao(await itensDaSexta(), registros, DECISOES_VAZIAS);
+  const registros = registrosDoLote(await loteDeCampanhas(FIM_DE_SEMANA));
+  const linhas = montarReativacao(await itensDaSexta(FIM_DE_SEMANA), registros, DECISOES_VAZIAS);
   const heineken = linhas.find((l) => l.item.nome === "CERVEJA HEINEKEN 473ML")!;
   // "LIMITE 10 FARDO POR CPF" vira unidades pela regra de fardos de Ofertas (latão = 12).
   assert.equal(limiteDaCampanha(heineken), 120);
@@ -163,8 +140,8 @@ test("exportação bloqueada sem itens prontos, sem campos ou com período invá
     inativarEm: "2026-11-23T23:59",
   };
   assert.match(motivoBloqueioReativacao([], campos)!, /Nenhum item pronto/);
-  const registros = registrosDoLote(await loteDeCampanhas());
-  const linhas = montarReativacao(await itensDaSexta(), registros, DECISOES_VAZIAS);
+  const registros = registrosDoLote(await loteDeCampanhas(FIM_DE_SEMANA));
+  const linhas = montarReativacao(await itensDaSexta(FIM_DE_SEMANA), registros, DECISOES_VAZIAS);
   assert.match(motivoBloqueioReativacao(linhas, { ...campos, carrossel: " " })!, /Preencha/);
   assert.ok(motivoBloqueioReativacao(linhas, { ...campos, inativarEm: "2026-11-21T00:00" }));
 });
