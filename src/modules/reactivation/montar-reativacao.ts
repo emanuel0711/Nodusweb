@@ -5,9 +5,9 @@
  * manuais. Trocar um arquivo do lote ou desfazer uma escolha só recalcula;
  * nada é gravado no item da sexta.
  */
-import { normalizarCodigos } from "@/modules/ofertas/codigos-oferta";
+import { normalizarCodigos, type PalavraColada } from "@/modules/ofertas/codigos-oferta";
 import { conferirCusto, custoAcimaDoClube } from "@/modules/ofertas/processar-ofertas";
-import { cruzarItemComCampanhas } from "./cruzar-campanhas";
+import { cruzarItemComCampanhas, descreverPalavrasColadas } from "./cruzar-campanhas";
 import { resolverPrecoReativacao } from "./resolver-preco";
 import {
   STATUS_REATIVACAO,
@@ -56,6 +56,7 @@ function linhaComRegistro(
   registro: RegistroCampanha,
   correspondencia: TipoCorrespondencia,
   decisoes: DecisoesReativacao,
+  avisosDoCruzamento: readonly string[],
 ): LinhaReativacao {
   const preco = resolverPrecoReativacao(registro, base.item.precoClube);
   const comum = { ...base, registro, correspondencia, preco };
@@ -64,7 +65,7 @@ function linhaComRegistro(
       ...comum,
       status: "preco_invalido",
       motivos: preco.motivos,
-      avisos: [],
+      avisos: [...avisosDoCruzamento],
       custoAcima: false,
     };
   if (!itemTemCodigo(base.item))
@@ -72,7 +73,7 @@ function linhaComRegistro(
       ...comum,
       status: "sem_codigo",
       motivos: ["Item sem código de produto na aba Ofertas: corrija lá antes de reativar"],
-      avisos: preco.avisos,
+      avisos: [...avisosDoCruzamento, ...preco.avisos],
       custoAcima: false,
     };
   const custoAcima = custoAcimaDoClube(
@@ -80,11 +81,23 @@ function linhaComRegistro(
   );
   const avisos = custoAcima
     ? [
+        ...avisosDoCruzamento,
         ...preco.avisos,
         "Custo cadastrado acima do preço Clube da campanha: confira antes de exportar",
       ]
-    : preco.avisos;
+    : [...avisosDoCruzamento, ...preco.avisos];
   return { ...comum, status: "pronto", motivos: [], avisos, custoAcima };
+}
+
+/**
+ * Achado só pela marca colada a outra palavra: vai para o Clube como os
+ * demais, mas a troca fica escrita na linha para o usuário conferir.
+ */
+function avisosDoCruzamento(palavrasColadas: readonly PalavraColada[]): string[] {
+  if (!palavrasColadas.length) return [];
+  return [
+    `Achado lendo palavra colada a outra na campanha (${descreverPalavrasColadas(palavrasColadas)}): confira o produto`,
+  ];
 }
 
 export function montarLinhaReativacao(
@@ -107,10 +120,16 @@ export function montarLinhaReativacao(
   const escolhido = idEscolhido
     ? registros.find((registro) => registro.id === idEscolhido)
     : undefined;
-  if (escolhido) return linhaComRegistro(base, escolhido, "manual", decisoes);
+  if (escolhido) return linhaComRegistro(base, escolhido, "manual", decisoes, []);
 
   if (cruzamento.tipo === "encontrado")
-    return linhaComRegistro(base, cruzamento.registro, cruzamento.correspondencia, decisoes);
+    return linhaComRegistro(
+      base,
+      cruzamento.registro,
+      cruzamento.correspondencia,
+      decisoes,
+      avisosDoCruzamento(cruzamento.palavrasColadas),
+    );
   const semRegistro = {
     registro: null,
     correspondencia: null,

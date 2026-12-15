@@ -24,6 +24,7 @@ Tudo é determinístico, sem IA e sem banco: as planilhas ficam no navegador (`n
 - Achado só quando palavras, tamanho e variante batem. Tamanho diferente (330ML x 473ML) é outro produto; sem tamanho de um lado, revisão.
 - A campanha precisa cobrir as variantes do item (TRAD E ZERO cobre ZERO; TRAD não cobre TRAD E ZERO). `COM SAL`/`SEM SAL` contam como variante.
 - Campanha com palavras a mais (marca, linha, sabor) nunca é escolhida sozinha. Uma palavra em comum não basta.
+- Marca colada a outra palavra (`NEWBRAZ` na sexta, `RAPNEWBRAZ` na campanha): só quando nada bateu e fora das listas "X E Y", com a regra global de Ofertas (`acharPalavrasColadas`: palavra de 5+ letras ausente do lote, fim de uma única palavra do lote com até 4 letras a mais, ou o contrário). O cruzamento é refeito com todas as regras; o achado sai como `palavra_colada` com aviso na linha.
 - Exata vence normalizada. Mesmo produto em dois arquivos: mesmo preço = um achado; preços diferentes = revisão.
 - Preço Clube: número finito, maior que zero, menor que o normal e pelo menos 30% dele (`FRACAO_MINIMA_CLUBE`). "A CADA 100G" vai para revisão. Clube da campanha abaixo do preço da sexta só avisa.
 - Custo cadastrado acima do Clube da campanha: mesma regra de Ofertas, exportação espera "Custo conferido".

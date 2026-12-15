@@ -55,6 +55,7 @@ const CLASSE_STATUS: Record<StatusReativacao, string> = {
 const ROTULOS_CORRESPONDENCIA: Record<TipoCorrespondencia, string> = {
   exata: "Exata",
   normalizada: "Normalizada",
+  palavra_colada: "Palavra colada",
   manual: "Escolha manual",
 };
 

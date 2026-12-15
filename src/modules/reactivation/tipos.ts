@@ -10,6 +10,7 @@
  * silêncio e nenhum preço é inventado.
  */
 import type { Oferta } from "@/modules/ofertas/processar-ofertas";
+import type { PalavraColada } from "@/modules/ofertas/codigos-oferta";
 
 /** Item da planilha de sexta/sábado, como está no rascunho da aba Ofertas. */
 export type ItemOfertaSexta = Oferta & { id: string };
@@ -88,7 +89,12 @@ export interface QuaseCandidato {
   motivo: string;
 }
 
-export type TipoCorrespondencia = "exata" | "normalizada" | "manual";
+/**
+ * Como o registro foi achado. "palavra_colada": só bateu depois de ler a
+ * marca grudada a outra palavra ("NEWBRAZ" = "RAPNEWBRAZ"), mesma regra da
+ * aba Ofertas.
+ */
+export type TipoCorrespondencia = "exata" | "normalizada" | "palavra_colada" | "manual";
 
 /** O que o cruzamento achou para um item, antes de conferir preço e código. */
 export type ResultadoCruzamento =
@@ -98,6 +104,8 @@ export type ResultadoCruzamento =
       correspondencia: Exclude<TipoCorrespondencia, "manual">;
       /** O mesmo produto com o mesmo preço em outros arquivos do lote. */
       repetidos: RegistroCampanha[];
+      /** Palavras da sexta lidas como outra palavra do lote (vazio se nenhuma). */
+      palavrasColadas: PalavraColada[];
     }
   | { tipo: "ambiguo"; candidatos: CandidatoCampanha[]; motivos: string[] }
   | { tipo: "nenhum"; quaseCandidatos: QuaseCandidato[] };
