@@ -15,6 +15,7 @@ import {
 } from "@/modules/imagens/aprovacao-automatica";
 import type { Json } from "@/integrations/supabase/types";
 import { linhaCandidato } from "@/modules/imagens/candidato-persistido";
+import { codigoParaBuscaImagem } from "@/shared/codigos";
 import {
   construirLexicoMarcas,
   marcaDoProduto,
@@ -42,6 +43,8 @@ export interface ProdutoImagem {
   id: string;
   user_id: string;
   ean: string | null;
+  /** "Código 2" do ERP; usado na busca quando a coluna B não é um GTIN. */
+  additional_eans?: string[] | null;
   description: string;
   category: string | null;
   image_url: string | null;
@@ -122,7 +125,7 @@ async function carregarResumo(categoria: string): Promise<ResumoImagens> {
 }
 
 const COLUNAS_IMAGEM =
-  "id, user_id, ean, description, category, image_url, image_status, image_last_checked_at, image_search_version";
+  "id, user_id, ean, additional_eans, description, category, image_url, image_status, image_last_checked_at, image_search_version";
 
 async function carregarFila(categoria: string): Promise<ProdutoImagem[]> {
   const limite = new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString();
@@ -350,7 +353,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
             const { candidatos: achados, falhaTransitoria } = await buscarCandidatosImagem({
               signal,
               data: {
-                ean: produto.ean ?? "",
+                ean: codigoParaBuscaImagem(produto.ean, produto.additional_eans ?? []),
                 descricao: produto.description,
                 categoria: produto.category,
                 ...(marcasConhecidas

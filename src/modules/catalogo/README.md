@@ -14,3 +14,11 @@ A busca roda no Postgres, antes da paginação, então vale para o catálogo int
 - a consulta sai 250 ms depois da última tecla.
 
 Não usamos `unaccent()` para não depender de extensão nem de coluna nova no banco.
+
+## Códigos do ERP (coluna B e Código 2)
+
+- Produto por unidade: a coluna B (`Código`) é o código principal (`ean`), com qualquer quantidade de dígitos (PLU, EAN-8, UPC-12, EAN-13, DUN-14). Uma coluna `EAN` explícita de outro layout continua tendo prioridade.
+- `Código 2` é código oficial: entra em `additional_eans` com qualquer quantidade de dígitos, vira uma visão própria no motor de ofertas e é achado pela busca exata por código.
+- `lerCodigoProduto` (`@/shared/codigos`) preserva zeros à esquerda e tira marcas do ERP ("-789...", "AD789...", "789... H"). Notação científica ("7,89284E+12") e letras no meio dos dígitos ("210201PBA063102") não viram código.
+- A busca de imagem por GTIN usa a coluna B quando ela é GTIN; senão o primeiro `Código 2` que seja (`codigoParaBuscaImagem`).
+- Produto por Kg não mudou: a coluna B continua sendo o código interno.

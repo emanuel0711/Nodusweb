@@ -186,7 +186,8 @@ test("item 6: Coca 200ml tradicional e zero separadas, 5 fardos x 12 = 60 cada",
     cocas.map((o) => [o.codigos.join(";"), o.limite, o.fardo?.tipo]),
     [
       ["78908901", 60, "avulso"],
-      ["7894900702217", 60, "avulso"],
+      // Coluna B (EAN-8) é o código principal; este recorte não expande o Código 2.
+      ["78933873", 60, "avulso"],
     ],
   );
 });
