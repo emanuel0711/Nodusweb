@@ -1344,3 +1344,436 @@ button[class*="bg-primary"]:hover {
   box-shadow: 0 8px 24px hsl(var(--foreground) / 0.08);
   backdrop-filter: blur(8px);
 }
+
+/*
+ * Polimento de Catálogo e Ofertas (15/12/2026): menos espaço vertical antes das
+ * tabelas, linhas mais densas, alinhamento e hover consistentes. Só aparência:
+ * nenhum controle ou informação some. Abaixo de 901px vale o layout móvel.
+ */
+
+/* Hover sutil e com contraste: borda das ações contornadas escurece de leve. */
+.app-main__content button[class*="border-input"] {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.app-main__content button[class*="border-input"]:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
+}
+
+/* Abas/segmentos: o item inativo responde ao hover sem pular de tamanho. */
+.catalog-segmented button {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+.catalog-segmented button:not([data-active="true"]):hover {
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  color: var(--foreground);
+}
+
+/* Chips de arquivo: hover com fundo, não só borda. */
+.catalog-file-chip {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+.catalog-file-chip--filtro:not([data-active="true"]):hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  color: var(--foreground);
+}
+
+/* Ações destrutivas nas linhas: hover vermelho suave. */
+.catalog-table button[aria-label^="Excluir "]:hover,
+.offers-table button[aria-label="Remover item"]:hover {
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+}
+
+/* ---------- Catálogo ---------- */
+
+/* Linhas: o hover pinta as células (inclusive a coluna fixa de ações) com a mesma cor. */
+.catalog-table tbody tr,
+.catalog-table tbody tr:hover {
+  background: transparent !important;
+}
+.catalog-table tbody td {
+  transition: background-color 140ms ease;
+}
+.catalog-table tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.catalog-table tbody tr:hover td:last-child {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+}
+.catalog-table tbody td,
+.catalog-table thead th {
+  vertical-align: middle;
+}
+.catalog-table thead th {
+  white-space: nowrap;
+}
+
+@media (min-width: 901px) {
+  .app-main__content:has(> .catalog-segmented) {
+    padding: 28px clamp(24px, 2.4vw, 44px) 24px;
+  }
+  .app-main__content:has(> .catalog-segmented) > div:first-child {
+    margin-bottom: 14px !important;
+  }
+  .app-main__content:has(> .catalog-segmented) h1 {
+    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  }
+  /* Abas Produtos/Conflitos à direita do título, alinhadas à base do cabeçalho. */
+  .app-main__content:has(> .catalog-segmented) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+  }
+  .app-main__content:has(> .catalog-segmented) > * {
+    grid-column: 1 / -1;
+  }
+  .app-main__content:has(> .catalog-segmented) > div:first-child {
+    grid-column: 1;
+  }
+  .app-main__content > .catalog-segmented {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: end;
+    margin: 0 0 14px;
+  }
+
+  /* Painel de imagens: título, texto e botões numa faixa; números em cartões baixos. */
+  .catalog-image-panel {
+    margin-top: 12px;
+    padding: 14px 18px !important;
+  }
+  .catalog-image-panel > :not(:last-child) {
+    margin-block-end: 12px !important;
+  }
+  .catalog-image-panel > div:first-child {
+    gap: 10px 16px;
+  }
+  .catalog-image-panel h2 {
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+  .catalog-image-panel > div:first-child button {
+    height: 36px;
+  }
+  .catalog-summary-grid {
+    gap: 10px;
+  }
+  .catalog-summary-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 10px;
+    padding: 10px 14px 11px;
+    border-radius: 14px;
+  }
+  .catalog-summary-card__value {
+    margin-top: 0;
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  .catalog-summary-card__bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    margin-top: 8px;
+  }
+
+  /* Barra de busca e arquivos. */
+  .catalog-toolbar {
+    margin-top: 12px !important;
+    padding: 12px 14px !important;
+  }
+  .catalog-toolbar > :not(:last-child) {
+    margin-block-end: 10px !important;
+  }
+  .catalog-files-desktop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    padding-top: 10px !important;
+  }
+  .catalog-files-desktop > div:first-child {
+    grid-row: 1;
+    grid-column: 1;
+    margin-bottom: 8px !important;
+  }
+  .catalog-files-desktop > .catalog-files-actions {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: flex-end;
+    margin-top: 0 !important;
+    margin-bottom: 8px;
+  }
+  .catalog-files-desktop > .catalog-files-actions button {
+    height: 30px;
+  }
+  .catalog-files-desktop > .catalog-files-list {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: 6px !important;
+  }
+  .catalog-files-desktop .catalog-file-chip {
+    min-height: 28px;
+    padding: 3px 11px;
+    line-height: 1.2;
+  }
+
+  /* Tabela: linhas mais baixas e sem rolagem lateral a partir de ~1280px. */
+  .catalog-table {
+    margin-top: 12px !important;
+  }
+  .catalog-table table {
+    min-width: 940px;
+  }
+  .catalog-table thead th {
+    height: 40px;
+  }
+  .catalog-table tbody td {
+    height: 56px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .catalog-table img,
+  .catalog-table .catalog-image-placeholder {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .catalog-table thead th,
+  .catalog-table tbody td {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .catalog-table thead th:first-child,
+  .catalog-table tbody td:first-child {
+    padding-left: 14px;
+  }
+  .catalog-table tbody td:nth-child(2) {
+    min-width: 180px;
+    white-space: normal;
+    line-height: 1.35;
+  }
+  .catalog-pagination {
+    margin-top: 12px !important;
+  }
+}
+
+/* Faixa única só quando há largura para título e botões lado a lado. */
+@media (min-width: 1200px) {
+  .catalog-image-panel > div:first-child {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .catalog-image-panel > div:first-child > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .catalog-image-panel > div:first-child > div:last-child {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+}
+
+/* ---------- Ofertas ---------- */
+
+/*
+ * Cor da linha numa variável: o hover escurece por cima dela (sem trocar a cor
+ * de revisão/sem preço) e a lixeira fixa usa exatamente a mesma cor.
+ */
+.offers-table-wrap .offers-table tbody tr {
+  --linha-cor: transparent;
+}
+.offers-table-wrap .offers-table tbody tr.offers-row--revisar {
+  --linha-cor: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.offers-table-wrap .offers-table tbody tr.offers-row--sem-preco {
+  --linha-cor: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+/*
+ * A cor fica nas células (não na linha) e sempre como gradiente: o amarelo de
+ * revisão está fora do sRGB e um fundo sólido sai 2 tons diferente do
+ * gradiente da lixeira fixa. Assim todas as células pintam igual.
+ */
+.offers-table-wrap .offers-table tbody tr,
+.offers-table-wrap .offers-table tbody tr:hover {
+  height: auto;
+  background-color: transparent !important;
+  box-shadow: none;
+}
+.offers-table-wrap .offers-table tbody td {
+  background-image: linear-gradient(var(--linha-cor), var(--linha-cor));
+  transition: box-shadow 140ms ease;
+}
+.offers-table-wrap .offers-table tbody tr:hover td {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.offers-table-wrap .offers-table tbody tr:hover td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--primary),
+    inset 0 0 0 100vmax color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.offers-table-wrap .offers-table tbody tr.offers-row--sem-preco td:first-child,
+.offers-table-wrap .offers-table tbody tr.offers-row--sem-preco:hover td:first-child {
+  box-shadow:
+    inset 4px 0 0 var(--destructive),
+    inset 0 0 0 100vmax color-mix(in srgb, var(--foreground) var(--hover-mix, 0%), transparent);
+}
+.offers-table-wrap .offers-table tbody tr.offers-row--sem-preco:hover td:first-child {
+  --hover-mix: 4%;
+}
+.offers-table-wrap .offers-table tbody td:last-child,
+.offers-table-wrap .offers-table tbody tr:hover td:last-child {
+  background-color: var(--color-card);
+  background-image: linear-gradient(var(--linha-cor), var(--linha-cor));
+}
+.offers-table-wrap .offers-table tbody td:last-child {
+  box-shadow: -10px 0 18px -18px oklch(0.2 0.03 150 / 0.65);
+}
+.offers-table-wrap .offers-table tbody tr:hover td:last-child {
+  box-shadow:
+    -10px 0 18px -18px oklch(0.2 0.03 150 / 0.65),
+    inset 0 0 0 100vmax color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+/* "sem limite" não invade a coluna vizinha. */
+.offers-table-wrap .offers-table tbody td:nth-child(5) > span {
+  display: inline-block;
+  padding-inline: 6px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+@media (min-width: 901px) {
+  .app-shell--ajustado .app-main__content {
+    padding-top: 22px;
+    padding-bottom: 10px;
+  }
+  .app-shell--ajustado .app-main__content > div:first-child {
+    margin-bottom: 12px !important;
+  }
+  .app-shell--ajustado .app-main__content h1 {
+    font-size: clamp(1.6rem, 2.3vw, 2rem);
+  }
+  .app-shell--ajustado .app-main__content > .mt-4 {
+    margin-top: 10px;
+  }
+  .app-shell--ajustado .offers-action-bar {
+    min-height: 0 !important;
+    padding: 10px 14px !important;
+  }
+  .app-shell--ajustado .app-main__content > .mt-4.flex button[aria-pressed] {
+    height: 32px;
+  }
+  .app-shell--ajustado .offers-pagination {
+    margin-top: 8px;
+  }
+  .app-shell--ajustado .offers-pagination button {
+    height: 34px;
+  }
+
+  /* Cabeçalho: uma linha só, mesma fonte em qualquer largura. */
+  .offers-table-wrap .offers-table thead th,
+  .offers-table-wrap .offers-table thead th:last-child {
+    height: 38px;
+    min-height: 0;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    white-space: nowrap;
+    font-size: 0.66rem;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    vertical-align: middle;
+  }
+
+  /* Linhas mais densas: campos de 32px e selo de imagem menor. */
+  .offers-table-wrap .offers-table tbody td {
+    height: 56px;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    line-height: 1.35;
+  }
+  .offers-table-wrap .offers-table tbody td input {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    border-radius: 9px !important;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .offers-table-wrap .offers-table tbody td:first-child img,
+  .offers-table-wrap .offers-table tbody td:first-child > span {
+    width: 56px;
+    min-width: 0;
+    height: 44px;
+    min-height: 0;
+  }
+  .offers-table-wrap .offers-table tbody td:first-child img {
+    width: 44px;
+  }
+
+  /* Larguras: Códigos cabe um EAN de 13 dígitos e URL continua a mais larga das duas. */
+  .offers-table-wrap .offers-table th:nth-child(1),
+  .offers-table-wrap .offers-table td:nth-child(1) {
+    width: 68px;
+  }
+  .offers-table-wrap .offers-table th:nth-child(2),
+  .offers-table-wrap .offers-table td:nth-child(2) {
+    width: 16%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(3),
+  .offers-table-wrap .offers-table td:nth-child(3) {
+    width: 16.5%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(4),
+  .offers-table-wrap .offers-table td:nth-child(4) {
+    width: 10.5%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(5),
+  .offers-table-wrap .offers-table td:nth-child(5) {
+    width: 8.5%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(6),
+  .offers-table-wrap .offers-table td:nth-child(6) {
+    width: 12.5%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(7),
+  .offers-table-wrap .offers-table td:nth-child(7) {
+    width: 15%;
+  }
+  .offers-table-wrap .offers-table th:nth-child(8),
+  .offers-table-wrap .offers-table td:nth-child(8) {
+    width: 15.5%;
+  }
+
+  /* Campos editáveis ocupam quase toda a célula; o título alinha com a borda do campo. */
+  .offers-table-wrap .offers-table thead th:nth-child(7),
+  .offers-table-wrap .offers-table thead th:nth-child(8),
+  .offers-table-wrap .offers-table tbody td:nth-child(7),
+  .offers-table-wrap .offers-table tbody td:nth-child(8) {
+    padding-right: 6px !important;
+    padding-left: 6px !important;
+  }
+}
+
+/* Tema escuro: campos e cabeçalho da tabela de ofertas legíveis (antes: campo branco com texto claro). */
+.dark .offers-table-wrap .offers-table tbody td input {
+  background: color-mix(in srgb, var(--card) 88%, var(--foreground));
+  color: var(--foreground);
+}
+.dark .offers-table-wrap .offers-table thead th {
+  color: var(--muted-foreground);
+}
