@@ -88,7 +88,8 @@ test("cada item da sexta 11.12-12.12 termina com o status e o preço esperados",
     ["CAIXA BOMBOM NESTLE 220G ESPECIALIDADES", "pronto", "CLUBE LOJA 10.12-13.12.xlsx", 10.99],
     ["PANETTONE ITALIA MIA 400G GOTAS CHOCOLATE E FRUTAS", "so_sexta", null, null],
     ["QUEIJO MUSSARELA BAKY 300G FAT", "pronto", "CLUBE FRIOS 10.12-13.12.xlsx", 9.99],
-    ["BATATA CONG NEWBRAZ 2KG", "so_sexta", null, null],
+    // Marca colada na campanha: "BATATA CONG RAPNEWBRAZ 2KG TRAD".
+    ["BATATA CONG NEWBRAZ 2KG", "pronto", "CLUBE FRIOS 10.12-13.12.xlsx", 17.99],
     ["SALSICHA NOBRE 3KG", "pronto", "CLUBE FRIOS 10.12-13.12.xlsx", 19.99],
     ["STEAK DE FRANGO NOBRE 100G", "so_sexta", null, null],
     ["REFRIGERANTE PEPSI 2L TRAD", "so_sexta", null, null],
@@ -98,11 +99,11 @@ test("cada item da sexta 11.12-12.12 termina com o status e o preço esperados",
     ["CERVEJA HEINEKEN 473ML", "pronto", "CLUBE BEBIDAS 10.12-13.12.xlsx", 5.19],
   ]);
   assert.deepEqual(contarStatus(linhas), {
-    pronto: 7,
+    pronto: 8,
     ambiguo: 2,
     preco_invalido: 0,
     sem_codigo: 0,
-    so_sexta: 10,
+    so_sexta: 9,
   });
   // "Só sexta" nunca recebe um preço inventado.
   for (const linha of linhas.filter((candidata) => candidata.status === "so_sexta"))
@@ -147,6 +148,7 @@ test("preço Clube da campanha e limite convertido saem no arquivo do Clube", as
       // A linha da campanha não traz limite: vale o da campanha (vazio), não o da sexta.
       ["CAIXA BOMBOM NESTLE 220G ESPECIALIDADES", 12.99, 10.99, 0],
       ["QUEIJO MUSSARELA BAKY 300G FAT", 10.99, 9.99, 3],
+      ["BATATA CONG NEWBRAZ 2KG", 19.99, 17.99, 4],
       ["SALSICHA NOBRE 3KG", 20.99, 19.99, 4],
       // "LIMITE DE 05 FARDOS": refrigerante 2L = 8 por fardo.
       ["REFRIGERANTE COCA COLA 2L TRAD", 9.79, 9.49, 40],
@@ -180,4 +182,12 @@ test("escolher o candidato do ambíguo deixa a linha pronta com o preço daquela
   assert.equal(leiteEscolhido.status, "pronto");
   assert.equal(leiteEscolhido.correspondencia, "manual");
   assert.equal(leiteEscolhido.registro?.precoClube, 3.99);
+});
+
+test("BATATA NEWBRAZ só bate lendo a marca colada, e a linha avisa a troca", async () => {
+  const { linhas } = await linhasDoFimDeSemana();
+  const batata = acharLinha(linhas, "BATATA CONG NEWBRAZ 2KG");
+  assert.equal(batata.correspondencia, "palavra_colada");
+  assert.equal(batata.registro?.descricao.trim(), "BATATA CONG RAPNEWBRAZ 2KG TRAD");
+  assert.ok(batata.avisos.some((aviso) => aviso.includes("NEWBRAZ = RAPNEWBRAZ")));
 });

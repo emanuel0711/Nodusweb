@@ -1311,13 +1311,47 @@ function trocarPalavra(nome: string, palavra: string, nova: string): string | nu
   return trocado === semAcento ? null : trocado.replace(/\s+/g, " ").trim();
 }
 
+/** Uma palavra escrita de um jeito e a palavra única que ela é no outro lado. */
+export interface PalavraColada {
+  /** Como a descrição procurada escreve ("newbraz"). */
+  procurada: string;
+  /** A única palavra conhecida que a contém no fim, ou o contrário ("rapnewbraz"). */
+  conhecida: string;
+}
+
 /**
- * Marca ou linha grudada a outra palavra no cadastro ("NEWBRAZ" na oferta =
- * "RAPNEWBRAZ" no ERP). Regra global: uma palavra da oferta com 5 letras ou
- * mais que não existe em nenhum item do catálogo, e que forma o fim de uma
- * única palavra do catálogo com até 4 letras a mais (ou o contrário), é
- * trocada por essa palavra. O nome trocado passa por todas as regras de
- * seleção; sem troca possível (ou com mais de uma), devolve `null`.
+ * Marca ou linha grudada a outra palavra ("NEWBRAZ" na oferta = "RAPNEWBRAZ"
+ * no ERP). Regra global: uma palavra procurada com 5 letras ou mais que não
+ * existe entre as palavras conhecidas, e que forma o fim de uma única palavra
+ * conhecida com até 4 letras a mais (ou o contrário), corresponde a essa
+ * palavra. Nenhuma ou mais de uma palavra possível: sem correspondência.
+ *
+ * Função pura, sem catálogo: a aba Ofertas passa as palavras do catálogo e a
+ * aba Reativação as do lote de campanhas, com a mesma regra.
+ */
+export function acharPalavrasColadas(
+  procuradas: Iterable<string>,
+  conhecidas: ReadonlySet<string>,
+): PalavraColada[] {
+  const resultado: PalavraColada[] = [];
+  for (const procurada of procuradas) {
+    if (!/^[a-z]{5,}$/.test(procurada) || conhecidas.has(procurada)) continue;
+    const coladas = [...conhecidas].filter(
+      (palavra) =>
+        /^[a-z]{5,}$/.test(palavra) &&
+        palavra !== procurada &&
+        Math.abs(palavra.length - procurada.length) <= 4 &&
+        (palavra.endsWith(procurada) || procurada.endsWith(palavra)),
+    );
+    if (coladas.length === 1) resultado.push({ procurada, conhecida: coladas[0]! });
+  }
+  return resultado;
+}
+
+/**
+ * Nome da oferta com as palavras coladas trocadas pela forma do catálogo
+ * (`acharPalavrasColadas`). O nome trocado passa por todas as regras de
+ * seleção; sem troca possível, devolve `null`.
  */
 function nomeComPalavraColada(
   nome: string,
@@ -1328,20 +1362,11 @@ function nomeComPalavraColada(
   const doCatalogo = new Set(palavrasDoCatalogo(catalogo));
   let resultado = nome;
   const trocas: string[] = [];
-  for (const procurado of procurados) {
-    if (doCatalogo.has(procurado)) continue;
-    const coladas = [...doCatalogo].filter(
-      (palavra) =>
-        /^[a-z]{5,}$/.test(palavra) &&
-        palavra !== procurado &&
-        Math.abs(palavra.length - procurado.length) <= 4 &&
-        (palavra.endsWith(procurado) || procurado.endsWith(palavra)),
-    );
-    if (coladas.length !== 1) continue;
-    const trocado = trocarPalavra(resultado, procurado, coladas[0]!.toUpperCase());
+  for (const { procurada, conhecida } of acharPalavrasColadas(procurados, doCatalogo)) {
+    const trocado = trocarPalavra(resultado, procurada, conhecida.toUpperCase());
     if (!trocado) continue;
     resultado = trocado;
-    trocas.push(`${procurado.toUpperCase()} = ${coladas[0]!.toUpperCase()}`);
+    trocas.push(`${procurada.toUpperCase()} = ${conhecida.toUpperCase()}`);
   }
   return trocas.length ? { nome: resultado, trocas } : null;
 }

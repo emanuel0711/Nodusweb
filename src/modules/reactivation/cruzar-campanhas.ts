@@ -14,8 +14,13 @@
  *   do QA de ofertas): nunca é escolhida sozinha.
  * - O mesmo produto pode estar em dois arquivos do lote. Com o mesmo preço é
  *   um achado só; com preços diferentes, o usuário decide.
+ * - Marca grudada a outra palavra numa das planilhas ("NEWBRAZ" na sexta,
+ *   "RAPNEWBRAZ" na campanha): só quando nada bateu, com a mesma regra global
+ *   da aba Ofertas (`acharPalavrasColadas`), e sempre avisada na linha.
  */
+import { acharPalavrasColadas, type PalavraColada } from "@/modules/ofertas/codigos-oferta";
 import { formatarPreco } from "@/modules/ofertas/precos";
+import { normalizarTexto } from "@/shared/texto";
 import {
   assinaturasDaDescricao,
   normalizarDescricaoProduto,
@@ -169,15 +174,11 @@ function descreverRegistro(registro: RegistroCampanha): string {
   return `${registro.descricao.trim()} (${registro.nomeArquivo}, ${clube})`;
 }
 
-/**
- * Procura o item da sexta no lote. `nomeSexta` é o nome da planilha (não o
- * nome editado na tela), o mesmo que alimenta o cruzamento com o catálogo.
- */
-export function cruzarItemComCampanhas(
-  nomeSexta: string,
+/** Cruza uma assinatura já pronta da sexta com o lote, sem tolerâncias extras. */
+function cruzarAssinatura(
+  sexta: AssinaturaProduto,
   registros: readonly RegistroCampanha[],
 ): ResultadoCruzamento {
-  const sexta = normalizarDescricaoProduto(nomeSexta);
   const candidatos: CandidatoCampanha[] = [];
   const quaseCandidatos: QuaseCandidato[] = [];
   for (const registro of registros) {
@@ -208,6 +209,7 @@ export function cruzarItemComCampanhas(
       registro: primeiro.registro,
       correspondencia: exatos.length ? "exata" : "normalizada",
       repetidos: outros.map((outro) => outro.registro),
+      palavrasColadas: [],
     };
   return {
     tipo: "ambiguo",
@@ -217,4 +219,71 @@ export function cruzarItemComCampanhas(
       ...escolhidos.map((candidato) => descreverRegistro(candidato.registro)),
     ],
   };
+}
+
+/** "NEWBRAZ = RAPNEWBRAZ", para avisos e motivos na tela. */
+export function descreverPalavrasColadas(coladas: readonly PalavraColada[]): string {
+  return coladas
+    .map(({ procurada, conhecida }) => `${procurada.toUpperCase()} = ${conhecida.toUpperCase()}`)
+    .join(", ");
+}
+
+/** Todas as palavras de produto escritas nas descrições do lote. */
+function palavrasDoLote(registros: readonly RegistroCampanha[]): Set<string> {
+  const palavras = new Set<string>();
+  for (const registro of registros)
+    for (const palavra of normalizarDescricaoProduto(registro.descricao).palavras)
+      palavras.add(palavra);
+  return palavras;
+}
+
+/**
+ * Segunda tentativa, só para o item que não bateu com nada: cada palavra da
+ * sexta que não aparece no lote e é o fim de uma única palavra do lote (ou o
+ * contrário) é lida como essa palavra, e o cruzamento é refeito com todas as
+ * regras de tamanho, variante e preço. `null` quando não há troca possível
+ * ou quando nem com a troca o item bate.
+ */
+function cruzarComPalavrasColadas(
+  sexta: AssinaturaProduto,
+  registros: readonly RegistroCampanha[],
+): ResultadoCruzamento | null {
+  const coladas = acharPalavrasColadas(sexta.palavras, palavrasDoLote(registros));
+  if (!coladas.length) return null;
+  const trocas = new Map(coladas.map(({ procurada, conhecida }) => [procurada, conhecida]));
+  const palavras = new Set([...sexta.palavras].map((palavra) => trocas.get(palavra) ?? palavra));
+  const resultado = cruzarAssinatura({ ...sexta, palavras }, registros);
+  if (resultado.tipo === "encontrado")
+    return { ...resultado, correspondencia: "palavra_colada", palavrasColadas: coladas };
+  if (resultado.tipo === "ambiguo")
+    return {
+      ...resultado,
+      motivos: [
+        `Palavra da sexta colada a outra na campanha: ${descreverPalavrasColadas(coladas)}`,
+        ...resultado.motivos,
+      ],
+    };
+  return null;
+}
+
+/**
+ * Listas "X E Y" ficam fora da tolerância de palavra colada, como na aba
+ * Ofertas: elas já vão para revisão manual e uma troca a mais só confundiria.
+ */
+function ehListaDeVariantes(nomeSexta: string): boolean {
+  return /\be\b/.test(normalizarTexto(nomeSexta));
+}
+
+/**
+ * Procura o item da sexta no lote. `nomeSexta` é o nome da planilha (não o
+ * nome editado na tela), o mesmo que alimenta o cruzamento com o catálogo.
+ */
+export function cruzarItemComCampanhas(
+  nomeSexta: string,
+  registros: readonly RegistroCampanha[],
+): ResultadoCruzamento {
+  const sexta = normalizarDescricaoProduto(nomeSexta);
+  const resultado = cruzarAssinatura(sexta, registros);
+  if (resultado.tipo !== "nenhum" || ehListaDeVariantes(nomeSexta)) return resultado;
+  return cruzarComPalavrasColadas(sexta, registros) ?? resultado;
 }
