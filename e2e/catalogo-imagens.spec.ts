@@ -108,8 +108,10 @@ test("Caso A: com texto na busca, o lote só pega os produtos que batem com o te
 test("Caso B: texto + categoria buscam a interseção, sem estado antigo", async ({ page }) => {
   await abrirCatalogo(page);
   await page.getByPlaceholder(/Buscar por descrição/).fill("lata");
-  await page.getByRole("combobox").click();
-  await page.getByRole("option", { name: "BEBIDAS" }).click();
+  await page
+    .getByRole("radiogroup", { name: "Filtrar por arquivo importado" })
+    .getByRole("radio", { name: "BEBIDAS" })
+    .click();
   await expect(page.locator("tbody tr")).toHaveCount(2);
 
   await buscarImagens(page);
@@ -123,7 +125,12 @@ test("clicar num arquivo importado filtra a tabela e a busca de imagens", async 
   await arquivos.getByRole("radio", { name: "SALGADOS" }).click();
 
   await expect(page.locator("tbody tr")).toHaveCount(3);
-  await expect(page.getByRole("combobox")).toHaveText("SALGADOS");
+  await expect(arquivos.getByRole("radio", { name: "SALGADOS" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // A categoria é escolhida só pelos arquivos importados: sem seletor ao lado da busca.
+  await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByTestId("selecao-imagens")).toHaveText("SALGADOS");
 
   await page.getByPlaceholder(/Buscar por descrição/).fill("salgadinho");
@@ -133,7 +140,11 @@ test("clicar num arquivo importado filtra a tabela e a busca de imagens", async 
 
   // Clicar no arquivo ativo volta para todos.
   await arquivos.getByRole("radio", { name: "SALGADOS" }).click();
-  await expect(page.getByRole("combobox")).toHaveText("Todas as categorias");
+  await expect(arquivos.getByRole("radio", { name: "Todos" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByTestId("selecao-imagens")).toHaveText(/^Todas as categorias/);
 });
 
 test("no modo de exclusão, clicar só marca o arquivo; excluir pede confirmação", async ({
@@ -146,7 +157,7 @@ test("no modo de exclusão, clicar só marca o arquivo; excluir pede confirmaç�
 
   // Marcar não filtra.
   await expect(page.locator("tbody tr")).toHaveCount(PRODUTOS.length);
-  await expect(page.getByRole("combobox")).toHaveText("Todas as categorias");
+  await expect(page.getByTestId("selecao-imagens")).toHaveText("Todas as categorias");
 
   await page.getByRole("button", { name: "Excluir selecionados (1)" }).click();
   await page.getByRole("button", { name: "Excluir produtos" }).click();

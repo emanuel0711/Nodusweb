@@ -24,13 +24,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -314,20 +307,6 @@ function BarraCatalogo({
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
-
-        <Select value={categoria} onValueChange={setCategoria}>
-          <SelectTrigger className="w-60">
-            <SelectValue placeholder="Categoria" />
-          </SelectTrigger>
-          <SelectContent className="of-category-menu">
-            <SelectItem value={TODAS}>Todas as categorias</SelectItem>
-            {categorias.map((item) => (
-              <SelectItem key={item} value={item}>
-                {item === SEM_CATEGORIA ? "Sem categoria" : item}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
 
         <div className="catalog-segmented" aria-label="Filtrar por imagem">
           {(["todos", "com", "sem"] as const).map((valor) => (
