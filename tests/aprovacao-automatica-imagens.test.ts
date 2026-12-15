@@ -70,9 +70,15 @@ test("decisão: aprovar, revisar, tentar depois ou sem resultado", () => {
   assert.deepEqual(decidirResultadoBusca([], false, 50), { tipo: "sem_resultado" });
   // 429/503 sem candidato aprovável: volta para pending, não "sem resultado".
   assert.deepEqual(decidirResultadoBusca([], true, 50), { tipo: "tentar_depois" });
+  // Achou algo para revisar: o 429/503 de outro pedido não descarta o achado.
   assert.deepEqual(decidirResultadoBusca([candidato("a", { score: 30 })], true, 50), {
-    tipo: "tentar_depois",
+    tipo: "revisar",
   });
+  // Só candidatos já rejeitados + 429/503: tenta de novo depois.
+  assert.deepEqual(
+    decidirResultadoBusca([candidato("r", { score: 30 })], true, 50, new Set(["r"])),
+    { tipo: "tentar_depois" },
+  );
   // Com candidato aprovável, a falha temporária de outro site não impede a aprovação.
   assert.equal(decidirResultadoBusca([candidato("a")], true, 50).tipo, "aprovar");
 });
@@ -90,5 +96,20 @@ test("só candidatos já rejeitados não geram revisão vazia", () => {
       new Set(["rejeitada"]),
     ),
     { tipo: "revisar" },
+  );
+});
+
+test("resumo do lote conta cada decisão e diz onde houve 429/503", async () => {
+  const { criarResumoLote, registrarNoResumo, textoResumoLote } =
+    await import("../src/modules/imagens/resumo-lote");
+  const resumo = criarResumoLote();
+  registrarNoResumo(resumo, "aprovar");
+  registrarNoResumo(resumo, "revisar", ["zaffari"]);
+  registrarNoResumo(resumo, "tentar_depois", ["cosmos", "zaffari"]);
+  registrarNoResumo(resumo, "sem_resultado");
+  assert.deepEqual(resumo.limitePorEtapa, { zaffari: 2, cosmos: 1 });
+  assert.equal(
+    textoResumoLote(resumo),
+    "1 aprovada(s), 1 para revisar, 1 sem resultado, 1 adiada(s) por limite de acesso. Limite (429/503): zaffari 2, cosmos 1.",
   );
 });

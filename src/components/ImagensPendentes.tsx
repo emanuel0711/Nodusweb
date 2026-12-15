@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ImageIcon, Loader2, RefreshCw, RotateCcw, X } from "lucide-react";
+import { Check, ImageIcon, Loader2, RefreshCw, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -94,13 +94,22 @@ export function ImagensPendentes({
               disabled={fila.rodando || !podeTentarNovamente}
               onClick={() => void fila.pesquisarNovamente()}
               title={
-                podeTentarNovamente
-                  ? "Devolver produtos sem resultado para a fila"
-                  : "Nenhum produto sem resultado para pesquisar novamente"
+                fila.rodando
+                  ? "Aguarde o lote terminar ou clique em Parar"
+                  : podeTentarNovamente
+                    ? "Devolver produtos sem resultado para a fila"
+                    : "Nenhum produto sem resultado para pesquisar novamente"
               }
             >
               <RotateCcw className="size-4" /> Tentar novamente
             </Button>
+
+            {fila.rodando ? (
+              <Button variant="outline" disabled={fila.parando} onClick={fila.parar}>
+                <Square className="size-4" />
+                {fila.parando ? "Parando..." : "Parar"}
+              </Button>
+            ) : null}
 
             <Button
               disabled={fila.rodando || !podeBuscar}
@@ -278,6 +287,10 @@ export function ImagensPendentes({
                   </article>
                 );
               })}
+            </div>
+          ) : fila.atualizandoRevisao ? (
+            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+              Atualizando a lista de revisão...
             </div>
           ) : (
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">

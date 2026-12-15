@@ -43,6 +43,8 @@ type ResultadoBusca = Omit<ResultadoBuscaBase, "observabilidade"> & {
    * aprovável, a fila trata o produto como falha temporária (volta a pending).
    */
   falhaTransitoria: boolean;
+  /** Etapas em que o 429/503 persistiu (cosmos, fabricante, zaffari). */
+  etapasTransitorias: string[];
   observabilidade: {
     pipeline: ResumoObservabilidadeImagem;
     etapas: ResumoObservabilidadeImagem[];
@@ -168,9 +170,16 @@ async function executarBusca(
   medidor: MedidorBuscaImagem,
 ): Promise<ResultadoBusca> {
   const resultadosEtapas: Array<{ observabilidade?: ResumoObservabilidadeImagem | null }> = [];
+  // Marca e léxico ficam no navegador: não vão no corpo do pedido ao servidor.
+  const { ean, descricao, categoria } = argumentos.data;
   const resultado = await buscarCandidatosImagemBase({
-    ...argumentos,
-    data: { ...argumentos.data, observabilidadeId: buscaId },
+    ...(argumentos.signal ? { signal: argumentos.signal } : {}),
+    data: {
+      ...(ean !== undefined ? { ean } : {}),
+      descricao,
+      categoria,
+      observabilidadeId: buscaId,
+    },
   });
   resultadosEtapas.push(resultado);
   argumentos.signal?.throwIfAborted();
@@ -185,6 +194,7 @@ async function executarBusca(
     avaliarCandidatos(lista, descricaoAvaliada, tipoProduto, opcoesIdentidade);
 
   let falhaTransitoria = resultado.falhaTransitoria;
+  const etapasTransitorias: string[] = resultado.falhaTransitoria ? ["cosmos"] : [];
   let candidatos = avaliar(resultado.candidatos);
   registrarResultadoEtapa(medidor, "base", candidatos);
   let estagiosFallback = 0;
@@ -205,6 +215,7 @@ async function executarBusca(
 
     resultadosEtapas.push(fabricante);
     falhaTransitoria ||= fabricante.falhaTransitoria;
+    if (fabricante.falhaTransitoria) etapasTransitorias.push("fabricante");
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, fabricante.candidatos);
     candidatos = avaliar(candidatos);
@@ -227,6 +238,7 @@ async function executarBusca(
 
     resultadosEtapas.push(varejistas);
     falhaTransitoria ||= varejistas.falhaTransitoria;
+    if (varejistas.falhaTransitoria) etapasTransitorias.push("zaffari");
     argumentos.signal?.throwIfAborted();
     candidatos = mesclarCandidatos(candidatos, varejistas.candidatos);
     candidatos = avaliar(candidatos);
@@ -250,6 +262,7 @@ async function executarBusca(
     ...resultado,
     candidatos: candidatosFinais,
     falhaTransitoria,
+    etapasTransitorias,
     observabilidade: pipeline
       ? { pipeline, etapas: observabilidadeDasEtapas(resultadosEtapas) }
       : null,

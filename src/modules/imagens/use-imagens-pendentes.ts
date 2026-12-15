@@ -1,8 +1,10 @@
 import { useOperacoesConta } from "@/hooks/use-operacoes-conta";
 import type { ClienteOperacao } from "@/integrations/supabase/cliente-operacao";
-import { useCallback, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { confirmar } from "@/components/confirmar";
+import { criarResumoLote, registrarNoResumo, textoResumoLote } from "@/modules/imagens/resumo-lote";
 import { supabase } from "@/integrations/supabase/client";
 import {
   aplicarSelecaoCatalogo,
@@ -301,6 +303,8 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
   });
   const escopo = escopoQuery.data;
   const chaveEscopo = [busca, categoria, escopo?.somenteCodigoExato ?? null] as const;
+  const [parando, setParando] = useState(false);
+  const pararExecucao = useRef<AbortController | null>(null);
 
   const resumoQuery = useQuery({
     queryKey: ["image-summary", ...chaveEscopo],
@@ -319,6 +323,9 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
   const candidatosQuery = useQuery({
     queryKey: ["image-candidates", ...chaveEscopo, idsRevisao],
     queryFn: () => carregarCandidatos(idsRevisao),
+    // A chave muda quando um item sai da revisão; sem isto os candidatos ficam
+    // vazios até a nova resposta e o modal mostra "Nenhuma imagem aguardando".
+    placeholderData: keepPreviousData,
   });
 
   const resumo = resumoQuery.data;
@@ -363,10 +370,14 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     if (rodando || !escopo) return;
 
     setRodando(true);
+    setParando(false);
     setProcessados(0);
     setEncontrados(0);
     setSemResultadoExecucao(0);
     setEscopoExecucao(escopo);
+    const parar = new AbortController();
+    pararExecucao.current = parar;
+    const resumoLote = criarResumoLote();
 
     try {
       // A fila é lida agora, com o escopo da tela no momento do clique: nada de
@@ -377,7 +388,9 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
         return;
       }
       const agora = new Date().toISOString();
-      const { cliente, signal } = await iniciar();
+      const { cliente, signal: sinalConta } = await iniciar();
+      // "Parar" interrompe só este lote; sair da conta interrompe tudo.
+      const signal = AbortSignal.any([sinalConta, parar.signal]);
       const marcasConhecidas = await carregarLexicoMarcas();
       let indice = 0;
 
@@ -403,7 +416,11 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
             if (claimed.error) throw claimed.error;
             if (!claimed.data?.length) continue;
             signal.throwIfAborted();
-            const { candidatos: achados, falhaTransitoria } = await buscarCandidatosImagem({
+            const {
+              candidatos: achados,
+              falhaTransitoria,
+              etapasTransitorias,
+            } = await buscarCandidatosImagem({
               signal,
               data: {
                 ean: codigoParaBuscaImagem(produto.ean, produto.additional_eans ?? []),
@@ -426,6 +443,7 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
               PONTUACAO_MINIMA_APROVACAO,
               rejeitadas,
             );
+            registrarNoResumo(resumoLote, decisao.tipo, etapasTransitorias);
 
             if (decisao.tipo === "tentar_depois") {
               // Site respondeu 429/503 mesmo após novas tentativas: não é
@@ -493,9 +511,22 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
             }
           } catch (erro) {
             if (!ativa()) return;
-            if (signal.aborted) return;
-            console.error("Falha transitória ao pesquisar imagem", {
+            if (sinalConta.aborted) return;
+            if (parar.signal.aborted) {
+              // Parado no meio: o produto volta para a fila já, sem esperar
+              // a recuperação automática de itens presos em "processing".
+              await atualizarProduto(
+                produto.id,
+                { image_status: "pending", image_last_checked_at: null },
+                cliente,
+                agora,
+              ).catch(() => undefined);
+              return;
+            }
+            resumoLote.erros += 1;
+            console.error("Falha ao pesquisar imagem", {
               tipo: erro instanceof Error ? erro.name : "erro_desconhecido",
+              mensagem: erro instanceof Error ? erro.message.slice(0, 200) : undefined,
             });
 
             // Falha técnica não é o mesmo que "nenhuma imagem encontrada".
@@ -522,19 +553,36 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
       const falha = resultados.find((resultado) => resultado.status === "rejected");
       if (falha?.status === "rejected") throw falha.reason;
 
-      signal.throwIfAborted();
+      console.info("[Nodus] Resumo do lote de imagens", resumoLote);
       await invalidar();
-      toast.success(`Lote concluído: ${lote.length} produto(s) processado(s).`);
+      if (parar.signal.aborted) toast.info(`Busca parada. ${textoResumoLote(resumoLote)}`);
+      else toast.success(`Lote concluído. ${textoResumoLote(resumoLote)}`);
     } catch (erro) {
       if (!ativa()) return;
+      if (parar.signal.aborted) {
+        await invalidar();
+        toast.info(`Busca parada. ${textoResumoLote(resumoLote)}`);
+        return;
+      }
       toast.error(
         erro instanceof Error ? erro.message : "Não foi possível iniciar a fila de imagens.",
       );
       await invalidar();
     } finally {
-      if (ativa()) setRodando(false);
+      pararExecucao.current = null;
+      if (ativa()) {
+        setRodando(false);
+        setParando(false);
+      }
     }
   }, [escopo, invalidar, rodando, iniciar, ativa]);
+
+  /** Interrompe o lote em andamento; os itens em busca voltam para a fila. */
+  const parar = useCallback(() => {
+    if (!pararExecucao.current) return;
+    setParando(true);
+    pararExecucao.current.abort();
+  }, []);
 
   const aprovarCandidato = useCallback(
     async (candidato: CandidatoPersistido) => {
@@ -629,6 +677,15 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
   const pesquisarNovamente = useCallback(
     async (productId?: string) => {
       try {
+        if (!productId) {
+          const total = resumoQuery.data?.semResultado ?? 0;
+          const confirmou = await confirmar({
+            titulo: "Pesquisar de novo os produtos sem resultado?",
+            descricao: `${total.toLocaleString("pt-BR")} produto(s) sem resultado voltam para a fila. Os que estão em revisão não mudam.`,
+            confirmar: "Devolver para a fila",
+          });
+          if (!confirmou) return;
+        }
         const { cliente } = await iniciar();
         let query = cliente
           .from("products")
@@ -641,9 +698,10 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
 
         if (productId) query = query.eq("id", productId);
         else {
-          // Só a seleção da tela, como o contador do botão.
+          // Só a seleção da tela, como o contador do botão, e só "sem resultado":
+          // a revisão pendente não é descartada.
           if (!escopo) return;
-          query = noEscopo(query.in("image_status", ["not_found", "pending_approval"]), escopo);
+          query = noEscopo(query.eq("image_status", "not_found"), escopo);
         }
 
         const { error } = await query;
@@ -671,7 +729,7 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
         );
       }
     },
-    [escopo, invalidar, iniciar, ativa],
+    [escopo, invalidar, iniciar, ativa, resumoQuery.data?.semResultado],
   );
 
   return {
@@ -680,8 +738,11 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
       resumoQuery.isLoading ||
       revisaoQuery.isLoading ||
       candidatosQuery.isLoading,
+    atualizandoRevisao: revisaoQuery.isFetching || candidatosQuery.isFetching,
     rodando,
     escopoExecucao,
+    parando,
+    parar,
     processados,
     encontrados,
     semResultadoExecucao,

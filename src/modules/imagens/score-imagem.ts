@@ -1,6 +1,7 @@
 import { normalizarTexto } from "@/shared/texto";
 import type { CandidatoImagemServidor, TipoProdutoImagem } from "./busca-imagens.functions";
 import { analisarIdentidadeImagem, type OpcoesIdentidadeImagem } from "./identidade-imagem";
+import { equivalentesImagem } from "./consulta-imagem";
 
 const PALAVRAS_IGNORADAS = new Set([
   "de",
@@ -96,7 +97,9 @@ export function recalcularScoreImagem(
     opcoesIdentidade,
   );
   const termos = palavrasRelevantes(descricaoProduto, tipoProduto);
-  const acertos = termos.filter((termo) => alvo.includes(termo)).length;
+  const acertos = termos.filter((termo) =>
+    equivalentesImagem(termo).some((forma) => alvo.includes(forma)),
+  ).length;
   const cobertura = termos.length ? acertos / termos.length : 0;
   const detalhes: Array<{ rotulo: string; pontos: number }> = [];
 

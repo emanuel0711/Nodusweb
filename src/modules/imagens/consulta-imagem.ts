@@ -50,8 +50,24 @@ const ABREVIACOES_EM_CONTEXTO: Array<[RegExp, string]> = [
 const EMBALAGENS_ERP: Readonly<Record<string, string>> = {
   grf: "garrafa",
   pt: "pote",
+  sc: "sache",
   vd: "vidro",
 };
+
+/**
+ * Palavras que valem pela mesma coisa ao comparar com o nome achado. "SC" no
+ * ERP ora é sachê, ora é saco ("BEB LACTEA ... SC" = "Saco 1kg" no site).
+ */
+const EQUIVALENTES_IMAGEM: Readonly<Record<string, readonly string[]>> = {
+  sache: ["sache", "saco", "sachet"],
+  saco: ["saco", "sache", "sachet"],
+  sachet: ["sachet", "sache", "saco"],
+};
+
+/** A palavra e as equivalentes dela (ela mesma quando não há). */
+export function equivalentesImagem(palavra: string): readonly string[] {
+  return EQUIVALENTES_IMAGEM[palavra] ?? [palavra];
+}
 
 /**
  * Sobras do cadastro que só atrapalham a consulta ao varejista: embalagem,
@@ -82,7 +98,6 @@ const FORA_DA_CONSULTA = new Set([
   "pote",
   "ret",
   "sache",
-  "sc",
   "sem",
   "un",
   "und",
