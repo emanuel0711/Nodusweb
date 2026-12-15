@@ -103,7 +103,11 @@ test("busca: filtros do PostgREST seguros, um por palavra", () => {
 
 test("busca: o catálogo usa os filtros normalizados em toda a base (servidor)", async () => {
   const hook = await ler("src/modules/catalogo/use-catalogo.ts");
-  assert.match(hook, /filtrosBuscaCatalogo\(/);
+  // A tabela aplica a seleção pela função compartilhada com a fila de imagens,
+  // que monta um filtro normalizado por palavra.
+  assert.match(hook, /aplicarSelecaoCatalogo\(/);
+  const modulo = await ler("src/modules/catalogo/catalogo.ts");
+  assert.match(modulo, /for \(const filtro of filtrosBuscaCatalogo\(termo\)\)/);
   assert.doesNotMatch(hook, /description\.ilike\.%\$\{termo\}%/);
   // A busca espera o usuário parar de digitar antes de consultar.
   assert.match(hook, /buscaAplicada/);

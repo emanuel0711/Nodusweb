@@ -89,7 +89,11 @@ function PaginaCatalogo() {
       </div>
       {aba === "catalogo" ? (
         <>
-          <ImagensPendentes categoria={catalogo.categoria} />
+          <ImagensPendentes
+            busca={catalogo.buscaAplicada}
+            categoria={catalogo.categoria}
+            buscaPendente={catalogo.busca !== catalogo.buscaAplicada}
+          />
           <BarraCatalogo {...catalogo} />
           <TabelaCatalogo {...catalogo} onVisualizar={setProdutoVisualizado} />
           <Paginacao {...catalogo} />
@@ -191,13 +195,30 @@ function BarraCatalogo({
   excluirSelecionadas,
 }: ReturnType<typeof useCatalogo>) {
   const [arquivosAbertos, setArquivosAbertos] = useState(false);
+  // Fora do modo de exclusão, clicar num arquivo filtra a tabela e a busca de
+  // imagens. No modo de exclusão, o clique só marca/desmarca: filtrar e
+  // excluir nunca dividem o mesmo clique.
+  const [modoExclusao, setModoExclusao] = useState(false);
+  const rotulo = (item: string) => (item === SEM_CATEGORIA ? "Sem categoria" : item);
 
-  const listaArquivos = (
+  function sairDoModoExclusao() {
+    setModoExclusao(false);
+    setSelecionadas([]);
+  }
+
+  const listaArquivos = (fecharAoFiltrar: boolean) => (
     <>
-      <div className="catalog-files-list flex flex-wrap gap-x-5 gap-y-2">
-        {categorias.length ? (
+      <div
+        className="catalog-files-list flex flex-wrap gap-x-5 gap-y-2"
+        data-modo={modoExclusao ? "exclusao" : "filtro"}
+        role={modoExclusao ? "group" : "radiogroup"}
+        aria-label={modoExclusao ? "Arquivos para excluir" : "Filtrar por arquivo importado"}
+      >
+        {!categorias.length ? (
+          <span className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</span>
+        ) : modoExclusao ? (
           categorias.map((item) => (
-            <label key={item} className="catalog-file-chip">
+            <label key={item} className="catalog-file-chip catalog-file-chip--excluir">
               <input
                 type="checkbox"
                 checked={selecionadas.includes(item)}
@@ -207,36 +228,75 @@ function BarraCatalogo({
                   )
                 }
               />
-              <span>{item === SEM_CATEGORIA ? "Sem categoria" : item}</span>
+              <span>{rotulo(item)}</span>
             </label>
           ))
         ) : (
-          <span className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</span>
+          [TODAS, ...categorias].map((item) => {
+            const ativo = categoria === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                role="radio"
+                aria-checked={ativo}
+                className="catalog-file-chip catalog-file-chip--filtro"
+                data-active={ativo}
+                onClick={() => {
+                  // Clicar no arquivo ativo volta para todos.
+                  setCategoria(ativo && item !== TODAS ? TODAS : item);
+                  if (fecharAoFiltrar) setArquivosAbertos(false);
+                }}
+              >
+                {item === TODAS ? "Todos" : rotulo(item)}
+              </button>
+            );
+          })
         )}
       </div>
 
-      <div className="catalog-files-actions mt-3 flex gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!categorias.length}
-          onClick={() =>
-            setSelecionadas(selecionadas.length === categorias.length ? [] : categorias)
-          }
-        >
-          {selecionadas.length === categorias.length && categorias.length
-            ? "Limpar seleção"
-            : "Selecionar tudo"}
-        </Button>
-
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={!selecionadas.length}
-          onClick={() => void excluirSelecionadas()}
-        >
-          <Trash2 className="size-4" /> Excluir selecionados ({selecionadas.length})
-        </Button>
+      <div className="catalog-files-actions mt-3 flex flex-wrap items-center gap-2">
+        {modoExclusao ? (
+          <>
+            <span className="text-sm text-muted-foreground">
+              Marque os arquivos que deseja excluir.
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!categorias.length}
+              onClick={() =>
+                setSelecionadas(selecionadas.length === categorias.length ? [] : categorias)
+              }
+            >
+              {selecionadas.length === categorias.length && categorias.length
+                ? "Limpar seleção"
+                : "Selecionar tudo"}
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!selecionadas.length}
+              onClick={async () => {
+                if (await excluirSelecionadas()) setModoExclusao(false);
+              }}
+            >
+              <Trash2 className="size-4" /> Excluir selecionados ({selecionadas.length})
+            </Button>
+            <Button variant="ghost" size="sm" onClick={sairDoModoExclusao}>
+              Cancelar
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!categorias.length}
+            onClick={() => setModoExclusao(true)}
+          >
+            <Trash2 className="size-4" /> Excluir arquivos…
+          </Button>
+        )}
       </div>
     </>
   );
@@ -313,7 +373,9 @@ function BarraCatalogo({
       >
         <CheckSquare className="size-4" />
         Arquivos importados
-        <span className="ml-auto text-muted-foreground">{categorias.length}</span>
+        <span className="ml-auto text-muted-foreground">
+          {categoria === TODAS ? categorias.length : rotulo(categoria)}
+        </span>
       </Button>
 
       <Dialog open={arquivosAbertos} onOpenChange={setArquivosAbertos}>
@@ -321,18 +383,21 @@ function BarraCatalogo({
           <DialogHeader>
             <DialogTitle>Arquivos importados</DialogTitle>
             <DialogDescription>
-              Selecione os setores que deseja gerenciar no catálogo.
+              Toque num arquivo para filtrar o catálogo e a busca de imagens.
             </DialogDescription>
           </DialogHeader>
-          {listaArquivos}
+          {listaArquivos(true)}
         </DialogContent>
       </Dialog>
 
       <div className="catalog-files-desktop border-t pt-3">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium">
           <CheckSquare className="size-4" /> Arquivos importados
+          <span className="font-normal text-muted-foreground">
+            {modoExclusao ? "· modo de exclusão" : "· clique para filtrar"}
+          </span>
         </div>
-        {listaArquivos}
+        {listaArquivos(false)}
       </div>
     </div>
   );

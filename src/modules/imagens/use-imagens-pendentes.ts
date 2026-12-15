@@ -4,7 +4,14 @@ import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { carregarTodosProdutos, invalidarCacheCatalogo } from "@/modules/catalogo/catalogo";
+import {
+  aplicarSelecaoCatalogo,
+  carregarTodosProdutos,
+  codigoExatoDaSelecao,
+  invalidarCacheCatalogo,
+  TODAS,
+  type SelecaoCatalogo,
+} from "@/modules/catalogo/catalogo";
 import {
   buscarCandidatosImagem,
   type CandidatoImagemServidor,
@@ -27,8 +34,38 @@ const LIMITE_POR_EXECUCAO = 250;
 const RETENTATIVA_APOS_MS = 15 * 60 * 1000;
 // 5: consultas com abreviações por extenso e marca pelo léxico do catálogo.
 const VERSAO_BUSCA = 5;
-const TODAS_CATEGORIAS = "__all__";
-const SEM_CATEGORIA = "__uncategorized__";
+
+/**
+ * Produtos que a fila de imagens enxerga: a mesma seleção da tabela do
+ * Catálogo (texto da busca + arquivo/categoria). Com um código exato na
+ * busca, `somenteCodigoExato` segue a tabela: só o código quando ele existe
+ * na seleção, senão a busca por texto.
+ */
+export interface EscopoImagens extends SelecaoCatalogo {
+  somenteCodigoExato: boolean;
+}
+
+export const SELECAO_COMPLETA: SelecaoCatalogo = { busca: "", categoria: TODAS };
+
+/** Restringe uma consulta de `products` ao escopo da fila. */
+function noEscopo<Q extends Parameters<typeof aplicarSelecaoCatalogo>[0]>(
+  consulta: Q,
+  escopo: EscopoImagens,
+): Q {
+  return aplicarSelecaoCatalogo(consulta, escopo, escopo.somenteCodigoExato) as Q;
+}
+
+/** Decide, como a tabela, se um código digitado na busca vale como código exato. */
+export async function resolverEscopo(selecao: SelecaoCatalogo): Promise<EscopoImagens> {
+  if (!codigoExatoDaSelecao(selecao)) return { ...selecao, somenteCodigoExato: false };
+  const { count, error } = await aplicarSelecaoCatalogo(
+    supabase.from("products").select("id", { count: "exact", head: true }),
+    selecao,
+    true,
+  );
+  if (error) throw error;
+  return { ...selecao, somenteCodigoExato: (count ?? 0) > 0 };
+}
 
 /**
  * O score continua sendo o piso de ranking. A aprovação automática também
@@ -80,10 +117,11 @@ const SEM_CANDIDATOS: CandidatoPersistido[] = [];
 type FiltroContagem =
   "com_imagem" | "sem_imagem" | "fila" | "processando" | "revisao" | "sem_resultado";
 
-async function contarProdutos(categoria: string, filtro: FiltroContagem): Promise<number> {
-  let query = supabase.from("products").select("id", { count: "exact", head: true });
-  if (categoria === SEM_CATEGORIA) query = query.is("category", null);
-  else if (categoria !== TODAS_CATEGORIAS) query = query.eq("category", categoria);
+async function contarProdutos(escopo: EscopoImagens, filtro: FiltroContagem): Promise<number> {
+  let query = noEscopo(
+    supabase.from("products").select("id", { count: "exact", head: true }),
+    escopo,
+  );
 
   if (filtro === "com_imagem") query = query.not("image_url", "is", null);
   else query = query.is("image_url", null);
@@ -112,14 +150,14 @@ interface ResumoImagens {
   semResultado: number;
 }
 
-async function carregarResumo(categoria: string): Promise<ResumoImagens> {
+async function carregarResumo(escopo: EscopoImagens): Promise<ResumoImagens> {
   const [comImagem, semImagem, naFila, processando, revisao, semResultado] = await Promise.all([
-    contarProdutos(categoria, "com_imagem"),
-    contarProdutos(categoria, "sem_imagem"),
-    contarProdutos(categoria, "fila"),
-    contarProdutos(categoria, "processando"),
-    contarProdutos(categoria, "revisao"),
-    contarProdutos(categoria, "sem_resultado"),
+    contarProdutos(escopo, "com_imagem"),
+    contarProdutos(escopo, "sem_imagem"),
+    contarProdutos(escopo, "fila"),
+    contarProdutos(escopo, "processando"),
+    contarProdutos(escopo, "revisao"),
+    contarProdutos(escopo, "sem_resultado"),
   ]);
   return { comImagem, semImagem, naFila, processando, revisao, semResultado };
 }
@@ -127,33 +165,35 @@ async function carregarResumo(categoria: string): Promise<ResumoImagens> {
 const COLUNAS_IMAGEM =
   "id, user_id, ean, additional_eans, description, category, image_url, image_status, image_last_checked_at, image_search_version";
 
-async function carregarFila(categoria: string): Promise<ProdutoImagem[]> {
+async function carregarFila(escopo: EscopoImagens): Promise<ProdutoImagem[]> {
   const limite = new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString();
-  let query = supabase
-    .from("products")
-    .select(COLUNAS_IMAGEM)
-    .is("image_url", null)
-    .in("image_status", ["pending", "processing"])
-    .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`)
-    .order("description")
-    .limit(LIMITE_POR_EXECUCAO);
-  if (categoria === SEM_CATEGORIA) query = query.is("category", null);
-  else if (categoria !== TODAS_CATEGORIAS) query = query.eq("category", categoria);
+  const query = noEscopo(
+    supabase
+      .from("products")
+      .select(COLUNAS_IMAGEM)
+      .is("image_url", null)
+      .in("image_status", ["pending", "processing"])
+      .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`)
+      .order("description")
+      .limit(LIMITE_POR_EXECUCAO),
+    escopo,
+  );
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as ProdutoImagem[];
 }
 
-async function carregarProdutosParaRevisao(categoria: string): Promise<ProdutoImagem[]> {
-  let query = supabase
-    .from("products")
-    .select(COLUNAS_IMAGEM)
-    .is("image_url", null)
-    .eq("image_status", "pending_approval")
-    .order("description")
-    .limit(500);
-  if (categoria === SEM_CATEGORIA) query = query.is("category", null);
-  else if (categoria !== TODAS_CATEGORIAS) query = query.eq("category", categoria);
+async function carregarProdutosParaRevisao(escopo: EscopoImagens): Promise<ProdutoImagem[]> {
+  const query = noEscopo(
+    supabase
+      .from("products")
+      .select(COLUNAS_IMAGEM)
+      .is("image_url", null)
+      .eq("image_status", "pending_approval")
+      .order("description")
+      .limit(500),
+    escopo,
+  );
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as ProdutoImagem[];
@@ -245,37 +285,43 @@ async function persistirCandidatos(
   if (error) throw error;
 }
 
-export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
+export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA) {
   const queryClient = useQueryClient();
   const { iniciar, ativa } = useOperacoesConta();
   const [rodando, setRodando] = useState(false);
   const [processados, setProcessados] = useState(0);
   const [encontrados, setEncontrados] = useState(0);
   const [semResultadoExecucao, setSemResultadoExecucao] = useState(0);
+  const [escopoExecucao, setEscopoExecucao] = useState<EscopoImagens | null>(null);
+
+  const { busca, categoria } = selecao;
+  const escopoQuery = useQuery({
+    queryKey: ["image-scope", busca, categoria],
+    queryFn: () => resolverEscopo({ busca, categoria }),
+  });
+  const escopo = escopoQuery.data;
+  const chaveEscopo = [busca, categoria, escopo?.somenteCodigoExato ?? null] as const;
 
   const resumoQuery = useQuery({
-    queryKey: ["image-summary", categoria],
-    queryFn: () => carregarResumo(categoria),
-  });
-  const filaQuery = useQuery({
-    queryKey: ["image-queue", categoria],
-    queryFn: () => carregarFila(categoria),
+    queryKey: ["image-summary", ...chaveEscopo],
+    queryFn: () => carregarResumo(escopo!),
+    enabled: Boolean(escopo),
   });
   const revisaoQuery = useQuery({
-    queryKey: ["image-review", categoria],
-    queryFn: () => carregarProdutosParaRevisao(categoria),
+    queryKey: ["image-review", ...chaveEscopo],
+    queryFn: () => carregarProdutosParaRevisao(escopo!),
+    enabled: Boolean(escopo),
   });
 
   const produtosRevisao = revisaoQuery.data ?? SEM_PRODUTOS;
   const idsRevisao = produtosRevisao.map((produto) => produto.id);
 
   const candidatosQuery = useQuery({
-    queryKey: ["image-candidates", categoria, idsRevisao],
+    queryKey: ["image-candidates", ...chaveEscopo, idsRevisao],
     queryFn: () => carregarCandidatos(idsRevisao),
   });
 
   const resumo = resumoQuery.data;
-  const fila = filaQuery.data ?? SEM_PRODUTOS;
   const candidatos = candidatosQuery.data ?? SEM_CANDIDATOS;
 
   const gruposRevisao = useMemo<GrupoRevisao[]>(() => {
@@ -303,6 +349,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
     if (!ativa()) return;
     invalidarCacheCatalogo();
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["image-scope"] }),
       queryClient.invalidateQueries({ queryKey: ["image-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["image-queue"] }),
       queryClient.invalidateQueries({ queryKey: ["image-review"] }),
@@ -313,17 +360,23 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
   }, [queryClient, ativa]);
 
   const completar = useCallback(async () => {
-    if (rodando || !fila.length) return;
-
-    const lote = fila.slice(0, LIMITE_POR_EXECUCAO);
-    const agora = new Date().toISOString();
+    if (rodando || !escopo) return;
 
     setRodando(true);
     setProcessados(0);
     setEncontrados(0);
     setSemResultadoExecucao(0);
+    setEscopoExecucao(escopo);
 
     try {
+      // A fila é lida agora, com o escopo da tela no momento do clique: nada de
+      // lista antiga de outra busca ou categoria.
+      const lote = (await carregarFila(escopo)).slice(0, LIMITE_POR_EXECUCAO);
+      if (!lote.length) {
+        toast.info("Nenhum produto desta seleção está na fila de imagens.");
+        return;
+      }
+      const agora = new Date().toISOString();
       const { cliente, signal } = await iniciar();
       const marcasConhecidas = await carregarLexicoMarcas();
       let indice = 0;
@@ -481,7 +534,7 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
     } finally {
       if (ativa()) setRodando(false);
     }
-  }, [fila, invalidar, rodando, iniciar, ativa]);
+  }, [escopo, invalidar, rodando, iniciar, ativa]);
 
   const aprovarCandidato = useCallback(
     async (candidato: CandidatoPersistido) => {
@@ -587,7 +640,11 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
           .is("image_url", null);
 
         if (productId) query = query.eq("id", productId);
-        else query = query.in("image_status", ["not_found", "pending_approval"]);
+        else {
+          // Só a seleção da tela, como o contador do botão.
+          if (!escopo) return;
+          query = noEscopo(query.in("image_status", ["not_found", "pending_approval"]), escopo);
+        }
 
         const { error } = await query;
         if (error) throw error;
@@ -614,16 +671,17 @@ export function useImagensPendentes(categoria = TODAS_CATEGORIAS) {
         );
       }
     },
-    [invalidar, iniciar, ativa],
+    [escopo, invalidar, iniciar, ativa],
   );
 
   return {
     carregando:
+      escopoQuery.isLoading ||
       resumoQuery.isLoading ||
-      filaQuery.isLoading ||
       revisaoQuery.isLoading ||
       candidatosQuery.isLoading,
     rodando,
+    escopoExecucao,
     processados,
     encontrados,
     semResultadoExecucao,

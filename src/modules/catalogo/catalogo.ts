@@ -125,6 +125,52 @@ export function filtrosBuscaCatalogo(valor: string): string[] {
   );
 }
 
+export const TODAS = "__all__";
+export const SEM_CATEGORIA = "__uncategorized__";
+
+/** O que a tela do Catálogo está filtrando: texto da busca (já aplicado) e arquivo. */
+export interface SelecaoCatalogo {
+  busca: string;
+  categoria: string;
+}
+
+/** Subconjunto do construtor de consultas do Supabase usado pelos filtros do Catálogo. */
+interface ConsultaFiltravel<Q> {
+  or(filtros: string): Q;
+  eq(coluna: "category", valor: string): Q;
+  is(coluna: "category", valor: null): Q;
+}
+
+/** Código exato digitado na busca ("1663", "001663"), ou "" quando é texto. */
+export function codigoExatoDaSelecao({ busca }: SelecaoCatalogo): string {
+  return codigoExatoDaBusca(termoBuscaCatalogo(busca));
+}
+
+/**
+ * Aplica a seleção do Catálogo a uma consulta de `products`: uma condição por
+ * palavra (AND entre elas, sem acento/cedilha/caixa) ou, com
+ * `somenteCodigoExato`, só o código digitado; e o arquivo/categoria. A tabela
+ * e a fila de imagens usam esta mesma função, então "Buscar imagens" procura
+ * exatamente os produtos que a tela mostra.
+ */
+export function aplicarSelecaoCatalogo<Q extends ConsultaFiltravel<Q>>(
+  consulta: Q,
+  selecao: SelecaoCatalogo,
+  somenteCodigoExato = false,
+): Q {
+  const termo = termoBuscaCatalogo(selecao.busca);
+  const codigo = codigoExatoDaBusca(termo);
+  let filtrada = consulta;
+  if (somenteCodigoExato && codigo)
+    filtrada = filtrada.or(
+      `internal_code.eq.${codigo},promotion_code.eq.${codigo},ean.eq.${codigo},additional_eans.cs.{${codigo}}`,
+    );
+  else for (const filtro of filtrosBuscaCatalogo(termo)) filtrada = filtrada.or(filtro);
+  if (selecao.categoria === SEM_CATEGORIA) filtrada = filtrada.is("category", null);
+  else if (selecao.categoria !== TODAS) filtrada = filtrada.eq("category", selecao.categoria);
+  return filtrada;
+}
+
 export const COLUNAS_PRODUTO_BASE =
   "id, updated_at, internal_code, promotion_code, ean, additional_eans, description, unit, unit_price, category, image_url";
 export const COLUNAS_PRODUTO = `${COLUNAS_PRODUTO_BASE}, cost, stock_quantity, stock_updated_at`;

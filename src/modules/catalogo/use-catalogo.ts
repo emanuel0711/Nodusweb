@@ -12,9 +12,8 @@ import {
   COLUNAS_PRODUTO_BASE,
   carregarProdutosDaCategoria,
   carregarTodosProdutos,
-  codigoExatoDaBusca,
-  filtrosBuscaCatalogo,
-  termoBuscaCatalogo,
+  aplicarSelecaoCatalogo,
+  codigoExatoDaSelecao,
   erroCategoriaDaImportacao,
   erroDeCustoAusente,
   invalidarCacheCatalogo,
@@ -24,6 +23,8 @@ import {
   prepararItensImportacao,
   serializarItensImportacao,
   trocarCategoria,
+  SEM_CATEGORIA,
+  TODAS,
   type Produto,
 } from "@/modules/catalogo/catalogo";
 import { carregarEmPaginas } from "@/shared/paginacao";
@@ -31,8 +32,7 @@ import { urlImagemSegura } from "@/shared/url-imagem";
 import { confirmar } from "@/components/confirmar";
 
 export const POR_PAGINA = 20;
-export const TODAS = "__all__";
-export const SEM_CATEGORIA = "__uncategorized__";
+export { SEM_CATEGORIA, TODAS } from "@/modules/catalogo/catalogo";
 export type FiltroImagemCatalogo = "todos" | "com" | "sem";
 export const FORMULARIO_VAZIO = {
   description: "",
@@ -120,25 +120,21 @@ async function buscarPaginaCatalogo(
   { busca: buscaAplicada, categoria, filtroImagem }: FiltrosPaginaCatalogo,
   pagina: number,
 ) {
-  const termo = termoBuscaCatalogo(buscaAplicada);
-  const codigoExato = codigoExatoDaBusca(termo);
+  const selecao = { busca: buscaAplicada, categoria };
+  const codigoExato = codigoExatoDaSelecao(selecao);
   const consultar = async (colunas: string, somenteCodigoExato = false) => {
-    let consulta = supabase
-      .from("products")
-      .select(colunas, { count: "exact" })
-      .order("description")
-      .order("id", { ascending: true })
-      .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
-    if (somenteCodigoExato)
-      consulta = consulta.or(
-        `internal_code.eq.${codigoExato},promotion_code.eq.${codigoExato},ean.eq.${codigoExato},additional_eans.cs.{${codigoExato}}`,
-      );
-    else
-      // Uma condição por palavra (AND entre elas), sem acento/cedilha/caixa,
-      // aplicada no banco antes da paginação: vale para o catálogo inteiro.
-      for (const filtro of filtrosBuscaCatalogo(termo)) consulta = consulta.or(filtro);
-    if (categoria === SEM_CATEGORIA) consulta = consulta.is("category", null);
-    else if (categoria !== TODAS) consulta = consulta.eq("category", categoria);
+    // Uma condição por palavra (AND entre elas), sem acento/cedilha/caixa,
+    // aplicada no banco antes da paginação: vale para o catálogo inteiro.
+    let consulta = aplicarSelecaoCatalogo(
+      supabase
+        .from("products")
+        .select(colunas, { count: "exact" })
+        .order("description")
+        .order("id", { ascending: true })
+        .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1),
+      selecao,
+      somenteCodigoExato,
+    );
     if (filtroImagem === "com") consulta = consulta.not("image_url", "is", null);
     else if (filtroImagem === "sem") consulta = consulta.is("image_url", null);
     return consulta;
@@ -330,8 +326,9 @@ export function useCatalogo() {
     onError: (erro: Error) => toast.error(erro.message),
   });
 
-  async function excluirSelecionadas() {
-    if (!selecionadas.length) return;
+  /** Exclui os produtos dos arquivos marcados; `true` quando a exclusão terminou. */
+  async function excluirSelecionadas(): Promise<boolean> {
+    if (!selecionadas.length) return false;
     const nomes = selecionadas.map((item) => (item === SEM_CATEGORIA ? "Sem categoria" : item));
     const confirmou = await confirmar({
       titulo: `Excluir todos os produtos destes ${selecionadas.length} arquivo(s)?`,
@@ -339,7 +336,7 @@ export function useCatalogo() {
       confirmar: "Excluir produtos",
       destrutiva: true,
     });
-    if (!confirmou) return;
+    if (!confirmou) return false;
     try {
       const { cliente, signal } = await iniciar();
       for (const grupo of selecionadas) {
@@ -357,9 +354,10 @@ export function useCatalogo() {
       setPagina(0);
       toast.success("Importações excluídas");
       atualizarListas();
+      return true;
     } catch (erro) {
-      if (!ativa()) return;
-      toast.error(erro instanceof Error ? erro.message : "Não foi possível excluir");
+      if (ativa()) toast.error(erro instanceof Error ? erro.message : "Não foi possível excluir");
+      return false;
     }
   }
 
@@ -507,6 +505,7 @@ export function useCatalogo() {
   return {
     campoArquivo,
     busca,
+    buscaAplicada,
     setBusca,
     categoria,
     setCategoria,

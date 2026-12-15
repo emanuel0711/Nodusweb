@@ -20,6 +20,7 @@ export interface ProdutoFalso {
   cost: number | null;
   category: string | null;
   image_url?: string | null;
+  image_status?: string;
   stock_quantity?: number | null;
 }
 
@@ -52,6 +53,8 @@ export interface SupabaseFalso {
     filtros: Record<string, string>;
     corpo: unknown;
   }>;
+  /** Query string de cada leitura de products (GET e HEAD), na ordem. */
+  consultasProdutos: string[];
 }
 
 const usuario = {
@@ -80,7 +83,11 @@ function json(route: Route, corpo: unknown, status = 200, cabecalhos: Record<str
   return route.fulfill({
     status,
     contentType: "application/json",
-    headers: { "access-control-allow-origin": "*", ...cabecalhos },
+    headers: {
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "content-range",
+      ...cabecalhos,
+    },
     body: JSON.stringify(corpo),
   });
 }
@@ -96,6 +103,7 @@ export async function prepararSupabaseFalso(
     bloqueados: [],
     candidatosImagem: [],
     escritasImagem: [],
+    consultasProdutos: [],
   };
   const catalogo = produtos.map((produto) => ({
     promotion_code: null,
@@ -153,17 +161,38 @@ export async function prepararSupabaseFalso(
       for (const produto of linhas) Object.assign(produto, corpo);
       return json(route, linhas);
     }
+    if (caminho === "/rest/v1/products" && metodo === "DELETE") {
+      estado.escritasImagem.push({
+        metodo,
+        tabela: "products",
+        filtros: filtrosDe(url),
+        corpo: null,
+      });
+      return json(route, []);
+    }
     if (caminho === "/rest/v1/image_candidates") {
       return rotaCandidatos(route, url, estado);
     }
-    if (caminho === "/rest/v1/products" && metodo === "GET") {
+    if (caminho === "/rest/v1/products" && (metodo === "GET" || metodo === "HEAD")) {
+      estado.consultasProdutos.push(url.search);
+      const filtrados = catalogo.filter((produto) => atendeFiltros(produto, url));
       const inicio = Number(url.searchParams.get("offset") ?? 0);
-      const limite = Number(url.searchParams.get("limit") ?? catalogo.length);
-      const pagina = catalogo.slice(inicio, inicio + limite);
+      const limite = Number(url.searchParams.get("limit") ?? filtrados.length);
+      const pagina = filtrados.slice(inicio, inicio + limite);
       const fim = inicio + Math.max(pagina.length - 1, 0);
-      return json(route, pagina, 200, {
-        "content-range": `${inicio}-${fim}/${catalogo.length}`,
-      });
+      const intervalo = filtrados.length
+        ? `${inicio}-${fim}/${filtrados.length}`
+        : `*/${filtrados.length}`;
+      if (metodo === "HEAD")
+        return route.fulfill({
+          status: 200,
+          headers: {
+            "access-control-allow-origin": "*",
+            "access-control-expose-headers": "content-range",
+            "content-range": intervalo,
+          },
+        });
+      return json(route, pagina, 200, { "content-range": intervalo });
     }
     if (caminho === "/rest/v1/offer_runs" && metodo === "POST") {
       const corpo = pedido.postDataJSON() as Record<string, unknown> | Record<string, unknown>[];
@@ -235,6 +264,78 @@ async function rotaCandidatos(route: Route, url: URL, estado: SupabaseFalso) {
     return json(route, []);
   }
   return json(route, []);
+}
+
+/** Divide por vírgulas fora de aspas e de parênteses. */
+function dividirCondicoes(texto: string): string[] {
+  const partes: string[] = [];
+  let atual = "";
+  let aspas = false;
+  let nivel = 0;
+  for (const ch of texto) {
+    if (ch === '"') aspas = !aspas;
+    else if (!aspas && ch === "(") nivel++;
+    else if (!aspas && ch === ")") nivel--;
+    if (ch === "," && !aspas && nivel === 0) {
+      partes.push(atual);
+      atual = "";
+    } else atual += ch;
+  }
+  if (atual) partes.push(atual);
+  return partes;
+}
+
+function semAspas(valor: string): string {
+  return valor.startsWith('"') && valor.endsWith('"') ? valor.slice(1, -1) : valor;
+}
+
+/** Avalia `op.valor` do PostgREST (subconjunto usado pelo app) contra um valor da linha. */
+function confereOperador(valorLinha: unknown, expressao: string): boolean {
+  const negado = expressao.startsWith("not.");
+  const expr = negado ? expressao.slice(4) : expressao;
+  const ponto = expr.indexOf(".");
+  const op = expr.slice(0, ponto);
+  const valor = semAspas(expr.slice(ponto + 1));
+  let ok: boolean;
+  if (op === "is") ok = valor === "null" ? valorLinha == null : String(valorLinha) === valor;
+  else if (op === "eq") ok = String(valorLinha) === valor;
+  else if (op === "neq") ok = String(valorLinha) !== valor;
+  else if (op === "lt") ok = valorLinha != null && String(valorLinha) < valor;
+  else if (op === "gte") ok = valorLinha != null && String(valorLinha) >= valor;
+  else if (op === "in")
+    ok = dividirCondicoes(valor.replace(/^\(|\)$/g, ""))
+      .map(semAspas)
+      .includes(String(valorLinha));
+  else if (op === "imatch")
+    ok = valorLinha != null && new RegExp(valor, "i").test(String(valorLinha));
+  else if (op === "ilike") {
+    const padrao = valor.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*");
+    ok = valorLinha != null && new RegExp(`^${padrao}$`, "i").test(String(valorLinha));
+  } else if (op === "cs")
+    ok =
+      Array.isArray(valorLinha) &&
+      valor
+        .replace(/^\{|\}$/g, "")
+        .split(",")
+        .every((item) => (valorLinha as unknown[]).map(String).includes(item));
+  else ok = true;
+  return negado ? !ok : ok;
+}
+
+/** Filtros de coluna e `or=(...)` de uma leitura de products. */
+function atendeFiltros(linha: Record<string, unknown>, url: URL): boolean {
+  for (const [chave, valor] of url.searchParams) {
+    if (["select", "order", "offset", "limit"].includes(chave)) continue;
+    if (chave === "or") {
+      const condicoes = dividirCondicoes(valor.replace(/^\(|\)$/g, ""));
+      const algum = condicoes.some((condicao) => {
+        const ponto = condicao.indexOf(".");
+        return confereOperador(linha[condicao.slice(0, ponto)], condicao.slice(ponto + 1));
+      });
+      if (!algum) return false;
+    } else if (!confereOperador(linha[chave], valor)) return false;
+  }
+  return true;
 }
 
 /** Valor de um filtro PostgREST simples (`eq.3`). */
