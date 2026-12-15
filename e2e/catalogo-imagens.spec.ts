@@ -173,11 +173,15 @@ test("Tentar novamente só devolve à fila os produtos da seleção", async ({ p
   await expect(page.getByTestId("selecao-imagens")).toHaveText("BEBIDAS · busca “lata”");
 
   await page.getByRole("button", { name: "Tentar novamente" }).click();
+  await page.getByRole("button", { name: "Devolver para a fila" }).click();
   await expect(page.getByText(/devolvidos para a fila/)).toBeVisible();
   const reenfileirar = supabase.escritasImagem.find(
     (e) =>
       e.tabela === "products" && (e.corpo as Record<string, unknown>)["image_status"] === "pending",
   );
-  expect(reenfileirar?.filtros).toMatchObject({ category: "eq.BEBIDAS" });
+  expect(reenfileirar?.filtros).toMatchObject({
+    category: "eq.BEBIDAS",
+    image_status: "eq.not_found",
+  });
   expect(reenfileirar?.filtros["or"]).toContain("description.imatch");
 });

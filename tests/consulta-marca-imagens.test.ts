@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { consultasImagem, expandirDescricaoImagem } from "../src/modules/imagens/consulta-imagem";
 import { construirLexicoMarcas, marcaDoProduto } from "../src/modules/imagens/lexico-marcas";
+import { recalcularScoreImagem } from "../src/modules/imagens/score-imagem";
 import {
   analisarIdentidadeImagem,
   descritoresAusentes,
@@ -170,4 +171,69 @@ test("descritores aceitam abreviação de um lado e palavra inteira do outro", (
   assert.deepEqual(descritoresAusentes("shampoo palmolive hialuronico", "Shampoo Palmolive Kids"), [
     "hialuronico",
   ]);
+});
+
+test("SC do ERP vira sache na descrição e sai da consulta, como GRF, PT e VD", () => {
+  assert.equal(
+    expandirDescricaoImagem("AMACIANTE CONC DOWNY 750ML BRISA SUAVE SC"),
+    "amaciante concentrado downy 750ml brisa suave sache",
+  );
+  assert.deepEqual(consultasImagem("AMACIANTE CONC DOWNY 750ML BRISA SUAVE SC", ["downy"]), [
+    "amaciante concentrado downy brisa suave",
+    "amaciante concentrado downy",
+  ]);
+});
+
+test("saco e sache são a mesma embalagem na identidade da imagem", () => {
+  const lexico = construirLexicoMarcas([...CATALOGO, "AMACIANTE DOWNY 1L", "SABAO DOWNY 1KG"]);
+  const descricao = "AMACIANTE CONC DOWNY 900ML BRISA SUAVE SC";
+  const opcoes = { marca: marcaDoProduto(descricao, lexico), marcasConhecidas: lexico };
+  for (const titulo of [
+    "Amaciante Concentrado Downy Brisa Suave Saco 900ml",
+    "Amaciante Concentrado Downy Brisa Suave Sachê 900ml",
+  ]) {
+    const resultado = analisarIdentidadeImagem(
+      expandirDescricaoImagem(descricao),
+      titulo,
+      URL,
+      false,
+      opcoes,
+    );
+    assert.equal(resultado.dimensoes.embalagem.estado, "MATCH", titulo);
+    assert.equal(resultado.estado, "COMPATIBLE", titulo);
+  }
+  // Cadastro que já diz "SACO" bate com o achado que diz "sachê".
+  const saco = analisarIdentidadeImagem(
+    "racao gato saco 1kg",
+    "Ração para Gato Sachê 1kg",
+    URL,
+    false,
+  );
+  assert.equal(saco.dimensoes.embalagem.estado, "MATCH");
+});
+
+test("saco e sache não contam como palavra ausente", () => {
+  assert.deepEqual(descritoresAusentes("racao gato saco", "Ração para Gato Sachê 1kg"), []);
+  assert.deepEqual(descritoresAusentes("racao gato sache", "Ração para Gato Saco 1kg"), []);
+  assert.deepEqual(descritoresAusentes("racao gato saco", "Ração para Gato Lata 1kg"), ["saco"]);
+});
+
+test("saco e sache valem o mesmo na pontuação por descrição", () => {
+  const candidato = (titulo: string) =>
+    recalcularScoreImagem(
+      {
+        url: URL,
+        titulo,
+        source: "zaffari",
+        score: 0,
+        scoreDetails: [],
+        width: 1000,
+        height: 1000,
+        backgroundScore: 1,
+        eanExato: false,
+      },
+      "racao gato sache 1kg",
+      "industrializado",
+    );
+  assert.equal(candidato("Ração Gato Saco 1kg").score, candidato("Ração Gato Sachê 1kg").score);
 });

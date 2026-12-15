@@ -58,7 +58,7 @@ export type DecisaoBusca<T> =
 /**
  * O que a fila faz com o resultado de uma busca:
  * - aprovar: há candidato aprovável e não rejeitado antes;
- * - tentar_depois: nada aprovável e algum site respondeu 429/503 (volta para pending);
+ * - tentar_depois: nada achado (ou só já rejeitado) e algum site respondeu 429/503;
  * - revisar: há candidatos ainda não rejeitados, nenhum aprovável sozinho;
  * - sem_resultado: nenhum candidato e nenhuma falha temporária.
  */
@@ -70,9 +70,11 @@ export function decidirResultadoBusca<T extends CandidatoAprovavel>(
 ): DecisaoBusca<T> {
   const candidato = escolherAprovacaoAutomatica(candidatos, pontuacaoMinima, urlsRejeitadas);
   if (candidato) return { tipo: "aprovar", candidato };
-  if (falhaTransitoria) return { tipo: "tentar_depois" };
   // Só candidatos já rejeitados não geram revisão: o produto ficaria em
   // "pending_approval" sem nada para revisar.
   const novos = candidatos.filter((item) => !urlsRejeitadas.has(item.url));
-  return novos.length ? { tipo: "revisar" } : { tipo: "sem_resultado" };
+  // Com algo para revisar, um 429/503 de outro pedido não joga fora o que foi
+  // achado: vai para revisão. Só sem nada achado o produto volta para a fila.
+  if (novos.length) return { tipo: "revisar" };
+  return falhaTransitoria ? { tipo: "tentar_depois" } : { tipo: "sem_resultado" };
 }

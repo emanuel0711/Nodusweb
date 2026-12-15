@@ -1,4 +1,5 @@
 import { normalizarTexto } from "@/shared/texto";
+import { equivalentesImagem } from "./consulta-imagem";
 
 export type EstadoDimensaoIdentidade = "MATCH" | "CONFLICT" | "UNKNOWN";
 export type EstadoIdentidadeImagem = "COMPATIBLE" | "UNKNOWN" | "CONTRADICTORY";
@@ -99,7 +100,8 @@ const SABORES = new Set([
 const EMBALAGENS: Record<string, string[]> = {
   vacuo: ["vacuo"],
   almofada: ["almofada", "pillow"],
-  sache: ["sache", "sachê"],
+  // Saco e sachê contam como a mesma embalagem ("SC" do ERP serve aos dois).
+  sache: ["sache", "sachê", "sachet", "saco"],
 };
 
 const APRESENTACOES: Record<string, string[]> = {
@@ -392,8 +394,10 @@ const FORA_DOS_DESCRITORES = new Set([
 export function descritoresAusentes(descricaoProduto: string, textoAchado: string): string[] {
   const achado = [...palavrasDoTexto(textoAchado)];
   const presente = (palavra: string) =>
-    achado.some(
-      (outra) => outra.startsWith(palavra) || (outra.length >= 4 && palavra.startsWith(outra)),
+    equivalentesImagem(palavra).some((forma) =>
+      achado.some(
+        (outra) => outra.startsWith(forma) || (outra.length >= 4 && forma.startsWith(outra)),
+      ),
     );
   return [...palavrasDoTexto(descricaoProduto)].filter(
     (palavra) =>
