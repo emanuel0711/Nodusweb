@@ -3,7 +3,7 @@ import { limparEan } from "@/shared/codigos";
 import type { LinhaPlanilha } from "../campos";
 import { erroDoMapeamento } from "./aplicar-mapeamento";
 import { lerPrecosRotulados } from "./precos-rotulados";
-import { normalizarCabecalhoIngestao, notaDoCabecalho } from "./sinonimos";
+import { cabecalhoExpandido, normalizarCabecalhoIngestao, notaDoCabecalho } from "./sinonimos";
 import {
   CAMPOS_OFERTA,
   type CampoOferta,
@@ -106,6 +106,10 @@ interface ConteudoColuna {
   rotuladosComNome: number;
   /** Todos os preços da coluna são inteiros (código curto, limite, quantidade). */
   soInteiros: boolean;
+  /** Células com "%" ("15%", "-20 %"). */
+  percentual: number;
+  /** Coluna calculada dos preços (economia em R$ ou desconto em %): nunca é preço. */
+  derivada: boolean;
   precos: (number | null)[];
 }
 
@@ -118,6 +122,7 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     limite = 0,
     rotulados = 0,
     rotuladosComNome = 0,
+    percentual = 0,
     soInteiros = true;
   const precos: (number | null)[] = [];
   for (const linha of linhas) {
@@ -130,11 +135,13 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     const bruto = String(valor).trim();
     tamanho += bruto.length;
     if (/[a-zà-ÿ]{3,}/i.test(bruto)) texto++;
+    if (bruto.includes("%")) percentual++;
     const digitos = limparEan(bruto);
     const pareceCodigo = /^[\d\s]+$/.test(bruto) && /^\d{8,14}$/.test(digitos);
     if (pareceCodigo) ean++;
-    // Só número ou "R$ 3,99": "LIMITE DE 05KG" tem um número mas não é preço.
-    const formatoPreco = typeof valor === "number" || /^(r\$)?\s*\d[\d.,\s]*$/i.test(bruto);
+    // Só número, "R$ 3,99" ou "2,99 kg": "LIMITE DE 05KG" tem número mas não é preço.
+    const formatoPreco =
+      typeof valor === "number" || /^(r\$)?\s*\d[\d.,\s]*(?:\/?\s*(?:kg|un|und))?$/i.test(bruto);
     const numero = pareceCodigo || !formatoPreco ? null : lerPreco(valor);
     const ehPreco = numero !== null && numero > 0 && numero < 100_000;
     if (ehPreco) preco++;
@@ -156,8 +163,68 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     rotulados: fracao(rotulados),
     rotuladosComNome: fracao(rotuladosComNome),
     soInteiros,
+    percentual: fracao(percentual),
+    derivada: false,
     precos,
   };
+}
+
+/** Cabeçalho de coluna calculada: "ECONOMIZE", "Economia R$", "Desconto", "% OFF". */
+const CABECALHO_DERIVADO =
+  /\b(economize|economia|economiza|desconto|descontos|off|diferenca|poupe)\b/;
+
+/**
+ * C é a "economia" (A - B, menor que B: senão a coluna de economia seria a
+ * do Clube) ou o "desconto" em % de A (normal) para B (Clube).
+ */
+function ehCalculo(c: number, a: number, b: number): boolean {
+  const perto = (x: number, y: number, folga: number) => Math.abs(x - y) <= folga;
+  const economia = a - b;
+  return (
+    (c < b && perto(c, economia, 0.011)) ||
+    perto(c, economia / a, 0.0051) ||
+    perto(c, (100 * economia) / a, 0.51) ||
+    perto(c, b / a, 0.0051) ||
+    perto(c, (100 * b) / a, 0.51)
+  );
+}
+
+/**
+ * Marca as colunas calculadas a partir dos preços, para não entrarem na
+ * escolha de preço normal e Clube: pelo cabeçalho ("ECONOMIZE", "%"), por
+ * células com "%" ou porque o valor bate, em 80% das linhas, com a diferença
+ * (em R$ ou em %) entre duas outras colunas de preço.
+ */
+function marcarDerivadas(cabecalho: readonly unknown[], conteudos: ConteudoColuna[]): void {
+  conteudos.forEach((conteudo, coluna) => {
+    const nome = String(cabecalho[coluna] ?? "");
+    if (
+      nome.includes("%") ||
+      CABECALHO_DERIVADO.test(cabecalhoExpandido(nome)) ||
+      (conteudo.preenchidas && conteudo.percentual >= 0.5)
+    )
+      conteudo.derivada = true;
+  });
+  const comPreco = conteudos
+    .map((conteudo, coluna) => ({ conteudo, coluna }))
+    .filter(({ conteudo }) => !conteudo.derivada && conteudo.preenchidas && conteudo.preco >= 0.8);
+  for (const c of comPreco) {
+    for (const a of comPreco) {
+      for (const b of comPreco) {
+        if (c === a || c === b || a === b || c.conteudo.derivada) continue;
+        let linhas = 0,
+          batem = 0;
+        c.conteudo.precos.forEach((valor, i) => {
+          const normal = a.conteudo.precos[i];
+          const clube = b.conteudo.precos[i];
+          if (valor == null || normal == null || clube == null || !(clube < normal)) return;
+          linhas++;
+          if (valor < normal && ehCalculo(valor, normal, clube)) batem++;
+        });
+        if (linhas >= 2 && batem / linhas >= DOMINIO_DE_POR) c.conteudo.derivada = true;
+      }
+    }
+  }
 }
 
 function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoColuna): number {
@@ -172,7 +239,7 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
       return conteudo.tamanhoMedio >= 8 && conteudo.texto >= 0.8 ? 0.6 * conteudo.texto : 0;
     case "precoNormal":
     case "precoClube":
-      return conteudo.preco >= 0.8 ? nota : 0;
+      return conteudo.preco >= 0.8 && !conteudo.derivada ? nota : 0;
     case "ean":
       if (conteudo.ean < 0.5) return 0;
       return nota || (conteudo.ean >= 0.9 ? 0.6 : 0);
@@ -188,8 +255,9 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
 /**
  * Duas colunas de preço sem cabeçalho que decida: a menor em 80% ou mais das
  * linhas em que os dois preços diferem é o preço Clube (lógica "De / Por").
- * Não entram: coluna cujo cabeçalho já diz limite ou código, e coluna só de
- * inteiros quando há ao menos duas colunas com centavos. Linha com Clube
+ * Não entram: coluna cujo cabeçalho já diz limite ou código, coluna calculada
+ * (economia, desconto) e coluna só de inteiros quando há ao menos duas
+ * colunas com centavos. Linha com Clube
  * igual ao normal não decide nada.
  */
 function resolverDePor(
@@ -207,7 +275,7 @@ function resolverDePor(
     .map((conteudo, coluna) => ({ conteudo, coluna }))
     .filter(
       ({ conteudo, coluna }) =>
-        conteudo.preenchidas && conteudo.preco >= 0.8 && !outroCampo(coluna),
+        conteudo.preenchidas && conteudo.preco >= 0.8 && !conteudo.derivada && !outroCampo(coluna),
     );
   const comCentavos = comPreco.filter(({ conteudo }) => !conteudo.soInteiros);
   if (comCentavos.length >= 2) comPreco = comCentavos;
@@ -248,6 +316,7 @@ export function sugerirMapeamento(
     .slice(0, AMOSTRA);
   const largura = Math.max(cabecalho.length, ...dados.map((linha) => linha.length));
   const conteudos = Array.from({ length: largura }, (_, coluna) => analisarColuna(dados, coluna));
+  marcarDerivadas(cabecalho, conteudos);
   const notas = new Map<CampoOferta, number[]>(
     CAMPOS_OFERTA.map((campo) => [
       campo,

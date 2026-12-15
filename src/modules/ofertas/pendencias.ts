@@ -12,11 +12,16 @@
  * - `sem_preco_clube`: sem preço promocional; bloqueia a exportação.
  * - `custo_acima`: custo acima do preço Clube sem conferência; bloqueia a
  *   exportação. O botão só aparece quando há algum item (ou está em uso).
+ * - `verificar_leitura`: a linha parece mal lida da planilha (Clube fora de
+ *   30%–100% do normal, nome de uma palavra ou com preço dentro, limite
+ *   estranho). Não bloqueia a exportação; o botão só aparece quando há algum
+ *   item (ou está em uso).
  *
  * "Revisado manualmente" libera imagem, código e dúvida, mas não os bloqueios
  * de exportação: só a correção da planilha ou a conferência do custo liberam.
  */
 import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofertas";
+import { precisaVerificarLeitura, type ItemLeitura } from "./verificar-leitura";
 
 /**
  * Nota mínima do cruzamento para a oferta não cair em "Com dúvida" e contar
@@ -26,7 +31,12 @@ import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofert
 export const NOTA_MINIMA = 0.55;
 
 export type MotivoPendencia =
-  "sem_imagem" | "sem_codigo" | "com_duvida" | "sem_preco_clube" | "custo_acima";
+  | "sem_imagem"
+  | "sem_codigo"
+  | "com_duvida"
+  | "sem_preco_clube"
+  | "custo_acima"
+  | "verificar_leitura";
 
 export type FiltroPendencia = "todas" | MotivoPendencia;
 
@@ -43,7 +53,8 @@ type ItemPendencia = Pick<
   | "imagem"
   | "motivoRevisao"
   | "nota"
->;
+> &
+  Partial<ItemLeitura>;
 
 export type MotivosPendencia = Record<MotivoPendencia, boolean>;
 
@@ -56,6 +67,8 @@ export function motivosPendencia(item: ItemPendencia, notaMinima: number): Motiv
     com_duvida: codigoLivre && (Boolean(item.motivoRevisao) || item.nota < notaMinima),
     sem_preco_clube: semPrecoClube(item),
     custo_acima: custoAcimaDoClube(item),
+    verificar_leitura:
+      livre && item.nome !== undefined && precisaVerificarLeitura(item as ItemLeitura),
   };
 }
 
@@ -85,12 +98,16 @@ const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
   { valor: "com_duvida", rotulo: "Com dúvida" },
   { valor: "sem_preco_clube", rotulo: "Sem preço clube" },
   { valor: "custo_acima", rotulo: "Custo acima do Clube" },
+  { valor: "verificar_leitura", rotulo: "Verificar leitura" },
 ];
+
+/** Filtros que só aparecem quando têm item (ou estão em uso). */
+const SO_COM_ITENS: ReadonlySet<FiltroPendencia> = new Set(["custo_acima", "verificar_leitura"]);
 
 /**
  * Botões do filtro com as contagens. Todos aparecem sempre, mesmo zerados,
- * exceto "Custo acima do Clube", que só aparece quando há item com custo
- * acima (ou quando é o filtro em uso).
+ * exceto "Custo acima do Clube" e "Verificar leitura", que só aparecem quando
+ * há item nessa situação (ou quando são o filtro em uso).
  */
 export function opcoesFiltro(
   ofertas: readonly ItemPendencia[],
@@ -104,6 +121,7 @@ export function opcoesFiltro(
     com_duvida: 0,
     sem_preco_clube: 0,
     custo_acima: 0,
+    verificar_leitura: 0,
   };
   for (const item of ofertas) {
     const motivos = motivosPendencia(item, notaMinima);
@@ -112,6 +130,6 @@ export function opcoesFiltro(
     }
   }
   return OPCOES.map((opcao) => ({ ...opcao, total: totais[opcao.valor] })).filter(
-    (opcao) => opcao.valor !== "custo_acima" || opcao.total > 0 || filtroAtual === "custo_acima",
+    (opcao) => !SO_COM_ITENS.has(opcao.valor) || opcao.total > 0 || filtroAtual === opcao.valor,
   );
 }

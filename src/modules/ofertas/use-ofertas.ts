@@ -53,6 +53,12 @@ import {
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
 import { NOTA_MINIMA, precisaRevisao } from "./pendencias";
+import {
+  precisaVerificarLeitura,
+  resumoTemAviso,
+  textoResumoLeitura,
+  type ResumoLeitura,
+} from "./verificar-leitura";
 import { carregarEmPaginas } from "@/shared/paginacao";
 import type { LinhaPlanilha } from "@/modules/planilhas/campos";
 import type { LeituraPlanilha } from "@/modules/planilhas/planilha";
@@ -659,6 +665,8 @@ export function useOfertas(usuarioId: string) {
   const [pedidoMapeamento, setPedidoMapeamento] = useState<PedidoMapeamento | null>(null);
   const respostaMapeamento = useRef<((escolha: EscolhaMapeamento | null) => void) | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState(rascunho?.nomeArquivo ?? "");
+  /** Resumo da última importação desta tela; some ao remover a planilha. */
+  const [resumoLeitura, setResumoLeitura] = useState<ResumoLeitura | null>(null);
   const [ofertas, setOfertas] = useState<Oferta[]>(() =>
     garantirIds(
       aplicarMemoriaRevisoes(escopo, aplicarMemoriaImagens(escopo, rascunho?.ofertas ?? [])),
@@ -714,6 +722,7 @@ export function useOfertas(usuarioId: string) {
         ),
       );
       setNomeArquivo(novo?.nomeArquivo ?? "");
+      setResumoLeitura(null);
       setCarrossel(novo?.carrossel ?? "");
       setAtivarEm(novo?.ativarEm ?? "");
       setInativarEm(novo?.inativarEm ?? "");
@@ -1136,7 +1145,9 @@ export function useOfertas(usuarioId: string) {
         if (montado.current) toast.info("Importação cancelada. Nada foi alterado.");
         return;
       }
-      const { linhas, mapeamentoAutomatico, textosSemPreco = 0 } = resolvidas;
+      const { mapeamentoAutomatico, textosSemPreco = 0 } = resolvidas;
+      const { separarCabecalhosDeSecao } = await import("@/modules/planilhas/ingestao");
+      const { linhas, secoes } = separarCabecalhosDeSecao(resolvidas.linhas);
       const cruzadas = await processarLinhasOfertasEmLotes(linhas, catalogo, signal);
       if (!montado.current) return;
       if (!cruzadas.length)
@@ -1181,17 +1192,28 @@ export function useOfertas(usuarioId: string) {
         `${finais.length} oferta(s) processada(s) — ${correspondidas} com código encontrado.`,
       );
       const semPrecoLido = contarPrecosIlegiveis(linhas) + textosSemPreco;
+      const resumo: ResumoLeitura = {
+        linhasLidas: linhas.length,
+        secoes,
+        precosIlegiveis: semPrecoLido,
+        duvidosas: finais.filter(precisaVerificarLeitura).length,
+      };
+      if (montado.current) setResumoLeitura(resumo);
       if (semPrecoLido > 0 && montado.current)
         toast.warning(
           semPrecoLido === 1
             ? "1 linha tem preço que não consegui ler."
             : `${semPrecoLido} linhas têm preço que não consegui ler.`,
           {
-            description:
-              "Elas ficaram sem preço Clube (em vermelho). Confira os preços dessas linhas na planilha.",
+            description: `Elas ficaram sem preço Clube (em vermelho). ${textoResumoLeitura(resumo)}. Veja o resumo acima da tabela.`,
             duration: 15_000,
           },
         );
+      else if (resumoTemAviso(resumo) && montado.current)
+        toast.warning("Algumas linhas precisam de conferência.", {
+          description: `${textoResumoLeitura(resumo)}. Veja o resumo acima da tabela.`,
+          duration: 15_000,
+        });
       if (mapeamentoAutomatico && montado.current)
         toast.info("As colunas desta planilha foram reconhecidas automaticamente.", {
           description: "Confira se nome, preços e limite saíram das colunas certas.",
@@ -1246,6 +1268,7 @@ export function useOfertas(usuarioId: string) {
   function limparOfertas() {
     setOfertas([]);
     setNomeArquivo("");
+    setResumoLeitura(null);
     toast.success("Planilha removida");
   }
 
@@ -1341,6 +1364,8 @@ export function useOfertas(usuarioId: string) {
     notaMinima,
     nomeArquivo,
     precisamRevisao: ofertas.filter((item) => precisaRevisao(item, notaMinima)).length,
+    resumoLeitura,
+    fecharResumoLeitura: () => setResumoLeitura(null),
     alterar,
     alterarAgrupamento,
     renomear,

@@ -37,7 +37,9 @@ test("cabeçalho normalizado ignora acento, caixa, NBSP, quebra de linha e pontu
 
 test("nota do cabeçalho: exato 1, contém 0,7, sinônimo curto só exato", () => {
   assert.equal(notaDoCabecalho("Preço Por", "precoClube"), 1);
-  assert.equal(notaDoCabecalho("Preço promocional (R$)", "precoClube"), 0.7);
+  assert.equal(notaDoCabecalho("Preço promocional da semana", "precoClube"), 0.7);
+  // "R$" sai antes de comparar: o cabeçalho vira o sinônimo exato.
+  assert.equal(notaDoCabecalho("Preço promocional (R$)", "precoClube"), 1);
   assert.equal(notaDoCabecalho("POR", "precoClube"), 1);
   assert.equal(notaDoCabecalho("Valor por kg", "precoClube"), 0);
   assert.equal(notaDoCabecalho("Descrição do item", "nome"), 0.7);
