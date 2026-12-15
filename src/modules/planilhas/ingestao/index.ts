@@ -1,5 +1,11 @@
 export * from "./tipos";
-export { aplicarMapeamento, erroDoMapeamento, CHAVES_CANONICAS } from "./aplicar-mapeamento";
+export {
+  aplicarMapeamento,
+  contarTextosSemPreco,
+  erroDoMapeamento,
+  CHAVES_CANONICAS,
+} from "./aplicar-mapeamento";
+export { lerPrecosRotulados, type PrecosRotulados } from "./precos-rotulados";
 export {
   detectarLayoutOfertas,
   sugerirMapeamento,

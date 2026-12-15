@@ -31,6 +31,9 @@ export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "preco original",
     "preco sem desconto",
     "valor normal",
+    "venda",
+    "preco venda",
+    "preco de venda",
   ],
   precoClube: [
     "clube",
@@ -42,6 +45,8 @@ export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "por",
     "promocao",
     "preco promocao",
+    "club",
+    "preco club",
   ],
   limite: [
     "limite",
@@ -63,6 +68,8 @@ export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "codigo da balanca",
   ],
   observacao: ["obs", "observacao", "observacoes", "detalhes", "detalhe"],
+  // Reconhecida pelo conteúdo (`lerPrecosRotulados`), nunca pelo nome da coluna.
+  textoComPrecos: [],
 };
 
 /**

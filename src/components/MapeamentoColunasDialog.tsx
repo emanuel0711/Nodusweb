@@ -19,6 +19,7 @@ import {
 import {
   aplicarMapeamento,
   CAMPOS_OFERTA,
+  contarTextosSemPreco,
   erroDoMapeamento,
   sugerirMapeamento,
   type CampoOferta,
@@ -34,12 +35,16 @@ const ROTULOS: Record<CampoOferta, string> = {
   ean: "EAN",
   codigoInterno: "Código interno",
   observacao: "Observação (ex.: “exceto …”)",
+  textoComPrecos: "Texto com preços (nome e preços na mesma célula)",
 };
-/** Ordem na tela: obrigatórios primeiro. */
+/** Ordem na tela: obrigatórios primeiro, depois a alternativa a eles. */
 const ORDEM: readonly CampoOferta[] = [
   "nome",
   "precoClube",
-  ...CAMPOS_OFERTA.filter((campo) => campo !== "nome" && campo !== "precoClube"),
+  "textoComPrecos",
+  ...CAMPOS_OFERTA.filter(
+    (campo) => campo !== "nome" && campo !== "precoClube" && campo !== "textoComPrecos",
+  ),
 ];
 const NENHUMA = "nenhuma";
 const LINHAS_DO_CABECALHO = 25;
@@ -93,6 +98,10 @@ export default function MapeamentoColunasDialog({
     () => (erro ? [] : aplicarMapeamento(leitura, mapeamento, LINHAS_DA_PREVIA)),
     [erro, leitura, mapeamento],
   );
+  const textosSemPreco = useMemo(
+    () => contarTextosSemPreco(leitura, mapeamento),
+    [leitura, mapeamento],
+  );
 
   function trocarCabecalho(valor: string) {
     const indice = Number(valor);
@@ -119,7 +128,8 @@ export default function MapeamentoColunasDialog({
           <DialogTitle>Indique as colunas da planilha</DialogTitle>
           <DialogDescription>
             Não reconheci todas as colunas de {pedido.nomeArquivo}. Escolha de onde sai cada
-            informação. Nome do produto e preço Clube são obrigatórios.
+            informação. Nome do produto e preço Clube são obrigatórios, a não ser que venham juntos
+            numa célula (“Texto com preços”, ex.: “CAFÉ 500G PROMOÇÃO 21,99 CLUBE 19,99”).
           </DialogDescription>
         </DialogHeader>
 
@@ -181,6 +191,13 @@ export default function MapeamentoColunasDialog({
           </p>
         ) : (
           <div className="mapeamento-previa overflow-x-auto">
+            {textosSemPreco > 0 && (
+              <p role="status" className="mb-1 text-xs text-muted-foreground">
+                {textosSemPreco === 1
+                  ? "1 linha tem texto com preços fora do formato “PROMOÇÃO 21,99 CLUBE 19,99”: ela entra sem preço Clube, para revisão."
+                  : `${textosSemPreco} linhas têm texto com preços fora do formato “PROMOÇÃO 21,99 CLUBE 19,99”: elas entram sem preço Clube, para revisão.`}
+              </p>
+            )}
             <table className="w-full text-left text-xs">
               <caption className="mb-1 text-left text-muted-foreground">
                 Prévia das primeiras linhas

@@ -37,3 +37,15 @@ test("diálogo: confirmar exige nome e preço Clube; fechar cancela", async () =
   assert.match(dialogo, /Nome do produto \*/);
   assert.match(dialogo, /Preço Clube \*/);
 });
+
+test("diálogo: oferece texto com preços e avisa as células fora do formato", async () => {
+  const dialogo = await ler("src/components/MapeamentoColunasDialog.tsx");
+  assert.match(dialogo, /textoComPrecos: "Texto com preços/);
+  assert.match(dialogo, /contarTextosSemPreco\(leitura, mapeamento\)/);
+});
+
+test("processar avisa quantas linhas ficaram com preço que não foi lido", async () => {
+  const hook = await ler("src/modules/ofertas/use-ofertas.ts");
+  assert.match(hook, /contarPrecosIlegiveis\(linhas\) \+ textosSemPreco/);
+  assert.match(hook, /linhas têm preço que não consegui ler/);
+});

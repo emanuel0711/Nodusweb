@@ -2,6 +2,7 @@ import { lerPreco } from "@/shared/texto";
 import { limparEan } from "@/shared/codigos";
 import type { LinhaPlanilha } from "../campos";
 import { erroDoMapeamento } from "./aplicar-mapeamento";
+import { lerPrecosRotulados } from "./precos-rotulados";
 import { normalizarCabecalhoIngestao, notaDoCabecalho } from "./sinonimos";
 import {
   CAMPOS_OFERTA,
@@ -26,26 +27,44 @@ const NOTA_AUTOMATICA = 0.8;
 const FOLGA = 0.15;
 /** Fração das linhas em que uma coluna de preço é menor que a outra (De/Por). */
 const DOMINIO_DE_POR = 0.8;
+/**
+ * Fração das células que o leitor estrito precisa entender para a coluna ser
+ * de texto com preços. Metade basta: as outras entram só com o nome, sem
+ * preço, e são contadas no aviso.
+ */
+const TEXTO_COM_PRECOS = 0.5;
 
 /** O que o leitor atual acha numa linha (de `processar-ofertas.ts`). */
 export type LeitorAtual = (linha: LinhaPlanilha) => {
   nome: boolean;
   preco: boolean;
   precoClube: boolean;
+  /** A célula de preço que o leitor usa tem número. */
+  precoComDigito?: boolean;
+  /** ...mas não vira preço (ex.: "PROMOÇÃO 21,99 CLUBE 19,99", "27,90 / 25,90"). */
+  precoIlegivel?: boolean;
 };
 
 const temTexto = (valor: unknown) => String(valor ?? "").trim() !== "";
 
-/** O que o leitor atual acha em alguma linha da amostra. */
+/**
+ * O que o leitor atual acha em alguma linha da amostra. `precoIlegivel`: em
+ * metade ou mais das linhas com número na célula de preço, o número não vira
+ * preço. Antes essas linhas seguiam sem preço e sem explicação.
+ */
 export function lidoPeloLeitorAtual(linhas: readonly LinhaPlanilha[], leitor: LeitorAtual) {
-  const lido = { nome: false, preco: false, precoClube: false };
+  const lido = { nome: false, preco: false, precoClube: false, precoIlegivel: false };
+  let comDigito = 0,
+    ilegiveis = 0;
   for (const linha of linhas.slice(0, AMOSTRA)) {
     const linhaLida = leitor(linha);
     lido.nome ||= linhaLida.nome;
     lido.preco ||= linhaLida.preco;
     lido.precoClube ||= linhaLida.precoClube;
-    if (lido.nome && lido.preco && lido.precoClube) break;
+    if (linhaLida.precoComDigito) comDigito++;
+    if (linhaLida.precoIlegivel) ilegiveis++;
   }
+  lido.precoIlegivel = ilegiveis > 0 && ilegiveis * 2 >= comDigito;
   return lido;
 }
 
@@ -82,6 +101,11 @@ interface ConteudoColuna {
   preco: number;
   ean: number;
   limite: number;
+  /** Células entendidas pelo leitor estrito de texto com preços, e as que têm nome. */
+  rotulados: number;
+  rotuladosComNome: number;
+  /** Todos os preços da coluna são inteiros (código curto, limite, quantidade). */
+  soInteiros: boolean;
   precos: (number | null)[];
 }
 
@@ -91,7 +115,10 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     tamanho = 0,
     preco = 0,
     ean = 0,
-    limite = 0;
+    limite = 0,
+    rotulados = 0,
+    rotuladosComNome = 0,
+    soInteiros = true;
   const precos: (number | null)[] = [];
   for (const linha of linhas) {
     const valor = linha[coluna];
@@ -111,7 +138,11 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     const numero = pareceCodigo || !formatoPreco ? null : lerPreco(valor);
     const ehPreco = numero !== null && numero > 0 && numero < 100_000;
     if (ehPreco) preco++;
+    if (ehPreco && !Number.isInteger(numero)) soInteiros = false;
     precos.push(ehPreco ? numero : null);
+    const lido = lerPrecosRotulados(valor);
+    if (lido) rotulados++;
+    if (lido?.nome) rotuladosComNome++;
     if (/\b(limite|cpf|cliente|und|unid|unidades?|kg|fardos?)\b/i.test(bruto)) limite++;
   }
   const fracao = (n: number) => (preenchidas ? n / preenchidas : 0);
@@ -122,6 +153,9 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     preco: fracao(preco),
     ean: fracao(ean),
     limite: fracao(limite),
+    rotulados: fracao(rotulados),
+    rotuladosComNome: fracao(rotuladosComNome),
+    soInteiros,
     precos,
   };
 }
@@ -131,6 +165,8 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
   const nota = notaDoCabecalho(cabecalho, campo);
   switch (campo) {
     case "nome":
+      // Célula com nome e preços juntos é texto com preços, não só nome.
+      if (conteudo.rotuladosComNome >= TEXTO_COM_PRECOS) return 0;
       // Cabeçalho parecido ("Descrição do item") + conteúdo de texto já dá confiança.
       if (nota) return conteudo.texto >= 0.5 ? Math.min(1, nota + 0.15 * conteudo.texto) : 0;
       return conteudo.tamanhoMedio >= 8 && conteudo.texto >= 0.8 ? 0.6 * conteudo.texto : 0;
@@ -142,6 +178,8 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
       return nota || (conteudo.ean >= 0.9 ? 0.6 : 0);
     case "limite":
       return nota || (conteudo.limite >= 0.5 ? 0.6 : 0);
+    case "textoComPrecos":
+      return conteudo.rotulados >= TEXTO_COM_PRECOS ? 1 : 0;
     default:
       return nota;
   }
@@ -149,7 +187,10 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
 
 /**
  * Duas colunas de preço sem cabeçalho que decida: a menor em 80% ou mais das
- * linhas é o preço Clube (lógica "De / Por").
+ * linhas em que os dois preços diferem é o preço Clube (lógica "De / Por").
+ * Não entram: coluna cujo cabeçalho já diz limite ou código, e coluna só de
+ * inteiros quando há ao menos duas colunas com centavos. Linha com Clube
+ * igual ao normal não decide nada.
  */
 function resolverDePor(
   notas: Map<CampoOferta, number[]>,
@@ -158,9 +199,18 @@ function resolverDePor(
   const clube = notas.get("precoClube")!;
   const normal = notas.get("precoNormal")!;
   if (Math.max(...clube) >= NOTA_AUTOMATICA) return;
-  const comPreco = conteudos
+  const outroCampo = (coluna: number) =>
+    (["limite", "ean", "codigoInterno"] as const).some(
+      (campo) => notas.get(campo)![coluna]! >= NOTA_MINIMA,
+    );
+  let comPreco = conteudos
     .map((conteudo, coluna) => ({ conteudo, coluna }))
-    .filter(({ conteudo }) => conteudo.preenchidas && conteudo.preco >= 0.8);
+    .filter(
+      ({ conteudo, coluna }) =>
+        conteudo.preenchidas && conteudo.preco >= 0.8 && !outroCampo(coluna),
+    );
+  const comCentavos = comPreco.filter(({ conteudo }) => !conteudo.soInteiros);
+  if (comCentavos.length >= 2) comPreco = comCentavos;
   if (comPreco.length !== 2) return;
   const [a, b] = comPreco as [(typeof comPreco)[0], (typeof comPreco)[0]];
   let ambos = 0,
@@ -168,7 +218,7 @@ function resolverDePor(
     bMenor = 0;
   a.conteudo.precos.forEach((precoA, i) => {
     const precoB = b.conteudo.precos[i];
-    if (precoA == null || precoB == null) return;
+    if (precoA == null || precoB == null || precoA === precoB) return;
     ambos++;
     if (precoA < precoB) aMenor++;
     else if (precoB < precoA) bMenor++;
@@ -218,6 +268,10 @@ export function sugerirMapeamento(
     colunas[campo] = coluna;
     usadas.add(coluna);
   }
+  // O nome sai do próprio texto com preços: outra coluna de texto não é o nome.
+  const texto = colunas.textoComPrecos;
+  if (texto !== undefined && conteudos[texto]!.rotuladosComNome >= TEXTO_COM_PRECOS)
+    delete colunas.nome;
   const candidatos = Object.fromEntries(
     CAMPOS_OFERTA.map((campo) => [
       campo,
@@ -283,7 +337,8 @@ export function detectarLayoutOfertas(
   // segue exatamente como hoje, pelo mesmo array.
   const precoPerdido =
     (!lido.preco && sugerido.mapeamento.colunas.precoNormal !== undefined) ||
-    (!lido.precoClube && sugerido.mapeamento.colunas.precoClube !== undefined);
+    (!lido.precoClube && sugerido.mapeamento.colunas.precoClube !== undefined) ||
+    lido.precoIlegivel;
   if (lido.nome && (lido.preco || lido.precoClube) && !precoPerdido) return { tipo: "padrao" };
   const perfil = acharPerfil(leitura, perfis);
   if (perfil) return { tipo: "perfil", ...perfil };
