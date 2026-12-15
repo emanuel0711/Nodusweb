@@ -30,6 +30,33 @@ import {
 import { carregarEmPaginas } from "@/shared/paginacao";
 import { urlImagemSegura } from "@/shared/url-imagem";
 import { confirmar } from "@/components/confirmar";
+import {
+  problemasDoLote,
+  resultadoVazio,
+  textoResumoImportacao,
+  type ProgressoImportacao,
+  type RelatorioImportacao,
+  type ResultadoArquivoLote,
+} from "@/modules/catalogo/importacao-lote";
+
+/** Mensagem e detalhes de um erro do Supabase ou de uma exceção comum. */
+function descreverErro(erro: unknown): { mensagem: string; detalhes: string } {
+  const falha =
+    typeof erro === "object" && erro !== null
+      ? (erro as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown })
+      : null;
+  const mensagem =
+    erro instanceof Error
+      ? erro.message
+      : falha?.message
+        ? String(falha.message)
+        : "Falha na importação";
+  const detalhes = [falha?.details, falha?.hint, falha?.code && `Código: ${falha.code}`]
+    .filter(Boolean)
+    .map(String)
+    .join(" · ");
+  return { mensagem, detalhes };
+}
 
 export const POR_PAGINA = 20;
 export { SEM_CATEGORIA, TODAS } from "@/modules/catalogo/catalogo";
@@ -182,6 +209,7 @@ async function carregarCategorias(): Promise<string[]> {
 export function useCatalogo() {
   const { iniciar, ativa } = useOperacoesConta();
   const importacaoEmAndamento = useRef(false);
+  const pararAposArquivoAtual = useRef(false);
   const queryClient = useQueryClient();
   const campoArquivo = useRef<HTMLInputElement>(null);
   const [busca, setBuscaAtual] = useState("");
@@ -193,6 +221,8 @@ export function useCatalogo() {
   const [formulario, setFormulario] = useState<FormularioProduto>(FORMULARIO_VAZIO);
   const [dialogoAberto, setDialogoAberto] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [progressoImportacao, setProgressoImportacao] = useState<ProgressoImportacao | null>(null);
+  const [relatorioImportacao, setRelatorioImportacao] = useState<RelatorioImportacao | null>(null);
 
   // A consulta só sai quando a digitação para por um instante: a busca roda no
   // servidor (regex sem acento em ~23 mil produtos) e não precisa de uma
@@ -364,31 +394,107 @@ export function useCatalogo() {
   async function importar(arquivos: FileList | null) {
     if (!arquivos?.length || importacaoEmAndamento.current) return;
     importacaoEmAndamento.current = true;
+    pararAposArquivoAtual.current = false;
     setImportando(true);
+    const lista = Array.from(arquivos);
+    // Vários arquivos: confere tudo antes de gravar, segue nos erros de um
+    // arquivo e mostra o relatório por arquivo. Um arquivo só: como antes.
+    const emLote = lista.length > 1;
     const inicio = performance.now();
     let cargasConfirmadas = 0;
     try {
       const { cliente, signal } = await iniciar();
 
-      let importados = 0;
-      let atualizados = 0;
-      let ignorados = 0;
-      let erros = 0;
       let codigosSecundarios = 0;
-      // O catálogo inteiro é baixado uma vez, junto com a leitura do primeiro
-      // arquivo. Depois de cada carga, só a categoria importada é recarregada.
+      // O catálogo inteiro é baixado uma vez, junto com a leitura dos
+      // arquivos. Depois de cada carga, só a categoria importada é recarregada.
       const catalogoInicial = carregarTodosProdutos();
       catalogoInicial.catch(() => undefined);
       let catalogo: Produto[] | null = null;
       let categoriaAlterada: string | null = null;
 
-      for (const arquivo of Array.from(arquivos)) {
-        signal.throwIfAborted();
-        const { lerPlanilha } = await import("@/modules/planilhas/planilha");
-        signal.throwIfAborted();
-        const linhas = await lerPlanilha(arquivo);
+      const { lerPlanilha } = await import("@/modules/planilhas/planilha");
+      signal.throwIfAborted();
+
+      // 1. Lê todos os arquivos antes de gravar qualquer um.
+      const lidos: Array<{
+        arquivo: File;
+        categoria: string;
+        convertidos: ReturnType<typeof linhaParaProdutos>;
+        linhasComErro: number;
+        erroLeitura?: string;
+      }> = [];
+      for (const [indice, arquivo] of lista.entries()) {
+        if (emLote)
+          setProgressoImportacao({
+            etapa: "lendo",
+            atual: indice + 1,
+            total: lista.length,
+            arquivo: arquivo.name,
+            parando: pararAposArquivoAtual.current,
+          });
         const categoriaArquivo = categoriaPeloNomeDoArquivo(arquivo.name);
-        const atualizadoEm = new Date().toISOString();
+        try {
+          const linhas = await lerPlanilha(arquivo);
+          const atualizadoEm = new Date().toISOString();
+          let linhasComErro = 0;
+          const convertidos = linhas.flatMap((linha) => {
+            const produtos = linhaParaProdutos(linha, categoriaArquivo, atualizadoEm);
+            if (!produtos.length) linhasComErro++;
+            return produtos;
+          });
+          lidos.push({ arquivo, categoria: categoriaArquivo, convertidos, linhasComErro });
+        } catch (erro) {
+          if (!emLote) throw erro;
+          lidos.push({
+            arquivo,
+            categoria: categoriaArquivo,
+            convertidos: [],
+            linhasComErro: 0,
+            erroLeitura: descreverErro(erro).mensagem,
+          });
+        }
+        signal.throwIfAborted();
+      }
+
+      if (emLote) {
+        const problemas = problemasDoLote(
+          lidos.map((lido) => ({
+            arquivo: lido.arquivo.name,
+            categoria: lido.categoria,
+            produtos: lido.convertidos.length,
+            ...(lido.erroLeitura ? { erroLeitura: lido.erroLeitura } : {}),
+          })),
+        );
+        if (problemas.length) {
+          if (ativa()) setRelatorioImportacao({ resultados: [], problemas, segundos: "0" });
+          return;
+        }
+      }
+
+      // 2. Grava um arquivo por vez; cada carga é atômica no banco.
+      const resultados: ResultadoArquivoLote[] = [];
+      for (const [indice, lido] of lidos.entries()) {
+        const nome = lido.arquivo.name;
+        if (pararAposArquivoAtual.current) {
+          resultados.push(
+            resultadoVazio(
+              nome,
+              lido.categoria,
+              "nao_importado",
+              "Importação parada antes deste arquivo.",
+            ),
+          );
+          continue;
+        }
+        if (emLote)
+          setProgressoImportacao({
+            etapa: "gravando",
+            atual: indice + 1,
+            total: lidos.length,
+            arquivo: nome,
+            parando: false,
+          });
         signal.throwIfAborted();
         catalogo ??= await catalogoInicial;
         if (categoriaAlterada !== null) {
@@ -398,65 +504,87 @@ export function useCatalogo() {
         }
         const existentes = catalogo;
         signal.throwIfAborted();
-        let errosArquivo = 0;
-        const convertidos = linhas.flatMap((linha) => {
-          const produtos = linhaParaProdutos(linha, categoriaArquivo, atualizadoEm);
-          if (!produtos.length) errosArquivo++;
-          return produtos;
-        });
-        codigosSecundarios += convertidos.reduce(
+        codigosSecundarios += lido.convertidos.reduce(
           (total, produto) => total + produto.additional_eans.length,
           0,
         );
-        const erroCategoria = erroCategoriaDaImportacao(categoriaArquivo, convertidos, existentes);
-        if (erroCategoria)
-          throw new Error(`O arquivo ${arquivo.name} foi bloqueado: ${erroCategoria}`);
+        // Conferida de novo aqui, com o catálogo já atualizado pelos arquivos anteriores.
+        const erroCategoria = erroCategoriaDaImportacao(
+          lido.categoria,
+          lido.convertidos,
+          existentes,
+        );
+        if (erroCategoria) {
+          if (!emLote) throw new Error(`O arquivo ${nome} foi bloqueado: ${erroCategoria}`);
+          resultados.push(resultadoVazio(nome, lido.categoria, "bloqueado", erroCategoria));
+          continue;
+        }
 
-        const preparados = prepararItensImportacao(convertidos, existentes);
-        const { data, error } = await cliente.rpc("import_catalog", {
-          p_file_name: arquivo.name,
-          p_category: categoriaArquivo,
-          p_products: serializarItensImportacao(preparados.itens) as unknown as Json,
-          p_ignored_count: preparados.duplicados,
-          p_error_count: errosArquivo,
-        });
-        if (error) throw error;
+        const preparados = prepararItensImportacao(lido.convertidos, existentes);
+        let carga: ResumoImportacao;
+        try {
+          const { data, error } = await cliente.rpc("import_catalog", {
+            p_file_name: nome,
+            p_category: lido.categoria,
+            p_products: serializarItensImportacao(preparados.itens) as unknown as Json,
+            p_ignored_count: preparados.duplicados,
+            p_error_count: lido.linhasComErro,
+          });
+          if (error) throw error;
+          carga = data as unknown as ResumoImportacao;
+        } catch (erro) {
+          if (!emLote || signal.aborted) throw erro;
+          // Sem resposta não dá para saber se gravou: recarrega a categoria antes do próximo.
+          categoriaAlterada = lido.categoria;
+          const { mensagem, detalhes } = descreverErro(erro);
+          resultados.push(
+            resultadoVazio(
+              nome,
+              lido.categoria,
+              "falhou",
+              [mensagem, detalhes, "Confira o histórico antes de repetir este arquivo."]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          );
+          continue;
+        }
         cargasConfirmadas++;
         invalidarCacheCatalogo();
-        categoriaAlterada = categoriaArquivo;
-        const carga = data as unknown as ResumoImportacao;
-
-        importados += carga.inserted_count;
-        atualizados += carga.updated_count;
-        ignorados += carga.ignored_count;
-        erros += carga.error_count;
+        categoriaAlterada = lido.categoria;
+        resultados.push({
+          arquivo: nome,
+          categoria: lido.categoria,
+          status: "importado",
+          inseridos: carga.inserted_count,
+          atualizados: carga.updated_count,
+          ignorados: carga.ignored_count,
+          linhasComErro: carga.error_count,
+        });
       }
 
       signal.throwIfAborted();
       const segundos = ((performance.now() - inicio) / 1000).toFixed(1);
+      if (emLote) {
+        if (ativa()) setRelatorioImportacao({ resultados, problemas: [], segundos });
+        const todos = resultados.every((item) => item.status === "importado");
+        (todos ? toast.success : toast.warning)(textoResumoImportacao(resultados));
+        return;
+      }
+      const somar = (campo: "inseridos" | "atualizados" | "ignorados" | "linhasComErro") =>
+        resultados.reduce((total, item) => total + item[campo], 0);
+      const importados = somar("inseridos");
+      const atualizados = somar("atualizados");
       if (!importados && !atualizados)
         toast.warning(
-          `Nenhum produto novo. ${ignorados} ignorado(s) e ${erros} linha(s) com erro.`,
+          `Nenhum produto novo. ${somar("ignorados")} ignorado(s) e ${somar("linhasComErro")} linha(s) com erro.`,
         );
       else
         toast.success(
           `${importados} produto(s) importado(s) e ${atualizados} atualizado(s) em ${segundos}s. ${codigosSecundarios} código(s) secundário(s) lido(s). Imagens ficam na fila do Catálogo.`,
         );
     } catch (erro) {
-      const falha =
-        typeof erro === "object" && erro !== null
-          ? (erro as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown })
-          : null;
-      const mensagem =
-        erro instanceof Error
-          ? erro.message
-          : falha?.message
-            ? String(falha.message)
-            : "Falha na importação";
-      const detalhes = [falha?.details, falha?.hint, falha?.code && `Código: ${falha.code}`]
-        .filter(Boolean)
-        .map(String)
-        .join(" · ");
+      const { mensagem, detalhes } = descreverErro(erro);
       toast.error(mensagem, {
         description: [
           detalhes,
@@ -474,9 +602,20 @@ export function useCatalogo() {
         queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
       }
       importacaoEmAndamento.current = false;
-      if (ativa()) setImportando(false);
+      pararAposArquivoAtual.current = false;
+      if (ativa()) {
+        setImportando(false);
+        setProgressoImportacao(null);
+      }
       if (campoArquivo.current) campoArquivo.current.value = "";
     }
+  }
+
+  /** Termina o arquivo que está gravando e não começa os seguintes. */
+  function pararImportacao() {
+    if (!importacaoEmAndamento.current) return;
+    pararAposArquivoAtual.current = true;
+    setProgressoImportacao((atual) => (atual ? { ...atual, parando: true } : atual));
   }
 
   function editar(produto: Produto) {
@@ -521,6 +660,10 @@ export function useCatalogo() {
     dialogoAberto,
     setDialogoAberto,
     importando,
+    progressoImportacao,
+    pararImportacao,
+    relatorioImportacao,
+    fecharRelatorioImportacao: () => setRelatorioImportacao(null),
     carregandoCategorias: categorias.isLoading,
     carregandoProdutos: produtos.isLoading,
     atualizandoProdutos: produtos.isFetching && !produtos.isLoading,
