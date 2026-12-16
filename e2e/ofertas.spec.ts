@@ -54,6 +54,54 @@ test("confirma os códigos de uma oferta em dúvida", async ({ page }) => {
   });
 });
 
+test("mostra as variantes dos códigos vinculados ao editar o nome e compõe o nome com elas", async ({
+  page,
+}) => {
+  await enviarPlanilha(page);
+
+  const modal = await abrirOferta(page, "FEIJAO BETA 1KG");
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA PRETO 1KG/ }).check();
+  await modal.getByRole("button", { name: "Confirmar códigos" }).click();
+  await page.keyboard.press("Escape");
+
+  await linha(page, "FEIJAO BETA 1KG")
+    .getByRole("button", { name: "Editar nome de FEIJAO BETA 1KG" })
+    .click();
+  const campo = page.getByRole("textbox", { name: "Nome da oferta" });
+  const variantes = page.getByRole("list", { name: "Variantes dos produtos vinculados" });
+  await expect(variantes.getByRole("button")).toHaveText(["CARIOCA 1KG", "PRETO 1KG"]);
+
+  // Liga/desliga uma variante sem perder o foco do campo.
+  await variantes.getByRole("button", { name: "PRETO 1KG" }).click();
+  await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG");
+  await expect(campo).toBeFocused();
+  await expect(variantes.getByRole("button", { name: "PRETO 1KG" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Incluir todas" }).click();
+  await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG");
+  await campo.press("Enter");
+
+  await expect(linha(page, "FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Variantes dos produtos vinculados" })).toHaveCount(
+    0,
+  );
+});
+
+test("com um só código vinculado, a edição do nome não lista variantes", async ({ page }) => {
+  await enviarPlanilha(page);
+  await linha(page, "ARROZ ALFA 5KG")
+    .getByRole("button", { name: "Editar nome de ARROZ ALFA 5KG" })
+    .click();
+  await expect(page.getByRole("textbox", { name: "Nome da oferta" })).toBeFocused();
+  await expect(page.getByRole("list", { name: "Variantes dos produtos vinculados" })).toHaveCount(
+    0,
+  );
+});
+
 test("revisa o custo acima do preço Clube", async ({ page }) => {
   await enviarPlanilha(page);
 

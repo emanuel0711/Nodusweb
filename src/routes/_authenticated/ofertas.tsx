@@ -67,6 +67,14 @@ import {
 import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-leitura";
 import { LoadingState } from "@/components/LoadingState";
 import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
+import {
+  alternarVarianteNoNome,
+  comporNomeComVariantes,
+  nomeContemVariante,
+  resumirProdutosEncontrados,
+  variantesVinculadas,
+  type VarianteVinculada,
+} from "@/modules/ofertas/variantes-vinculadas";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
   head: () => ({
@@ -732,7 +740,9 @@ function TabelaOfertas({
 /**
  * Nome da oferta com edição na própria tabela. Enter ou sair do campo salva,
  * Esc desfaz. Nome vazio não é aceito e volta ao anterior. O selo "editado"
- * mostra o nome da planilha e permite restaurá-lo.
+ * mostra o nome da planilha e permite restaurá-lo. Com mais de um produto
+ * vinculado, a edição lista as variantes deles (sabores, aromas) para conferir
+ * e, se quiser, incluir no nome com um clique.
  */
 function NomeEditavel({
   item,
@@ -754,23 +764,30 @@ function NomeEditavel({
     if (rascunho !== nome) renomear(item, rascunho);
   };
 
+  const variantes = editando ? variantesVinculadas(item) : [];
+
   if (editando)
     return (
-      <input
-        autoFocus
-        aria-label="Nome da oferta"
-        value={rascunho}
-        maxLength={TAMANHO_MAXIMO_NOME}
-        onChange={(e) => setRascunho(e.target.value)}
-        onBlur={salvar}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") salvar();
-          if (e.key === "Escape") setEditando(false);
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs font-medium outline-none focus:border-primary"
-      />
+      <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <input
+          autoFocus
+          aria-label="Nome da oferta"
+          value={rascunho}
+          maxLength={TAMANHO_MAXIMO_NOME}
+          onChange={(e) => setRascunho(e.target.value)}
+          onBlur={salvar}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") salvar();
+            if (e.key === "Escape") setEditando(false);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs font-medium outline-none focus:border-primary"
+        />
+        {variantes.length > 1 ? (
+          <VariantesParaNome variantes={variantes} nome={rascunho} alterarNome={setRascunho} />
+        ) : null}
+      </div>
     );
 
   return (
@@ -809,6 +826,65 @@ function NomeEditavel({
           editado <RotateCcw className="size-2.5" />
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Variantes dos produtos vinculados, mostradas durante a edição do nome. Cada
+ * uma liga/desliga no nome; os botões não tiram o foco do campo (mouseDown com
+ * preventDefault), então Enter, Esc e sair do campo continuam valendo.
+ */
+function VariantesParaNome({
+  variantes,
+  nome,
+  alterarNome,
+}: {
+  variantes: VarianteVinculada[];
+  nome: string;
+  alterarNome: (nome: string) => void;
+}) {
+  const textos = variantes.map((v) => v.variante);
+  const faltando = textos.filter((texto) => !nomeContemVariante(nome, texto));
+  const manterFoco = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <div className="mt-1 rounded border border-border bg-card p-1.5 text-[11px] font-normal">
+      <div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
+        <span>{variantes.length} produtos vinculados</span>
+        <button
+          type="button"
+          disabled={!faltando.length}
+          onMouseDown={manterFoco}
+          onClick={() => alterarNome(comporNomeComVariantes(nome, textos))}
+          className="shrink-0 whitespace-nowrap rounded px-1 text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+        >
+          Incluir todas
+        </button>
+      </div>
+      <ul aria-label="Variantes dos produtos vinculados" className="flex flex-wrap gap-1">
+        {variantes.map((v) => {
+          const noNome = nomeContemVariante(nome, v.variante);
+          return (
+            <li key={v.descricao}>
+              <button
+                type="button"
+                aria-pressed={noNome}
+                title={`${v.descricao}\nCódigo(s): ${v.codigos.join(", ")}\n${noNome ? "Clique para tirar do nome" : "Clique para incluir no nome"}`}
+                onMouseDown={manterFoco}
+                onClick={() => alterarNome(alternarVarianteNoNome(nome, v.variante, textos))}
+                className={`flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 ${
+                  noNome
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {noNome ? <Check className="size-2.5" /> : <Plus className="size-2.5" />}
+                {v.variante}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -1454,36 +1530,6 @@ function DialogVisualizacao({
       </DialogContent>
     </Dialog>
   );
-}
-
-function resumirProdutosEncontrados(nomes: string[]): string {
-  const unicos = [...new Set(nomes.map((nome) => nome.trim()).filter(Boolean))];
-  if (unicos.length <= 1) return unicos[0] || "Não encontrado";
-
-  const palavras = unicos.map((nome) => nome.split(/\s+/));
-  let prefixo = 0;
-  while (
-    palavras.every(
-      (partes) =>
-        partes[prefixo] &&
-        partes[prefixo]!.localeCompare(palavras[0]![prefixo]!, "pt-BR", {
-          sensitivity: "base",
-        }) === 0,
-    )
-  ) {
-    prefixo++;
-  }
-
-  if (prefixo < 2) return unicos.join(" / ");
-  const variedades = palavras.map((partes, indice) => {
-    const variedade = partes
-      .slice(prefixo)
-      .join(" ")
-      .replace(/\s+(PET|GARRAFA|LATA|LT)$/i, "")
-      .trim();
-    return variedade || unicos[indice]!;
-  });
-  return [...new Set(variedades)].join(" / ");
 }
 
 function resumirProdutoDaOferta(oferta: ReturnType<typeof useOfertas>["ofertas"][number]): string {
