@@ -72,7 +72,10 @@ import {
   variedadesDasDescricoes,
 } from "@/modules/ofertas/variantes-vinculadas";
 import { useDescricoesDoCatalogo } from "@/modules/ofertas/use-descricoes-catalogo";
-import { EditorNomeOferta } from "@/components/ofertas/EditorNomeOferta";
+import {
+  ATRIBUTO_CAMPO_TITULO,
+  TituloEditavelOferta,
+} from "@/components/ofertas/TituloEditavelOferta";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
   head: () => ({
@@ -1275,11 +1278,26 @@ function DialogVisualizacao({
         }
       }}
     >
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        className="max-w-2xl"
+        // Esc no campo do título só cancela a edição do nome, sem fechar o modal.
+        onEscapeKeyDown={(evento) => {
+          if (document.activeElement?.hasAttribute(ATRIBUTO_CAMPO_TITULO)) evento.preventDefault();
+        }}
+      >
         <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
-            <div>
-              <DialogTitle>{modalVisualizacao ? nomeExibido(modalVisualizacao) : null}</DialogTitle>
+            <div className="min-w-0 flex-1">
+              {modalVisualizacao ? (
+                <TituloEditavelOferta
+                  key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
+                  oferta={modalVisualizacao}
+                  descricoes={descricoes}
+                  renomear={(digitado) => renomear(modalVisualizacao, digitado)}
+                />
+              ) : (
+                <DialogTitle />
+              )}
               <DialogDescription>Conferência completa do item importado.</DialogDescription>
             </div>
             {modalVisualizacao && (
@@ -1351,14 +1369,6 @@ function DialogVisualizacao({
           </div>
         ) : modalVisualizacao ? (
           <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
-            <div className="sm:col-span-2">
-              <EditorNomeOferta
-                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
-                oferta={modalVisualizacao}
-                descricoes={descricoes}
-                renomear={(digitado) => renomear(modalVisualizacao, digitado)}
-              />
-            </div>
             <div className="flex flex-col gap-2">
               <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
                 {modalVisualizacao.imagem ? (
