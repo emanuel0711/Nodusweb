@@ -3,6 +3,8 @@
  * uma oferta. Só apoia a edição do nome na aba Ofertas: nada aqui participa do
  * cruzamento com o catálogo, e o nome composto vira apenas o `nomeManual`.
  */
+import type { Produto } from "@/modules/catalogo/catalogo";
+import { codigoProduto } from "./codigos-oferta";
 import { TAMANHO_MAXIMO_NOME, type Oferta } from "./processar-ofertas";
 
 /** Embalagem no fim da descrição não é variante ("UVA PET" -> "UVA"). */
@@ -79,6 +81,27 @@ export function variantesVinculadas(
     descricao,
     variante: variedades?.[indice] ?? descricao,
   }));
+}
+
+/**
+ * Descrições do catálogo dos códigos pedidos, pelo mesmo código que o
+ * cruzamento usa (EAN ou código interno, conforme a oferta é por quilo).
+ * Serve para os códigos que a oferta guardou sem descrição (digitados à mão ou
+ * vindos da memória de escolhas).
+ */
+export function descricoesDoCatalogo(
+  catalogo: Produto[],
+  codigos: string[],
+  porQuilo: boolean,
+): Record<string, string> {
+  const procurados = new Set(codigos);
+  const encontradas: Record<string, string> = {};
+  for (const produto of catalogo) {
+    const codigo = codigoProduto(produto, porQuilo);
+    if (codigo && procurados.has(codigo) && !encontradas[codigo] && produto.description.trim())
+      encontradas[codigo] = produto.description.trim();
+  }
+  return encontradas;
 }
 
 function escaparRegex(texto: string): string {

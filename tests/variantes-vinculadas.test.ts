@@ -6,12 +6,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   alternarVarianteNoNome,
+  descricoesDoCatalogo,
   comporNomeComVariantes,
   nomeContemVariante,
   resumirProdutosEncontrados,
   variantesVinculadas,
 } from "../src/modules/ofertas/variantes-vinculadas.ts";
 import { TAMANHO_MAXIMO_NOME } from "../src/modules/ofertas/processar-ofertas.ts";
+import type { Produto } from "../src/modules/catalogo/catalogo.ts";
+
+function produto(description: string, ean: string, internal_code: string | null = null): Produto {
+  return {
+    id: ean,
+    description,
+    ean,
+    internal_code,
+    promotion_code: null,
+    unit: "UN",
+    unit_price: null,
+    cost: null,
+    category: null,
+    image_url: "",
+    stock_quantity: 1,
+  };
+}
 
 const ofertaFanta = {
   codigos: ["111", "112", "222", "333", "444"],
@@ -97,4 +115,14 @@ test("compor usa as variantes já no fim do nome para decidir o separador", () =
     comporNomeComVariantes("Feijão PRETO 1KG", ["CARIOCA 1KG", "PRETO 1KG"]),
     "Feijão PRETO 1KG / CARIOCA 1KG",
   );
+});
+
+test("acha no catálogo a descrição de códigos que a oferta guardou sem descrição", () => {
+  const catalogo = [
+    produto("REFRIG CHARRUA 3L GUARANA", "7894900851700"),
+    produto("REFRIG CHARRUA 3L LARANJA", "7894900851717"),
+  ];
+  assert.deepEqual(descricoesDoCatalogo(catalogo, ["7894900851700", "999"], false), {
+    "7894900851700": "REFRIG CHARRUA 3L GUARANA",
+  });
 });

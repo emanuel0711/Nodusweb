@@ -68,13 +68,11 @@ import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-
 import { LoadingState } from "@/components/LoadingState";
 import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
 import {
-  alternarVarianteNoNome,
-  comporNomeComVariantes,
-  nomeContemVariante,
   resumirProdutosEncontrados,
-  variantesVinculadas,
-  type VarianteVinculada,
+  variedadesDasDescricoes,
 } from "@/modules/ofertas/variantes-vinculadas";
+import { useDescricoesDoCatalogo } from "@/modules/ofertas/use-descricoes-catalogo";
+import { EditorNomeOferta } from "@/components/ofertas/EditorNomeOferta";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
   head: () => ({
@@ -740,9 +738,7 @@ function TabelaOfertas({
 /**
  * Nome da oferta com edição na própria tabela. Enter ou sair do campo salva,
  * Esc desfaz. Nome vazio não é aceito e volta ao anterior. O selo "editado"
- * mostra o nome da planilha e permite restaurá-lo. Com mais de um produto
- * vinculado, a edição lista as variantes deles (sabores, aromas) para conferir
- * e, se quiser, incluir no nome com um clique.
+ * mostra o nome da planilha e permite restaurá-lo.
  */
 function NomeEditavel({
   item,
@@ -764,30 +760,23 @@ function NomeEditavel({
     if (rascunho !== nome) renomear(item, rascunho);
   };
 
-  const variantes = editando ? variantesVinculadas(item) : [];
-
   if (editando)
     return (
-      <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-        <input
-          autoFocus
-          aria-label="Nome da oferta"
-          value={rascunho}
-          maxLength={TAMANHO_MAXIMO_NOME}
-          onChange={(e) => setRascunho(e.target.value)}
-          onBlur={salvar}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") salvar();
-            if (e.key === "Escape") setEditando(false);
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs font-medium outline-none focus:border-primary"
-        />
-        {variantes.length > 1 ? (
-          <VariantesParaNome variantes={variantes} nome={rascunho} alterarNome={setRascunho} />
-        ) : null}
-      </div>
+      <input
+        autoFocus
+        aria-label="Nome da oferta"
+        value={rascunho}
+        maxLength={TAMANHO_MAXIMO_NOME}
+        onChange={(e) => setRascunho(e.target.value)}
+        onBlur={salvar}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") salvar();
+          if (e.key === "Escape") setEditando(false);
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs font-medium outline-none focus:border-primary"
+      />
     );
 
   return (
@@ -826,65 +815,6 @@ function NomeEditavel({
           editado <RotateCcw className="size-2.5" />
         </button>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * Variantes dos produtos vinculados, mostradas durante a edição do nome. Cada
- * uma liga/desliga no nome; os botões não tiram o foco do campo (mouseDown com
- * preventDefault), então Enter, Esc e sair do campo continuam valendo.
- */
-function VariantesParaNome({
-  variantes,
-  nome,
-  alterarNome,
-}: {
-  variantes: VarianteVinculada[];
-  nome: string;
-  alterarNome: (nome: string) => void;
-}) {
-  const textos = variantes.map((v) => v.variante);
-  const faltando = textos.filter((texto) => !nomeContemVariante(nome, texto));
-  const manterFoco = (e: React.MouseEvent) => e.preventDefault();
-  return (
-    <div className="mt-1 rounded border border-border bg-card p-1.5 text-[11px] font-normal">
-      <div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
-        <span>{variantes.length} produtos vinculados</span>
-        <button
-          type="button"
-          disabled={!faltando.length}
-          onMouseDown={manterFoco}
-          onClick={() => alterarNome(comporNomeComVariantes(nome, textos))}
-          className="shrink-0 whitespace-nowrap rounded px-1 text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
-        >
-          Incluir todas
-        </button>
-      </div>
-      <ul aria-label="Variantes dos produtos vinculados" className="flex flex-wrap gap-1">
-        {variantes.map((v) => {
-          const noNome = nomeContemVariante(nome, v.variante);
-          return (
-            <li key={v.descricao}>
-              <button
-                type="button"
-                aria-pressed={noNome}
-                title={`${v.descricao}\nCódigo(s): ${v.codigos.join(", ")}\n${noNome ? "Clique para tirar do nome" : "Clique para incluir no nome"}`}
-                onMouseDown={manterFoco}
-                onClick={() => alterarNome(alternarVarianteNoNome(nome, v.variante, textos))}
-                className={`flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 ${
-                  noNome
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {noNome ? <Check className="size-2.5" /> : <Plus className="size-2.5" />}
-                {v.variante}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }
@@ -1204,6 +1134,7 @@ function DialogVisualizacao({
   setModalVisualizacao,
   ofertas,
   alterar,
+  renomear,
   notaMinima,
   selecaoExpandida,
   setSelecaoExpandida,
@@ -1216,25 +1147,38 @@ function DialogVisualizacao({
   const decisoes = modalVisualizacao
     ? Object.entries(modalVisualizacao.decisoesPorCodigo ?? {})
     : [];
-  const candidatosEncontrados = decisoes.length
-    ? decisoes.map(([codigo, decisao]) => [codigo, decisao.nome] as const)
-    : Object.entries(modalVisualizacao?.nomesPorCodigo ?? {});
-  const candidatos = modalVisualizacao
-    ? [
-        ...new Map(
-          [
-            ...candidatosEncontrados,
-            ...modalVisualizacao.codigos.map(
-              (codigo) =>
-                [codigo, modalVisualizacao.nomesPorCodigo?.[codigo] ?? `Código ${codigo}`] as const,
-            ),
-          ].map((item) => [item[0], item]),
-        ).values(),
-      ]
-    : candidatosEncontrados;
+  // Códigos compatíveis: os avaliados no cruzamento (ou os que trouxeram
+  // descrição) mais os já marcados, inclusive os digitados à mão.
+  const codigosCandidatos = [
+    ...new Set([
+      ...(decisoes.length
+        ? decisoes.map(([codigo]) => codigo)
+        : Object.keys(modalVisualizacao?.nomesPorCodigo ?? {})),
+      ...(modalVisualizacao?.codigos ?? []),
+    ]),
+  ];
+  const descricoesConhecidas: Record<string, string> = {
+    ...Object.fromEntries(decisoes.map(([codigo, decisao]) => [codigo, decisao.nome])),
+    ...modalVisualizacao?.nomesPorCodigo,
+  };
+  // Códigos sem descrição na oferta são procurados no catálogo.
+  const { descricoes, estado: estadoDescricoes } = useDescricoesDoCatalogo(
+    codigosCandidatos,
+    descricoesConhecidas,
+    modalVisualizacao?.porQuilo ?? false,
+  );
+  const candidatos = codigosCandidatos.map(
+    (codigo) => [codigo, descricoes[codigo]?.trim() || null] as const,
+  );
+  const descricoesCandidatas = [
+    ...new Set(candidatos.map(([, descricao]) => descricao).filter((d): d is string => !!d)),
+  ];
+  const variedadesCandidatas = variedadesDasDescricoes(descricoesCandidatas);
+  const varianteDaDescricao = (descricao: string) =>
+    variedadesCandidatas?.[descricoesCandidatas.indexOf(descricao)];
   const nomesSelecionados = modalVisualizacao
     ? modalVisualizacao.codigos
-        .map((codigo) => modalVisualizacao.nomesPorCodigo?.[codigo])
+        .map((codigo) => descricoes[codigo])
         .filter((nome): nome is string => Boolean(nome))
     : [];
   const produtoEncontrado = nomesSelecionados.length
@@ -1365,120 +1309,156 @@ function DialogVisualizacao({
           <div className="rounded-md border p-3 text-sm">
             <p className="mb-3 font-medium">Itens compatíveis encontrados</p>
             <div className="space-y-2">
-              {candidatos.map(([codigo, nome]) => (
-                <label key={codigo} className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={modalVisualizacao.codigos.includes(codigo)}
-                    onChange={(evento) => alternarCodigo(codigo, evento.target.checked)}
-                  />
-                  <span>
-                    <span className="block font-medium">{nome}</span>
-                    <span className="text-xs text-muted-foreground">{codigo}</span>
-                    {modalVisualizacao.decisoesPorCodigo?.[codigo] && (
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {motivosVisiveis(modalVisualizacao.decisoesPorCodigo[codigo]!).join(" · ")}
+              {candidatos.map(([codigo, descricao]) => {
+                const variante = descricao ? varianteDaDescricao(descricao) : undefined;
+                return (
+                  <label key={codigo} className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={modalVisualizacao.codigos.includes(codigo)}
+                      onChange={(evento) => alternarCodigo(codigo, evento.target.checked)}
+                    />
+                    <span>
+                      <span className="block font-medium">
+                        {descricao ??
+                          (estadoDescricoes === "carregando"
+                            ? "Buscando descrição no catálogo…"
+                            : estadoDescricoes === "erro"
+                              ? "Não foi possível carregar o catálogo"
+                              : "Código sem cadastro no catálogo")}
                       </span>
-                    )}
-                  </span>
-                </label>
-              ))}
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{codigo}</span>
+                        {variante && variante !== descricao ? (
+                          <span className="rounded-full bg-secondary px-1.5 text-[11px] text-foreground">
+                            {variante}
+                          </span>
+                        ) : null}
+                      </span>
+                      {modalVisualizacao.decisoesPorCodigo?.[codigo] && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {motivosVisiveis(modalVisualizacao.decisoesPorCodigo[codigo]!).join(
+                            " · ",
+                          )}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         ) : modalVisualizacao ? (
-          <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
-            <div className="flex flex-col gap-2">
-              <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
-                {modalVisualizacao.imagem ? (
-                  <img
-                    src={modalVisualizacao.imagem}
-                    alt={modalVisualizacao.nome}
-                    className="max-h-52 w-full rounded-lg object-contain bg-white"
-                  />
-                ) : (
-                  <ImageIcon className="size-10 text-muted-foreground" />
-                )}
+          <>
+            <EditorNomeOferta
+              key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
+              oferta={modalVisualizacao}
+              descricoes={descricoes}
+              renomear={(digitado) => renomear(modalVisualizacao, digitado)}
+            />
+            <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
+              <div className="flex flex-col gap-2">
+                <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
+                  {modalVisualizacao.imagem ? (
+                    <img
+                      src={modalVisualizacao.imagem}
+                      alt={modalVisualizacao.nome}
+                      className="max-h-52 w-full rounded-lg object-contain bg-white"
+                    />
+                  ) : (
+                    <ImageIcon className="size-10 text-muted-foreground" />
+                  )}
+                </div>
+                <UsarNoCatalogo
+                  key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${modalVisualizacao.imagem}`}
+                  oferta={modalVisualizacao}
+                />
               </div>
-              <UsarNoCatalogo
-                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${modalVisualizacao.imagem}`}
-                oferta={modalVisualizacao}
-              />
-            </div>
-            <div className="grid gap-3 text-sm sm:grid-cols-2">
-              {modalVisualizacao.motivoRevisao && (
-                <div className="sm:col-span-2 rounded-md bg-warn p-3">
-                  {modalVisualizacao.motivoRevisao}
-                </div>
-              )}
-              {!modalVisualizacao.revisadoManualmente &&
-              motivosLeitura(modalVisualizacao).length ? (
-                <div className="sm:col-span-2 rounded-md bg-warn p-3" data-testid="motivos-leitura">
-                  <span className="font-medium">Verificar leitura:</span>{" "}
-                  {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
-                  certo, marque como revisado manualmente.
-                </div>
-              ) : null}
-              <AvisoCusto
-                oferta={modalVisualizacao}
-                conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
-              />
-              <Info label="Produto encontrado" value={produtoEncontrado} />
-              <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
-              <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
-              <Info label="Limite lido da planilha" value={modalVisualizacao.limiteBruto || "—"} />
-              <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
-              <Info label="Tipo de produto" value={modalVisualizacao.unidade} />
-              <Info label="Tipo do código" value={modalVisualizacao.porQuilo ? "Interno" : "EAN"} />
-              <Info
-                label="Agrupamento"
-                value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
-              />
-              {modalVisualizacao.nomeManual ? (
-                <Info label="Nome na planilha" value={modalVisualizacao.nome} />
-              ) : null}
-              <Info
-                label="Origem"
-                value={
-                  modalVisualizacao.nomeOriginal &&
-                  modalVisualizacao.nomeOriginal !== modalVisualizacao.nome
-                    ? modalVisualizacao.nomeOriginal
-                    : "—"
-                }
-              />
-              {modalVisualizacao.fardo && (
+              <div className="grid gap-3 text-sm sm:grid-cols-2">
+                {modalVisualizacao.motivoRevisao && (
+                  <div className="sm:col-span-2 rounded-md bg-warn p-3">
+                    {modalVisualizacao.motivoRevisao}
+                  </div>
+                )}
+                {!modalVisualizacao.revisadoManualmente &&
+                motivosLeitura(modalVisualizacao).length ? (
+                  <div
+                    className="sm:col-span-2 rounded-md bg-warn p-3"
+                    data-testid="motivos-leitura"
+                  >
+                    <span className="font-medium">Verificar leitura:</span>{" "}
+                    {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
+                    certo, marque como revisado manualmente.
+                  </div>
+                ) : null}
+                <AvisoCusto
+                  oferta={modalVisualizacao}
+                  conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
+                />
+                <Info label="Produto encontrado" value={produtoEncontrado} />
+                <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
+                <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
                 <Info
-                  label="Fardo"
+                  label="Limite lido da planilha"
+                  value={modalVisualizacao.limiteBruto || "—"}
+                />
+                <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
+                <Info label="Tipo de produto" value={modalVisualizacao.unidade} />
+                <Info
+                  label="Tipo do código"
+                  value={modalVisualizacao.porQuilo ? "Interno" : "EAN"}
+                />
+                <Info
+                  label="Agrupamento"
+                  value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
+                />
+                {modalVisualizacao.nomeManual ? (
+                  <Info label="Nome na planilha" value={modalVisualizacao.nome} />
+                ) : null}
+                <Info
+                  label="Origem"
                   value={
-                    (modalVisualizacao.fardo.tipo === "fechado"
-                      ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
-                      : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`) +
-                    (modalVisualizacao.fardoManual ? " · escolha manual" : "")
+                    modalVisualizacao.nomeOriginal &&
+                    modalVisualizacao.nomeOriginal !== modalVisualizacao.nome
+                      ? modalVisualizacao.nomeOriginal
+                      : "—"
                   }
                 />
-              )}
-              {modalVisualizacao.motivoAgrupamento && (
+                {modalVisualizacao.fardo && (
+                  <Info
+                    label="Fardo"
+                    value={
+                      (modalVisualizacao.fardo.tipo === "fechado"
+                        ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
+                        : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`) +
+                      (modalVisualizacao.fardoManual ? " · escolha manual" : "")
+                    }
+                  />
+                )}
+                {modalVisualizacao.motivoAgrupamento && (
+                  <div className="sm:col-span-2">
+                    <span className="text-muted-foreground">Motivo do agrupamento</span>
+                    <p className="font-medium break-words">{modalVisualizacao.motivoAgrupamento}</p>
+                  </div>
+                )}
                 <div className="sm:col-span-2">
-                  <span className="text-muted-foreground">Motivo do agrupamento</span>
-                  <p className="font-medium break-words">{modalVisualizacao.motivoAgrupamento}</p>
-                </div>
-              )}
-              <div className="sm:col-span-2">
-                <span className="text-muted-foreground">Códigos gerados</span>
-                <p className="font-medium break-words">
-                  {modalVisualizacao.codigos.join(";") || "—"}
-                </p>
-              </div>
-              {modalVisualizacao.excecoes.length > 0 && (
-                <div className="sm:col-span-2">
-                  <span className="text-muted-foreground">Exceções detectadas</span>
+                  <span className="text-muted-foreground">Códigos gerados</span>
                   <p className="font-medium break-words">
-                    {modalVisualizacao.excecoes.map((e) => e.join(" ")).join(" | ")}
+                    {modalVisualizacao.codigos.join(";") || "—"}
                   </p>
                 </div>
-              )}
+                {modalVisualizacao.excecoes.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <span className="text-muted-foreground">Exceções detectadas</span>
+                    <p className="font-medium break-words">
+                      {modalVisualizacao.excecoes.map((e) => e.join(" ")).join(" | ")}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          </>
         ) : null}
         {modalVisualizacao && indicesProblematicas.length > 0 && (
           <DialogFooter className="items-center sm:justify-between">
