@@ -97,7 +97,7 @@ test("Caso A: com texto na busca, o lote só pega os produtos que batem com o te
   page,
 }) => {
   await abrirCatalogo(page);
-  await page.getByPlaceholder(/Buscar por descrição/).fill("salgadinho ame");
+  await page.getByLabel("Buscar produtos").fill("salgadinho ame");
   await expect(page.locator("tbody tr")).toHaveCount(2);
 
   await buscarImagens(page);
@@ -107,7 +107,7 @@ test("Caso A: com texto na busca, o lote só pega os produtos que batem com o te
 
 test("Caso B: texto + categoria buscam a interseção, sem estado antigo", async ({ page }) => {
   await abrirCatalogo(page);
-  await page.getByPlaceholder(/Buscar por descrição/).fill("lata");
+  await page.getByLabel("Buscar produtos").fill("lata");
   await page
     .getByRole("radiogroup", { name: "Filtrar por arquivo importado" })
     .getByRole("radio", { name: "BEBIDAS" })
@@ -133,7 +133,7 @@ test("clicar num arquivo importado filtra a tabela e a busca de imagens", async 
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByTestId("selecao-imagens")).toHaveText("SALGADOS");
 
-  await page.getByPlaceholder(/Buscar por descrição/).fill("salgadinho");
+  await page.getByLabel("Buscar produtos").fill("salgadinho");
   await expect(page.getByTestId("selecao-imagens")).toHaveText("SALGADOS · busca “salgadinho”");
   await buscarImagens(page);
   expect(reservados()).toEqual(["s-ame-1", "s-ame-2"]);
@@ -179,7 +179,7 @@ test("Tentar novamente só devolve à fila os produtos da seleção", async ({ p
     .getByRole("radiogroup", { name: "Filtrar por arquivo importado" })
     .getByRole("radio", { name: "BEBIDAS" })
     .click();
-  await page.getByPlaceholder(/Buscar por descrição/).fill("lata");
+  await page.getByLabel("Buscar produtos").fill("lata");
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await expect(page.getByTestId("selecao-imagens")).toHaveText("BEBIDAS · busca “lata”");
 

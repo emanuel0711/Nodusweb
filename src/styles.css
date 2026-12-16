@@ -190,14 +190,14 @@ main {
 
 button[class*="bg-primary"],
 a[class*="bg-primary"] {
-  box-shadow: 0 6px 18px -9px oklch(0.45 0.16 152 / 0.65);
+  box-shadow: 0 6px 16px rgb(232 111 24 / 18%);
   font-weight: 600;
 }
 
 button[class*="bg-primary"]:hover,
 a[class*="bg-primary"]:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px -12px oklch(0.45 0.16 152 / 0.72);
+  box-shadow: 0 10px 22px -10px rgb(232 111 24 / 32%);
 }
 
 input,
@@ -213,13 +213,19 @@ textarea:focus {
   box-shadow: 0 0 0 3px oklch(0.53 0.15 152 / 0.14);
 }
 
-/* Tables */
+/* Tables: cores do tema (o verde antigo destoava do laranja e clareava o tema escuro). */
 thead tr {
-  background: oklch(0.97 0.012 130);
+  background: var(--muted);
+}
+
+/* Célula fixa do cabeçalho: --muted é translúcido; sobre o cartão fica opaco
+   e com o mesmo tom do resto da linha. */
+.tabela-base thead th:last-child {
+  background: linear-gradient(var(--muted), var(--muted)), var(--card);
 }
 
 thead th {
-  color: oklch(0.42 0.025 150);
+  color: var(--muted-foreground);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.055em;
@@ -227,16 +233,16 @@ thead th {
 }
 
 tbody tr {
-  border-color: oklch(0.93 0.01 130);
+  border-color: var(--border);
 }
 tbody tr:hover {
-  background: oklch(0.985 0.012 130);
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 
 /* Scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: oklch(0.78 0.04 150) transparent;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent;
 }
 *::-webkit-scrollbar {
   width: 7px;
@@ -246,11 +252,11 @@ tbody tr:hover {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background: oklch(0.78 0.04 150);
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
   border-radius: 999px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.65 0.08 150);
+  background: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
 }
 
 @media (max-width: 768px) {
@@ -264,4 +270,3 @@ main .surface.flex.flex-wrap.items-center {
   min-height: 76px;
   padding: 1rem 1.25rem;
 }
-

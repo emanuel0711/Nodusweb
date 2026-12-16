@@ -120,7 +120,7 @@ function TabelaConflitos({
   if (carregando)
     return <LoadingState className="surface mt-4 min-h-64" title="Procurando conflitos" />;
   return (
-    <div className="surface mt-4 overflow-x-auto">
+    <div className="catalog-conflicts surface mt-4 overflow-x-auto">
       <div className="border-b p-4">
         <h2 className="font-semibold">Cadastros com a mesma descrição</h2>
         <p className="text-sm text-muted-foreground">
@@ -306,9 +306,10 @@ function BarraCatalogo({
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
-            placeholder="Buscar por descrição, EAN, cód. interno ou promoção"
+            placeholder="Descrição, EAN, cód. interno ou promoção"
             value={busca}
             maxLength={120}
+            aria-label="Buscar produtos"
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
@@ -393,10 +394,17 @@ function TabelaCatalogo({
   produtos,
   carregandoProdutos,
   atualizandoProdutos,
+  erroProdutos,
+  tentarProdutosNovamente,
+  buscaAplicada,
+  categoria,
+  filtroImagem,
   editar,
   excluir,
   onVisualizar,
 }: ReturnType<typeof useCatalogo> & { onVisualizar: (produto: Produto) => void }) {
+  const comFiltros =
+    Boolean(buscaAplicada.trim()) || categoria !== TODAS || filtroImagem !== "todos";
   return (
     <div className="catalog-table surface relative mt-4 overflow-x-auto">
       {carregandoProdutos ? (
@@ -427,88 +435,137 @@ function TabelaCatalogo({
           </TableHeader>
 
           <TableBody>
-            {produtos.map((produto) => (
-              <TableRow
-                key={produto.id}
-                className="cursor-pointer hover:bg-muted/60"
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("button,input,a")) return;
-                  onVisualizar(produto);
-                }}
-              >
-                <TableCell>
-                  {produto.image_url ? (
-                    <img
-                      src={produto.image_url}
-                      alt={produto.description}
-                      loading="lazy"
-                      className="size-12 rounded-md bg-white object-contain"
-                    />
-                  ) : (
-                    <span className="catalog-image-placeholder flex size-12 items-center justify-center">
-                      <ImageIcon className="size-4 text-muted-foreground" />
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="font-medium">{produto.description}</TableCell>
-                <TableCell>
-                  {[produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") ||
-                    "—"}
-                </TableCell>
-                <TableCell>{produto.internal_code || "—"}</TableCell>
-                <TableCell>{produto.unit || "—"}</TableCell>
-                <TableCell className="catalog-number">
-                  {formatarMoeda(produto.unit_price)}
-                </TableCell>
-                <TableCell className="catalog-number">{formatarMoeda(produto.cost)}</TableCell>
-                <TableCell>
-                  {produto.stock_quantity == null ? "Não informado" : produto.stock_quantity}
-                </TableCell>
-                <TableCell>
-                  <span className="catalog-category-chip">
-                    {produto.category || "Sem categoria"}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Editar ${produto.description}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        editar(produto);
-                      }}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Excluir ${produto.description}`}
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        const confirmou = await confirmar({
-                          titulo: "Excluir produto?",
-                          descricao: produto.description,
-                          confirmar: "Excluir",
-                          destrutiva: true,
-                        });
-                        if (confirmou) excluir.mutate(produto.id);
-                      }}
-                    >
-                      <Trash2 className="size-4 text-destructive" />
-                    </Button>
-                  </div>
+            {erroProdutos ? (
+              <TableRow className="catalog-table__aviso">
+                <TableCell colSpan={COLUNAS_TABELA} className="h-32 text-center" role="alert">
+                  <p className="font-medium">Não foi possível carregar os produtos.</p>
+                  <Button
+                    className="mt-3"
+                    variant="outline"
+                    size="sm"
+                    onClick={tentarProdutosNovamente}
+                  >
+                    Tentar novamente
+                  </Button>
                 </TableCell>
               </TableRow>
-            ))}
+            ) : !produtos.length ? (
+              <TableRow className="catalog-table__aviso">
+                <TableCell colSpan={COLUNAS_TABELA} className="h-32 text-center">
+                  <p className="font-medium">Nenhum produto encontrado.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {comFiltros
+                      ? "Revise a busca, o arquivo ou o filtro de imagem."
+                      : "Importe um arquivo CSV/Excel ou cadastre um produto."}
+                  </p>
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {!erroProdutos &&
+              produtos.map((produto) => (
+                <TableRow
+                  key={produto.id}
+                  className="cursor-pointer hover:bg-muted/60"
+                  tabIndex={0}
+                  aria-label={`Ver detalhes de ${produto.description}`}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button,input,a")) return;
+                    onVisualizar(produto);
+                  }}
+                  onKeyDown={(e) => {
+                    // Só a própria linha: Enter/Espaço num botão de ação não abre os detalhes.
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    onVisualizar(produto);
+                  }}
+                >
+                  <TableCell>
+                    {produto.image_url ? (
+                      <img
+                        src={produto.image_url}
+                        alt={produto.description}
+                        loading="lazy"
+                        className="size-12 rounded-md bg-white object-contain"
+                      />
+                    ) : (
+                      <span className="catalog-image-placeholder flex size-12 items-center justify-center">
+                        <ImageIcon className="size-4 text-muted-foreground" />
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-medium">{produto.description}</TableCell>
+                  <TableCell>
+                    {[produto.ean, ...(produto.additional_eans ?? [])].filter(Boolean).join("; ") ||
+                      "—"}
+                  </TableCell>
+                  <TableCell>{produto.internal_code || "—"}</TableCell>
+                  <TableCell>{produto.unit || "—"}</TableCell>
+                  <TableCell className="catalog-number">
+                    {formatarMoeda(produto.unit_price)}
+                  </TableCell>
+                  <TableCell className="catalog-number">{formatarMoeda(produto.cost)}</TableCell>
+                  <TableCell>
+                    {produto.stock_quantity == null ? (
+                      <span className="text-muted-foreground" title="Estoque não informado">
+                        —
+                      </span>
+                    ) : (
+                      produto.stock_quantity
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className="catalog-category-chip"
+                      title={produto.category || "Sem categoria"}
+                    >
+                      {produto.category || "Sem categoria"}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Editar ${produto.description}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editar(produto);
+                        }}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Excluir ${produto.description}`}
+                        disabled={excluir.isPending && excluir.variables === produto.id}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const confirmou = await confirmar({
+                            titulo: "Excluir produto?",
+                            descricao: produto.description,
+                            confirmar: "Excluir",
+                            destrutiva: true,
+                          });
+                          if (confirmou) excluir.mutate(produto.id);
+                        }}
+                      >
+                        <Trash2 className="size-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
           </TableBody>
         </Table>
       ) : null}
     </div>
   );
 }
+
+/** Colunas da tabela de produtos (usado nas linhas de aviso). */
+const COLUNAS_TABELA = 10;
 
 function Paginacao({ total, pagina, paginas, setPagina }: ReturnType<typeof useCatalogo>) {
   return (
@@ -546,16 +603,18 @@ function DialogProduto({
   setFormulario,
   salvar,
 }: ReturnType<typeof useCatalogo>) {
+  // Descrição, EANs adicionais e URL ocupam a linha inteira; o resto vai em
+  // pares (código/EAN, unidade/categoria, preço/custo).
   const campos = [
-    ["description", "Descrição"],
-    ["internal_code", "Código interno"],
-    ["ean", "EAN"],
-    ["additional_eans", "EANs adicionais"],
-    ["unit", "Unidade"],
-    ["category", "Categoria"],
-    ["unit_price", "Preço"],
-    ["cost", "Custo"],
-    ["image_url", "URL da imagem"],
+    ["description", "Descrição", true],
+    ["internal_code", "Código interno", false],
+    ["ean", "EAN", false],
+    ["additional_eans", "EANs adicionais (separados por ;)", true],
+    ["unit", "Unidade", false],
+    ["category", "Categoria", false],
+    ["unit_price", "Preço", false],
+    ["cost", "Custo", false],
+    ["image_url", "URL da imagem", true],
   ] as const;
 
   return (
@@ -566,8 +625,12 @@ function DialogProduto({
         </DialogHeader>
 
         <div className="of-product-form">
-          {campos.map(([campo, rotulo]) => (
-            <div key={campo} className="of-product-field">
+          {campos.map(([campo, rotulo, linhaInteira]) => (
+            <div
+              key={campo}
+              className="of-product-field"
+              data-linha-inteira={linhaInteira || undefined}
+            >
               <Label htmlFor={`produto-${campo}`}>{rotulo}</Label>
               <Input
                 id={`produto-${campo}`}
@@ -634,8 +697,9 @@ function DialogVisualizacao({
               />
               <Info label="Código interno" value={produto.internal_code || "—"} />
               <Info label="Unidade" value={produto.unit || "—"} />
-              <Info label="Preço" value={produto.unit_price ?? "—"} />
-              <Info label="Custo" value={produto.cost ?? "—"} />
+              <Info label="Código de promoção" value={produto.promotion_code || "—"} />
+              <Info label="Preço" value={formatarMoeda(produto.unit_price)} />
+              <Info label="Custo" value={formatarMoeda(produto.cost)} />
               <Info
                 label="Estoque"
                 value={produto.stock_quantity == null ? "Não informado" : produto.stock_quantity}

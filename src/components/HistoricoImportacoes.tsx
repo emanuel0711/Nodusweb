@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlertTriangle, History, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import { useHistoricoImportacoes } from "@/modules/catalogo/use-historico-import
 
 export function HistoricoImportacoes() {
   const { historico, carregando, erro, desfazerImportacao } = useHistoricoImportacoes();
+  // Carga sendo desfeita: trava os botões para um segundo clique não repetir o pedido.
+  const [desfazendoId, setDesfazendoId] = useState<string | null>(null);
   const ativaPorCategoria = new Map<string, (typeof historico)[number]>();
   for (const item of historico) {
     if (!item.undone_at && !ativaPorCategoria.has(item.category))
@@ -21,10 +24,21 @@ export function HistoricoImportacoes() {
       confirmar: "Desfazer carga",
     });
     if (!confirmou) return;
-    void desfazerImportacao(item.id).catch((falha) =>
-      toast.error(falha instanceof Error ? falha.message : "Não foi possível desfazer"),
-    );
+    setDesfazendoId(item.id);
+    try {
+      await desfazerImportacao(item.id);
+    } catch (falha) {
+      toast.error(falha instanceof Error ? falha.message : "Não foi possível desfazer");
+    } finally {
+      setDesfazendoId(null);
+    }
   };
+  const iconeDesfazer = (id: string) =>
+    desfazendoId === id ? (
+      <Loader2 className="size-3.5 animate-spin" />
+    ) : (
+      <RotateCcw className="size-3.5" />
+    );
 
   if (carregando)
     return (
@@ -85,8 +99,14 @@ export function HistoricoImportacoes() {
                   {item.inserted_count} inseridos · {item.updated_count} atualizados ·{" "}
                   {item.ignored_count} ignorados · {item.error_count} erros
                 </p>
-                <Button className="mt-2" size="sm" variant="outline" onClick={() => desfazer(item)}>
-                  <RotateCcw className="size-3.5" /> Desfazer carga
+                <Button
+                  className="mt-2"
+                  size="sm"
+                  variant="outline"
+                  disabled={desfazendoId !== null}
+                  onClick={() => desfazer(item)}
+                >
+                  {iconeDesfazer(item.id)} Desfazer carga
                 </Button>
               </article>
             );
@@ -127,10 +147,10 @@ export function HistoricoImportacoes() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={!podeDesfazer}
+                    disabled={!podeDesfazer || desfazendoId !== null}
                     onClick={() => desfazer(item)}
                   >
-                    <RotateCcw className="size-3.5" />
+                    {iconeDesfazer(item.id)}
                     {item.undone_at
                       ? "Carga desfeita"
                       : podeDesfazer
