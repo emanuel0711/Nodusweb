@@ -43,7 +43,7 @@ A rota temporária /auditoria-local foi removida de src e da árvore de rotas. C
 
 Inventário final: 88 arquivos de código/testes no grafo e 1844 declarações no scanner. Classificação revisada em auditoria-classificacao-final.json; nenhum C sem justificativa permanece.
 
-- 42 arquivos D removidos nesta continuação: componentes shadcn sem consumidores, use-mobile e wrappers/módulos de imagem/regras abandonados. Lista exata em auditoria-dead-code-revisado.json (também contém 1 registro B, que NÃO foi removido).
+- 42 arquivos D removidos nesta continuação: componentes shadcn sem consumidores, use-mobile e wrappers/módulos de imagem/regras abandonados. A lista exata (auditoria-dead-code-revisado.json) foi removida em 16/12/2026, pois todos os arquivos listados já não existiam.
 - Também removidos utilitários abandonados de comparação de texto/limite e a aprovação manual em massa sem consumidor de interface. A seleção de EANs vigente e a aprovação automática de imagens permanecem.
 - B preservados: client.server.ts administrativo, tipos gerados Supabase e contratos da árvore de rotas. Wrappers ainda consumidos de src/lib permanecem por compatibilidade.
 - Exportação de planilhas classificada A após segunda investigação: chamada por import dinâmico em use-ofertas; a contagem estática de referências não detectou esse vínculo.

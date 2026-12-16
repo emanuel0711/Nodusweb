@@ -14,13 +14,9 @@ Use `CORRECT` para correspondência exata, `ACCEPTABLE` para uma representação
 
 Não inclua tokens, identificadores de usuário ou outros dados de conta. O arquivo não deve ser usado para alterar dados de produção.
 
-## Experimento de timeout da EAN Pictures (histórico)
-
-`benchmark-timeout-atual.json`, `benchmark-timeout-experimental.json` e `relatorio-timeout-ean-pictures.json` registram o experimento de 01/10/2026: a EAN Pictures expirou em 16 de 16 requisições. Em 14/12/2026 a fonte foi removida do pipeline, junto com Google Imagens, UPC Item DB e Carrefour, que nunca geraram candidato salvo em produção. Os arquivos ficam apenas como histórico; os scripts do experimento foram removidos.
-
 ## Auditoria de precisão
 
-`matriz-precisao-imagens.json` reúne conflitos controlados de marca, tamanho, variante, embalagem, família, sabor e multipack, além de candidatos plausíveis e metadados incompletos. Os resultados calculados ficam em `relatorio-precisao-imagens.json` e o diagnóstico detalhado em `auditoria-precisao-imagens.md`.
+`matriz-precisao-imagens.json` reúne conflitos controlados de marca, tamanho, variante, embalagem, família, sabor e multipack, além de candidatos plausíveis e metadados incompletos. O script abaixo calcula os resultados sob demanda; passe um caminho como segundo argumento para gravá-los em arquivo.
 
 Execute `node --import ./tests/register.mjs scripts/auditar-precisao-imagens.mjs` para recalcular o comportamento do score e do gate de identidade. O relatório preserva o score anterior para comparação, mostra o estado estruturado de cada dimensão e informa separadamente a elegibilidade automática.
 
