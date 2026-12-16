@@ -72,6 +72,7 @@ import {
   variedadesDasDescricoes,
 } from "@/modules/ofertas/variantes-vinculadas";
 import { useDescricoesDoCatalogo } from "@/modules/ofertas/use-descricoes-catalogo";
+import { useSugestoesDoNomeEditado } from "@/modules/ofertas/use-sugestoes-nome-editado";
 import {
   ATRIBUTO_CAMPO_TITULO,
   TituloEditavelOferta,
@@ -1150,17 +1151,33 @@ function DialogVisualizacao({
   const decisoes = modalVisualizacao
     ? Object.entries(modalVisualizacao.decisoesPorCodigo ?? {})
     : [];
-  // Códigos compatíveis: os avaliados no cruzamento (ou os que trouxeram
-  // descrição) mais os já marcados, inclusive os digitados à mão.
+  // Produtos que o cruzamento acharia para o nome editado: aparecem como
+  // compatíveis, sem marcar nada sozinho.
+  const { sugestoes: sugestoesDoNome, erro: erroSugestoes } =
+    useSugestoesDoNomeEditado(modalVisualizacao);
+  const sugeridosPeloNome = new Set(
+    sugestoesDoNome.filter((s) => s.escolhidoPeloCruzamento).map((s) => s.codigo),
+  );
+  const sugeridosAindaFora = sugestoesDoNome.filter(
+    (s) => s.escolhidoPeloCruzamento && !modalVisualizacao?.codigos.includes(s.codigo),
+  );
+  // Códigos compatíveis: os sugeridos pelo nome editado e ainda não marcados
+  // (primeiro, para ficarem à vista), os avaliados no cruzamento (ou os que
+  // trouxeram descrição) e os já marcados, inclusive os digitados à mão.
   const codigosCandidatos = [
     ...new Set([
+      ...sugeridosAindaFora.map((s) => s.codigo),
       ...(decisoes.length
         ? decisoes.map(([codigo]) => codigo)
         : Object.keys(modalVisualizacao?.nomesPorCodigo ?? {})),
       ...(modalVisualizacao?.codigos ?? []),
+      ...sugestoesDoNome.map((s) => s.codigo),
     ]),
   ];
   const descricoesConhecidas: Record<string, string> = {
+    ...Object.fromEntries(
+      sugestoesDoNome.filter((s) => s.descricao).map((s) => [s.codigo, s.descricao]),
+    ),
     ...Object.fromEntries(decisoes.map(([codigo, decisao]) => [codigo, decisao.nome])),
     ...modalVisualizacao?.nomesPorCodigo,
   };
@@ -1212,21 +1229,34 @@ function DialogVisualizacao({
     const codigos = marcado
       ? [...new Set([...modalVisualizacao.codigos, codigo])]
       : modalVisualizacao.codigos.filter((item) => item !== codigo);
+    // Códigos vindos das sugestões do nome editado trazem descrição e imagem do catálogo.
+    const nomesPorCodigo = {
+      ...Object.fromEntries(
+        sugestoesDoNome.filter((s) => s.descricao).map((s) => [s.codigo, s.descricao]),
+      ),
+      ...modalVisualizacao.nomesPorCodigo,
+    };
+    const imagemPorCodigo = {
+      ...Object.fromEntries(
+        sugestoesDoNome.filter((s) => s.imagem).map((s) => [s.codigo, s.imagem]),
+      ),
+      ...modalVisualizacao.imagemPorCodigo,
+    };
     const nomes = codigos
-      .map((item) => modalVisualizacao.nomesPorCodigo?.[item])
+      .map((item) => nomesPorCodigo[item])
       .filter(Boolean)
       .join(" / ");
-    const imagensConhecidas = new Set(
-      Object.values(modalVisualizacao.imagemPorCodigo ?? {}).filter(Boolean),
-    );
+    const imagensConhecidas = new Set(Object.values(imagemPorCodigo).filter(Boolean));
     const imagemSelecionada = codigos
-      .map((item) => modalVisualizacao.imagemPorCodigo?.[item])
+      .map((item) => imagemPorCodigo[item])
       .find((imagem): imagem is string => Boolean(imagem?.trim()));
     const imagem =
       imagemSelecionada ??
       (imagensConhecidas.has(modalVisualizacao.imagem) ? "" : modalVisualizacao.imagem);
     const pedida = {
       codigos,
+      nomesPorCodigo,
+      imagemPorCodigo,
       decisoesPorCodigo: aplicarEscolhaManual(modalVisualizacao.decisoesPorCodigo ?? {}, codigos),
       codigo: codigos.join(";"),
       encontrado: nomes || null,
@@ -1348,6 +1378,12 @@ function DialogVisualizacao({
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span>{codigo}</span>
+                        {sugeridosPeloNome.has(codigo) &&
+                        !modalVisualizacao.codigos.includes(codigo) ? (
+                          <span className="rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">
+                            Sugerido pelo nome editado
+                          </span>
+                        ) : null}
                         {variante && variante !== descricao ? (
                           <span className="rounded-full bg-secondary px-1.5 text-[11px] text-foreground">
                             {variante}
@@ -1387,6 +1423,31 @@ function DialogVisualizacao({
               />
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
+              {sugeridosAindaFora.length ? (
+                <div
+                  className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/5 p-3"
+                  data-testid="sugestao-nome-editado"
+                >
+                  <span>
+                    <span className="font-medium">O nome editado corresponde a:</span>{" "}
+                    {sugeridosAindaFora.map((s) => s.descricao || s.codigo).join(" / ")}. Os códigos
+                    da oferta só mudam se você marcar.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelecaoExpandida(true)}
+                  >
+                    Ver sugestões
+                  </Button>
+                </div>
+              ) : null}
+              {erroSugestoes ? (
+                <div className="sm:col-span-2 rounded-md bg-warn p-3">
+                  Não foi possível carregar o catálogo para procurar o nome editado.
+                </div>
+              ) : null}
               {modalVisualizacao.motivoRevisao && (
                 <div className="sm:col-span-2 rounded-md bg-warn p-3">
                   {modalVisualizacao.motivoRevisao}
