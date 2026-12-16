@@ -1350,115 +1350,106 @@ function DialogVisualizacao({
             </div>
           </div>
         ) : modalVisualizacao ? (
-          <>
-            <EditorNomeOferta
-              key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
-              oferta={modalVisualizacao}
-              descricoes={descricoes}
-              renomear={(digitado) => renomear(modalVisualizacao, digitado)}
-            />
-            <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
-              <div className="flex flex-col gap-2">
-                <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
-                  {modalVisualizacao.imagem ? (
-                    <img
-                      src={modalVisualizacao.imagem}
-                      alt={modalVisualizacao.nome}
-                      className="max-h-52 w-full rounded-lg object-contain bg-white"
-                    />
-                  ) : (
-                    <ImageIcon className="size-10 text-muted-foreground" />
-                  )}
-                </div>
-                <UsarNoCatalogo
-                  key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${modalVisualizacao.imagem}`}
-                  oferta={modalVisualizacao}
-                />
-              </div>
-              <div className="grid gap-3 text-sm sm:grid-cols-2">
-                {modalVisualizacao.motivoRevisao && (
-                  <div className="sm:col-span-2 rounded-md bg-warn p-3">
-                    {modalVisualizacao.motivoRevisao}
-                  </div>
+          <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
+            <div className="sm:col-span-2">
+              <EditorNomeOferta
+                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
+                oferta={modalVisualizacao}
+                descricoes={descricoes}
+                renomear={(digitado) => renomear(modalVisualizacao, digitado)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
+                {modalVisualizacao.imagem ? (
+                  <img
+                    src={modalVisualizacao.imagem}
+                    alt={modalVisualizacao.nome}
+                    className="max-h-52 w-full rounded-lg object-contain bg-white"
+                  />
+                ) : (
+                  <ImageIcon className="size-10 text-muted-foreground" />
                 )}
-                {!modalVisualizacao.revisadoManualmente &&
-                motivosLeitura(modalVisualizacao).length ? (
-                  <div
-                    className="sm:col-span-2 rounded-md bg-warn p-3"
-                    data-testid="motivos-leitura"
-                  >
-                    <span className="font-medium">Verificar leitura:</span>{" "}
-                    {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
-                    certo, marque como revisado manualmente.
-                  </div>
-                ) : null}
-                <AvisoCusto
-                  oferta={modalVisualizacao}
-                  conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
-                />
-                <Info label="Produto encontrado" value={produtoEncontrado} />
-                <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
-                <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
+              </div>
+              <UsarNoCatalogo
+                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${modalVisualizacao.imagem}`}
+                oferta={modalVisualizacao}
+              />
+            </div>
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              {modalVisualizacao.motivoRevisao && (
+                <div className="sm:col-span-2 rounded-md bg-warn p-3">
+                  {modalVisualizacao.motivoRevisao}
+                </div>
+              )}
+              {!modalVisualizacao.revisadoManualmente &&
+              motivosLeitura(modalVisualizacao).length ? (
+                <div className="sm:col-span-2 rounded-md bg-warn p-3" data-testid="motivos-leitura">
+                  <span className="font-medium">Verificar leitura:</span>{" "}
+                  {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
+                  certo, marque como revisado manualmente.
+                </div>
+              ) : null}
+              <AvisoCusto
+                oferta={modalVisualizacao}
+                conferir={() => ofertaDoModal && conferirCustoDaOferta(ofertaDoModal)}
+              />
+              <Info label="Produto encontrado" value={produtoEncontrado} />
+              <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
+              <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
+              <Info label="Limite lido da planilha" value={modalVisualizacao.limiteBruto || "—"} />
+              <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
+              <Info label="Tipo de produto" value={modalVisualizacao.unidade} />
+              <Info label="Tipo do código" value={modalVisualizacao.porQuilo ? "Interno" : "EAN"} />
+              <Info
+                label="Agrupamento"
+                value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
+              />
+              {modalVisualizacao.nomeManual ? (
+                <Info label="Nome na planilha" value={modalVisualizacao.nome} />
+              ) : null}
+              <Info
+                label="Origem"
+                value={
+                  modalVisualizacao.nomeOriginal &&
+                  modalVisualizacao.nomeOriginal !== modalVisualizacao.nome
+                    ? modalVisualizacao.nomeOriginal
+                    : "—"
+                }
+              />
+              {modalVisualizacao.fardo && (
                 <Info
-                  label="Limite lido da planilha"
-                  value={modalVisualizacao.limiteBruto || "—"}
-                />
-                <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
-                <Info label="Tipo de produto" value={modalVisualizacao.unidade} />
-                <Info
-                  label="Tipo do código"
-                  value={modalVisualizacao.porQuilo ? "Interno" : "EAN"}
-                />
-                <Info
-                  label="Agrupamento"
-                  value={ROTULOS_AGRUPAMENTO[modalVisualizacao.agrupamentoDetectado ?? "single"]}
-                />
-                {modalVisualizacao.nomeManual ? (
-                  <Info label="Nome na planilha" value={modalVisualizacao.nome} />
-                ) : null}
-                <Info
-                  label="Origem"
+                  label="Fardo"
                   value={
-                    modalVisualizacao.nomeOriginal &&
-                    modalVisualizacao.nomeOriginal !== modalVisualizacao.nome
-                      ? modalVisualizacao.nomeOriginal
-                      : "—"
+                    (modalVisualizacao.fardo.tipo === "fechado"
+                      ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
+                      : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`) +
+                    (modalVisualizacao.fardoManual ? " · escolha manual" : "")
                   }
                 />
-                {modalVisualizacao.fardo && (
-                  <Info
-                    label="Fardo"
-                    value={
-                      (modalVisualizacao.fardo.tipo === "fechado"
-                        ? `Fechado: 1 fardo = 1 und${modalVisualizacao.fardo.quantidadeInterna ? ` (${modalVisualizacao.fardo.quantidadeInterna} dentro)` : ""}`
-                        : `Aberto: 1 fardo = ${modalVisualizacao.fardo.unidadesPorFardo} und`) +
-                      (modalVisualizacao.fardoManual ? " · escolha manual" : "")
-                    }
-                  />
-                )}
-                {modalVisualizacao.motivoAgrupamento && (
-                  <div className="sm:col-span-2">
-                    <span className="text-muted-foreground">Motivo do agrupamento</span>
-                    <p className="font-medium break-words">{modalVisualizacao.motivoAgrupamento}</p>
-                  </div>
-                )}
+              )}
+              {modalVisualizacao.motivoAgrupamento && (
                 <div className="sm:col-span-2">
-                  <span className="text-muted-foreground">Códigos gerados</span>
+                  <span className="text-muted-foreground">Motivo do agrupamento</span>
+                  <p className="font-medium break-words">{modalVisualizacao.motivoAgrupamento}</p>
+                </div>
+              )}
+              <div className="sm:col-span-2">
+                <span className="text-muted-foreground">Códigos gerados</span>
+                <p className="font-medium break-words">
+                  {modalVisualizacao.codigos.join(";") || "—"}
+                </p>
+              </div>
+              {modalVisualizacao.excecoes.length > 0 && (
+                <div className="sm:col-span-2">
+                  <span className="text-muted-foreground">Exceções detectadas</span>
                   <p className="font-medium break-words">
-                    {modalVisualizacao.codigos.join(";") || "—"}
+                    {modalVisualizacao.excecoes.map((e) => e.join(" ")).join(" | ")}
                   </p>
                 </div>
-                {modalVisualizacao.excecoes.length > 0 && (
-                  <div className="sm:col-span-2">
-                    <span className="text-muted-foreground">Exceções detectadas</span>
-                    <p className="font-medium break-words">
-                      {modalVisualizacao.excecoes.map((e) => e.join(" ")).join(" | ")}
-                    </p>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
-          </>
+          </div>
         ) : null}
         {modalVisualizacao && indicesProblematicas.length > 0 && (
           <DialogFooter className="items-center sm:justify-between">

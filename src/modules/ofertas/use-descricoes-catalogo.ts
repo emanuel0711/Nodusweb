@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { carregarTodosProdutos } from "@/modules/catalogo/catalogo";
 import { descricoesDoCatalogo } from "./variantes-vinculadas";
 
-export type EstadoDescricoes = "pronto" | "carregando" | "erro";
+type EstadoDescricoes = "pronto" | "carregando" | "erro";
 
 /**
  * Descrição de cada código no modal da oferta. Usa as que a oferta já trouxe

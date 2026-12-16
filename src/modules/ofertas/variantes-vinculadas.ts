@@ -13,7 +13,7 @@ const SUFIXO_EMBALAGEM = /\s+(PET|GARRAFA|LATA|LT)$/i;
 /** Mínimo de palavras em comum para tratar o começo como o "produto base". */
 const MINIMO_PALAVRAS_EM_COMUM = 2;
 
-export interface VarianteVinculada {
+interface VarianteVinculada {
   /** Códigos vinculados que têm esta descrição (o catálogo repete por EAN). */
   codigos: string[];
   /** Descrição completa do produto no catálogo. */
