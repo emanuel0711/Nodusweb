@@ -54,6 +54,57 @@ test("confirma os códigos de uma oferta em dúvida", async ({ page }) => {
   });
 });
 
+test("edita o nome no modal compondo com os sabores dos produtos vinculados", async ({ page }) => {
+  await enviarPlanilha(page);
+
+  const modal = await abrirOferta(page, "FEIJAO BETA 1KG");
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA PRETO 1KG/ }).check();
+  await modal.getByRole("button", { name: "Voltar às informações" }).click();
+
+  const campo = modal.getByRole("textbox", { name: "Nome exibido" });
+  const variantes = modal.getByRole("list", { name: "Variantes dos produtos vinculados" });
+  await expect(variantes.getByRole("button")).toHaveCount(2);
+  await expect(variantes).toContainText("CARIOCA 1KG");
+  await expect(variantes).toContainText("FEIJAO BETA PRETO 1KG");
+
+  await variantes.getByRole("button", { name: /^PRETO 1KG/ }).click();
+  await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG");
+  await expect(variantes.getByRole("button", { name: /^PRETO 1KG/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await modal.getByRole("button", { name: "Incluir todas no nome" }).click();
+  await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG");
+  await modal.getByRole("button", { name: "Salvar nome" }).click();
+
+  await expect(
+    modal.getByRole("heading", { name: "FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(linha(page, "FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG")).toBeVisible();
+  // A tabela continua compacta: a edição em linha não lista variantes.
+  await expect(page.getByRole("list", { name: "Variantes dos produtos vinculados" })).toHaveCount(
+    0,
+  );
+});
+
+test("códigos compatíveis mostram a descrição do catálogo, também de código digitado", async ({
+  page,
+}) => {
+  await enviarPlanilha(page);
+  const codigos = linha(page, "ARROZ ALFA 5KG").locator(".ofertas-col--codigos input");
+  await codigos.fill("7891000100011;7891000200025");
+  await codigos.blur();
+
+  const modal = await abrirOferta(page, "ARROZ ALFA 5KG");
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await expect(modal.getByRole("checkbox", { name: /FEIJAO BETA PRETO 1KG/ })).toBeChecked();
+  await expect(modal.getByRole("checkbox", { name: /ARROZ ALFA TIPO 1 5KG/ })).toBeChecked();
+  await expect(modal.getByText(/^Código \d+$/)).toHaveCount(0);
+});
+
 test("revisa o custo acima do preço Clube", async ({ page }) => {
   await enviarPlanilha(page);
 

@@ -67,6 +67,12 @@ import {
 import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-leitura";
 import { LoadingState } from "@/components/LoadingState";
 import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
+import {
+  resumirProdutosEncontrados,
+  variedadesDasDescricoes,
+} from "@/modules/ofertas/variantes-vinculadas";
+import { useDescricoesDoCatalogo } from "@/modules/ofertas/use-descricoes-catalogo";
+import { EditorNomeOferta } from "@/components/ofertas/EditorNomeOferta";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
   head: () => ({
@@ -1128,6 +1134,7 @@ function DialogVisualizacao({
   setModalVisualizacao,
   ofertas,
   alterar,
+  renomear,
   notaMinima,
   selecaoExpandida,
   setSelecaoExpandida,
@@ -1140,25 +1147,38 @@ function DialogVisualizacao({
   const decisoes = modalVisualizacao
     ? Object.entries(modalVisualizacao.decisoesPorCodigo ?? {})
     : [];
-  const candidatosEncontrados = decisoes.length
-    ? decisoes.map(([codigo, decisao]) => [codigo, decisao.nome] as const)
-    : Object.entries(modalVisualizacao?.nomesPorCodigo ?? {});
-  const candidatos = modalVisualizacao
-    ? [
-        ...new Map(
-          [
-            ...candidatosEncontrados,
-            ...modalVisualizacao.codigos.map(
-              (codigo) =>
-                [codigo, modalVisualizacao.nomesPorCodigo?.[codigo] ?? `Código ${codigo}`] as const,
-            ),
-          ].map((item) => [item[0], item]),
-        ).values(),
-      ]
-    : candidatosEncontrados;
+  // Códigos compatíveis: os avaliados no cruzamento (ou os que trouxeram
+  // descrição) mais os já marcados, inclusive os digitados à mão.
+  const codigosCandidatos = [
+    ...new Set([
+      ...(decisoes.length
+        ? decisoes.map(([codigo]) => codigo)
+        : Object.keys(modalVisualizacao?.nomesPorCodigo ?? {})),
+      ...(modalVisualizacao?.codigos ?? []),
+    ]),
+  ];
+  const descricoesConhecidas: Record<string, string> = {
+    ...Object.fromEntries(decisoes.map(([codigo, decisao]) => [codigo, decisao.nome])),
+    ...modalVisualizacao?.nomesPorCodigo,
+  };
+  // Códigos sem descrição na oferta são procurados no catálogo.
+  const { descricoes, estado: estadoDescricoes } = useDescricoesDoCatalogo(
+    codigosCandidatos,
+    descricoesConhecidas,
+    modalVisualizacao?.porQuilo ?? false,
+  );
+  const candidatos = codigosCandidatos.map(
+    (codigo) => [codigo, descricoes[codigo]?.trim() || null] as const,
+  );
+  const descricoesCandidatas = [
+    ...new Set(candidatos.map(([, descricao]) => descricao).filter((d): d is string => !!d)),
+  ];
+  const variedadesCandidatas = variedadesDasDescricoes(descricoesCandidatas);
+  const varianteDaDescricao = (descricao: string) =>
+    variedadesCandidatas?.[descricoesCandidatas.indexOf(descricao)];
   const nomesSelecionados = modalVisualizacao
     ? modalVisualizacao.codigos
-        .map((codigo) => modalVisualizacao.nomesPorCodigo?.[codigo])
+        .map((codigo) => descricoes[codigo])
         .filter((nome): nome is string => Boolean(nome))
     : [];
   const produtoEncontrado = nomesSelecionados.length
@@ -1289,29 +1309,56 @@ function DialogVisualizacao({
           <div className="rounded-md border p-3 text-sm">
             <p className="mb-3 font-medium">Itens compatíveis encontrados</p>
             <div className="space-y-2">
-              {candidatos.map(([codigo, nome]) => (
-                <label key={codigo} className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={modalVisualizacao.codigos.includes(codigo)}
-                    onChange={(evento) => alternarCodigo(codigo, evento.target.checked)}
-                  />
-                  <span>
-                    <span className="block font-medium">{nome}</span>
-                    <span className="text-xs text-muted-foreground">{codigo}</span>
-                    {modalVisualizacao.decisoesPorCodigo?.[codigo] && (
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {motivosVisiveis(modalVisualizacao.decisoesPorCodigo[codigo]!).join(" · ")}
+              {candidatos.map(([codigo, descricao]) => {
+                const variante = descricao ? varianteDaDescricao(descricao) : undefined;
+                return (
+                  <label key={codigo} className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={modalVisualizacao.codigos.includes(codigo)}
+                      onChange={(evento) => alternarCodigo(codigo, evento.target.checked)}
+                    />
+                    <span>
+                      <span className="block font-medium">
+                        {descricao ??
+                          (estadoDescricoes === "carregando"
+                            ? "Buscando descrição no catálogo…"
+                            : estadoDescricoes === "erro"
+                              ? "Não foi possível carregar o catálogo"
+                              : "Código sem cadastro no catálogo")}
                       </span>
-                    )}
-                  </span>
-                </label>
-              ))}
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{codigo}</span>
+                        {variante && variante !== descricao ? (
+                          <span className="rounded-full bg-secondary px-1.5 text-[11px] text-foreground">
+                            {variante}
+                          </span>
+                        ) : null}
+                      </span>
+                      {modalVisualizacao.decisoesPorCodigo?.[codigo] && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {motivosVisiveis(modalVisualizacao.decisoesPorCodigo[codigo]!).join(
+                            " · ",
+                          )}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         ) : modalVisualizacao ? (
           <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
+            <div className="sm:col-span-2">
+              <EditorNomeOferta
+                key={`${modalVisualizacao.id ?? modalVisualizacao.nome}|${nomeExibido(modalVisualizacao)}`}
+                oferta={modalVisualizacao}
+                descricoes={descricoes}
+                renomear={(digitado) => renomear(modalVisualizacao, digitado)}
+              />
+            </div>
             <div className="flex flex-col gap-2">
               <div className="flex min-h-44 items-center justify-center rounded-xl bg-muted p-3">
                 {modalVisualizacao.imagem ? (
@@ -1454,36 +1501,6 @@ function DialogVisualizacao({
       </DialogContent>
     </Dialog>
   );
-}
-
-function resumirProdutosEncontrados(nomes: string[]): string {
-  const unicos = [...new Set(nomes.map((nome) => nome.trim()).filter(Boolean))];
-  if (unicos.length <= 1) return unicos[0] || "Não encontrado";
-
-  const palavras = unicos.map((nome) => nome.split(/\s+/));
-  let prefixo = 0;
-  while (
-    palavras.every(
-      (partes) =>
-        partes[prefixo] &&
-        partes[prefixo]!.localeCompare(palavras[0]![prefixo]!, "pt-BR", {
-          sensitivity: "base",
-        }) === 0,
-    )
-  ) {
-    prefixo++;
-  }
-
-  if (prefixo < 2) return unicos.join(" / ");
-  const variedades = palavras.map((partes, indice) => {
-    const variedade = partes
-      .slice(prefixo)
-      .join(" ")
-      .replace(/\s+(PET|GARRAFA|LATA|LT)$/i, "")
-      .trim();
-    return variedade || unicos[indice]!;
-  });
-  return [...new Set(variedades)].join(" / ");
 }
 
 function resumirProdutoDaOferta(oferta: ReturnType<typeof useOfertas>["ofertas"][number]): string {
