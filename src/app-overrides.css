@@ -595,11 +595,7 @@ body {
 .catalog-number {
   text-align: right;
 }
-/* Conflitos: cabeçalho neutro como a tabela de produtos (sem o verde antigo). */
-.catalog-conflicts thead tr,
-.catalog-conflicts thead th {
-  background: transparent !important;
-}
+/* Conflitos: cabeçalho em uma linha, no mesmo tom da tabela de produtos. */
 .catalog-conflicts thead th {
   color: var(--muted-foreground);
   font-size: 11px;
@@ -788,7 +784,11 @@ button[class*="bg-primary"]:hover {
     left: 0;
     z-index: 100;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    /* Uma coluna por item, numa linha só: com um número fixo de colunas,
+       um link novo (Reativação) empurrava os botões para uma segunda linha
+       que cobria o conteúdo. */
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
     background: var(--sidebar);
@@ -1136,10 +1136,6 @@ button[class*="bg-primary"]:hover {
 }
 
 @media (max-width: 520px) {
-  .app-mobile-nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
   .app-mobile-nav > button:last-child {
     display: none;
   }

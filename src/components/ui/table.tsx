@@ -11,13 +11,16 @@ type TableProps = React.HTMLAttributes<HTMLTableElement> & {
   containerClassName?: string;
 };
 
+// A última coluna fica fixa à direita: o fundo precisa ser opaco e igual ao da
+// linha (corpo no cartão; cabeçalho em `.tabela-base`, em styles.css), senão
+// destoa ou deixa o conteúdo rolado aparecer por trás.
 const Table = React.forwardRef<HTMLTableElement, TableProps>(
   ({ className, containerClassName, ...props }, ref) => (
     <div className={cn("relative w-full overflow-auto", containerClassName)}>
       <table
         ref={ref}
         className={cn(
-          "w-full caption-bottom text-sm [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:z-20 [&_th:last-child]:bg-background [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:z-10 [&_td:last-child]:bg-background",
+          "tabela-base w-full caption-bottom text-sm [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:z-20 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:z-10 [&_td:last-child]:bg-card",
           className,
         )}
         {...props}
