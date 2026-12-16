@@ -1,27 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "@/components/AppShell";
-import { HistoricoImportacoes } from "@/components/HistoricoImportacoes";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+/**
+ * Endereço antigo do histórico. A página de Catálogo não tem <Outlet />, então
+ * esta rota filha mostrava o catálogo em vez do histórico: agora só redireciona
+ * para o endereço usado no menu.
+ */
 export const Route = createFileRoute("/_authenticated/catalogo/importacoes")({
-  head: () => ({
-    meta: [
-      { title: "Histórico de importações — Nódus" },
-      {
-        name: "description",
-        content: "Consulte as cargas do catálogo, a cobertura de estoque e restaure importações.",
-      },
-    ],
-  }),
-  component: PaginaHistoricoImportacoes,
+  beforeLoad: () => {
+    throw redirect({ to: "/historico-importacoes", replace: true });
+  },
 });
-
-function PaginaHistoricoImportacoes() {
-  return (
-    <AppShell
-      title="Histórico de importações"
-      subtitle="Acompanhe as cargas do catálogo e restaure uma importação problemática."
-    >
-      <HistoricoImportacoes />
-    </AppShell>
-  );
-}

@@ -273,6 +273,12 @@ export function useCatalogo() {
     placeholderData: keepPreviousData,
   });
   const totalPaginas = Math.max(1, Math.ceil((produtos.data?.total ?? 0) / POR_PAGINA));
+  // Depois de excluir os últimos itens da última página, o total encolhe e a
+  // página atual pode ficar além da última: volta para a última que existe.
+  useEffect(() => {
+    if (produtos.isPlaceholderData || !produtos.data) return;
+    if (pagina >= totalPaginas) setPagina(totalPaginas - 1);
+  }, [pagina, totalPaginas, produtos.data, produtos.isPlaceholderData]);
   const proximaPagina =
     pagina + 1 < totalPaginas && !produtos.isPlaceholderData ? pagina + 1 : null;
   useEffect(() => {
@@ -350,10 +356,13 @@ export function useCatalogo() {
       if (error) throw error;
     },
     onSuccess: () => {
+      if (!ativa()) return;
       toast.success("Produto excluído");
       atualizarListas();
     },
-    onError: (erro: Error) => toast.error(erro.message),
+    onError: (erro: Error) => {
+      if (ativa()) toast.error(erro.message);
+    },
   });
 
   /** Exclui os produtos dos arquivos marcados; `true` quando a exclusão terminou. */
@@ -666,6 +675,8 @@ export function useCatalogo() {
     fecharRelatorioImportacao: () => setRelatorioImportacao(null),
     carregandoCategorias: categorias.isLoading,
     carregandoProdutos: produtos.isLoading,
+    erroProdutos: produtos.isError,
+    tentarProdutosNovamente: () => void produtos.refetch(),
     atualizandoProdutos: produtos.isFetching && !produtos.isLoading,
     categorias: categorias.data ?? [],
     produtos: produtos.data?.linhas ?? [],

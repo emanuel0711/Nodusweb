@@ -168,6 +168,10 @@ export async function prepararSupabaseFalso(
         filtros: filtrosDe(url),
         corpo: null,
       });
+      // Exclusão de um produto pelo id some do catálogo, como no banco.
+      const id = filtroIgual(url, "id");
+      if (id)
+        catalogo.splice(0, catalogo.length, ...catalogo.filter((produto) => produto.id !== id));
       return json(route, []);
     }
     if (caminho === "/rest/v1/image_candidates") {
