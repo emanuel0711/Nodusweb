@@ -1,0 +1,275 @@
+/*
+ * Tabela da aba Ofertas, num lugar só.
+ *
+ * Antes, as regras desta tabela estavam espalhadas entre styles.css e
+ * app-overrides.css, uma camada corrigindo a outra (com !important e
+ * nth-child). Aqui cada coluna tem uma classe com nome (`ofertas-col--*`),
+ * então mover ou acrescentar uma coluna não desalinha as larguras.
+ *
+ * Princípios:
+ * - Superfície neutra; a cor só sinaliza estado, com uma faixa fina à
+ *   esquerda e um fundo bem leve (antes a linha inteira ficava amarela).
+ * - Uma cor de fundo por linha, numa variável, pintada como cor sólida em
+ *   todas as células. A lixeira fixa à direita usa a mesma variável, então
+ *   nunca aparece um "bloco" de outra cor na ponta da linha.
+ * - Números alinhados à direita com algarismos de mesma largura; imagem,
+ *   limite e lixeira centralizados; texto e campos à esquerda.
+ *
+ * Este arquivo não usa @layer: fica acima dos utilitários do Tailwind (que
+ * estão em camadas) sem precisar de !important.
+ */
+
+/* ---------- Contêiner: a rolagem fica toda aqui ---------- */
+
+.offers-table-wrap {
+  position: relative;
+  overflow: auto;
+  max-height: min(68vh, 760px);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  /* Sombra mínima: a borda já separa a tabela do fundo da página. */
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  /*
+   * Sem faixa reservada para a barra de rolagem: a reserva deixava uma tira
+   * vazia à direita do cabeçalho e da lixeira fixa. A barra fina sobrepõe
+   * pouco e só aparece quando há o que rolar.
+   */
+  scrollbar-width: thin;
+}
+
+.offers-table-wrap .offers-table {
+  width: 100%;
+  /* Abaixo disso a tabela rola na horizontal em vez de espremer colunas. */
+  min-width: 1040px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+/* ---------- Cores da linha ---------- */
+
+.offers-table-wrap .offers-table tbody tr {
+  --linha-fundo: var(--card);
+  --linha-faixa: transparent;
+  /* Hover: escurece levemente a cor da linha, sem trocar a cor do estado. */
+  --linha-fundo-atual: var(--linha-fundo);
+  cursor: pointer;
+}
+
+.offers-table-wrap .offers-table tbody tr.offers-row--revisar {
+  --linha-fundo: color-mix(in oklab, var(--warn) 9%, var(--card));
+  --linha-faixa: color-mix(in oklab, var(--warn) 85%, var(--warn-foreground));
+}
+
+.offers-table-wrap .offers-table tbody tr.offers-row--sem-preco {
+  --linha-fundo: color-mix(in oklab, var(--destructive) 5%, var(--card));
+  --linha-faixa: var(--destructive);
+}
+
+.offers-table-wrap .offers-table tbody tr:hover {
+  --linha-fundo-atual: color-mix(in oklab, var(--foreground) 3.5%, var(--linha-fundo));
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.offers-table-wrap .offers-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 40px;
+  padding: 0 10px;
+  /* Opaco: as linhas passam por baixo ao rolar. */
+  background: color-mix(in oklab, var(--foreground) 3%, var(--card));
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  transition: box-shadow 140ms ease;
+}
+
+/* Ao rolar, uma sombra curta separa o cabeçalho fixo das linhas. */
+.offers-table-wrap[data-rolado="true"] .offers-table thead th {
+  box-shadow: 0 4px 8px -6px rgb(0 0 0 / 18%);
+}
+
+/* ---------- Células ---------- */
+
+.offers-table-wrap .offers-table tbody td {
+  height: 64px;
+  padding: 10px;
+  vertical-align: middle;
+  line-height: 1.4;
+  background-color: var(--linha-fundo-atual);
+  border-bottom: 1px solid var(--border);
+  transition: background-color 140ms ease;
+}
+
+.offers-table-wrap .offers-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Faixa de estado: fina, só na primeira célula. */
+.offers-table-wrap .offers-table tbody td:first-child {
+  box-shadow: inset 3px 0 0 var(--linha-faixa);
+}
+
+/* Mensagem de tabela vazia: sem cor de linha nem cursor de clique. */
+.offers-table-wrap .offers-table tbody td[colspan] {
+  height: 96px;
+  cursor: default;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+/* ---------- Colunas ----------
+ *
+ * Colunas de conteúdo curto e previsível têm largura fixa (o cabeçalho e o
+ * valor cabem numa linha em qualquer janela): imagem, preço, limite, tipo,
+ * códigos (um EAN de 13 dígitos inteiro) e a lixeira. Nome, produto
+ * encontrado e URL da imagem não têm largura: dividem a sobra em partes
+ * iguais e crescem com a janela.
+ */
+
+.offers-table .ofertas-col--imagem {
+  width: 68px;
+  text-align: center;
+}
+.offers-table .ofertas-col--preco {
+  width: 104px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.offers-table .ofertas-col--limite {
+  width: 80px;
+  padding-left: 6px;
+  padding-right: 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.offers-table .ofertas-col--tipo {
+  width: 120px;
+}
+.offers-table .ofertas-col--codigos {
+  width: 148px;
+}
+.offers-table .ofertas-col--acoes {
+  width: 52px;
+  padding-left: 6px;
+  padding-right: 6px;
+  text-align: center;
+}
+
+/*
+ * Lixeira fixa à direita: continua acessível com a tabela rolada de lado.
+ * Usa a mesma cor da linha (variável) e só uma linha fina à esquerda.
+ */
+.offers-table-wrap .offers-table .ofertas-col--acoes {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: inset 1px 0 0 var(--border);
+}
+.offers-table-wrap .offers-table thead th.ofertas-col--acoes {
+  z-index: 3;
+}
+
+/* ---------- Conteúdo das células ---------- */
+
+.ofertas-tabela__imagem,
+.ofertas-tabela__sem-imagem {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  margin-inline: auto;
+  border-radius: 10px;
+  vertical-align: middle;
+}
+
+.ofertas-tabela__imagem {
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--border);
+}
+
+/* Sem imagem: lugar vazio neutro, não um bloco amarelo; o filtro "Sem imagem" já sinaliza. */
+.ofertas-tabela__sem-imagem {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px dashed color-mix(in oklab, var(--foreground) 18%, transparent);
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.ofertas-tabela__preco-normal {
+  display: block;
+  color: var(--muted-foreground);
+}
+.ofertas-tabela__preco-clube {
+  display: block;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.ofertas-tabela__sem-limite {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * Campos e seletores da linha. Cantos e foco vêm das regras gerais de
+ * formulário (app-overrides.css); aqui só altura, cor e fonte. O fundo
+ * acompanha o tema: a regra geral de `select` pinta branco, o que no tema
+ * escuro deixava texto claro sobre branco.
+ */
+.offers-table-wrap .offers-table tbody td input,
+.offers-table-wrap .offers-table tbody td select {
+  border: 1px solid var(--input);
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.offers-table-wrap .offers-table tbody td input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* Motivo da revisão: tom de alerta legível nos dois temas. */
+.ofertas-tabela__motivo {
+  color: var(--warn-foreground);
+}
+.dark .ofertas-tabela__motivo {
+  color: var(--warn);
+}
+
+/* ---------- Telas estreitas ---------- */
+
+@media (max-width: 900px) {
+  .offers-table-wrap {
+    max-height: 72vh;
+  }
+  .offers-table-wrap .offers-table tbody td {
+    height: 60px;
+    padding: 8px 10px;
+  }
+}

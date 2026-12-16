@@ -10,6 +10,8 @@ import {
 import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import "../app-overrides.css";
+// Depois das regras gerais: a tabela de Ofertas tem o próprio arquivo.
+import "../ofertas-tabela.css";
 import { Toaster } from "../components/ui/sonner";
 import { DialogoConfirmacao } from "../components/Confirmacao";
 import { supabase } from "../integrations/supabase/client";
