@@ -155,7 +155,19 @@ export interface DecisoesReativacao {
    * na aba Ofertas. Se um deles mudar, o aviso de custo volta.
    */
   custosConferidos: Record<string, string>;
+  /**
+   * Código com dúvida confirmado nesta aba, por item: guarda os códigos
+   * confirmados. Se o código do item mudar, a confirmação deixa de valer.
+   */
+  codigosConfirmados: Record<string, string>;
 }
+
+/**
+ * De onde vêm os itens da sexta/sábado: a planilha enviada direto nesta aba
+ * (já cruzada com o catálogo) ou o rascunho ativo da aba Ofertas.
+ */
+export type FonteSexta =
+  { tipo: "arquivo"; nomeArquivo: string; itens: ItemOfertaSexta[] } | { tipo: "ofertas" };
 
 /** Uma linha da tabela da aba Reativação. */
 export interface LinhaReativacao {
@@ -174,6 +186,12 @@ export interface LinhaReativacao {
   avisos: string[];
   /** "Só sexta" marcado como tratado pelo usuário. */
   tratado: boolean;
+  /**
+   * O código veio do cruzamento automático com o catálogo com dúvida (nota
+   * baixa ou motivo de revisão) e ninguém o conferiu: a linha não exporta até
+   * o código ser confirmado.
+   */
+  codigoComDuvida: boolean;
   /**
    * Custo cadastrado acima do preço Clube da campanha, ainda não conferido.
    * Mesma regra da aba Ofertas: a exportação espera a conferência.

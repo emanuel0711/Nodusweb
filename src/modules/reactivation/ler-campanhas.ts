@@ -28,7 +28,7 @@ export const MOTIVO_LAYOUT_NAO_RECONHECIDO =
 export const MOTIVO_SEM_PRODUTOS = "A planilha não tem linhas de produto.";
 
 /** Linhas de produto da planilha, ou `null` quando o layout pede mapeamento manual. */
-function linhasDoLayout(
+export function linhasDoLayout(
   leitura: LeituraParaIngestao,
   perfis: PerfilLayout[],
 ): LinhaPlanilha[] | null {

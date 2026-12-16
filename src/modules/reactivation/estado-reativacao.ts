@@ -1,18 +1,22 @@
 /**
- * O que a aba Reativação guarda no navegador, por usuário: o lote lido, as
- * decisões manuais e os campos da exportação. Recarregar a página não perde o
- * trabalho; o rascunho de Ofertas continua sendo lido de onde ele já fica.
+ * O que a aba Reativação guarda no navegador, por usuário: a fonte dos itens
+ * da sexta (planilha enviada aqui, já cruzada com o catálogo, ou o rascunho
+ * de Ofertas), o lote lido, as decisões manuais e os campos da exportação.
+ * Recarregar a página não perde o trabalho; o rascunho de Ofertas continua
+ * sendo lido de onde ele já fica.
  */
 import { z } from "zod";
 import type { Rascunho } from "@/modules/ofertas/use-ofertas";
 import type { EscopoOfertas } from "@/shared/armazenamento-ofertas";
 import { DECISOES_VAZIAS } from "./montar-reativacao";
-import type { ArquivoCampanha, DecisoesReativacao, ItemOfertaSexta } from "./tipos";
+import type { ArquivoCampanha, DecisoesReativacao, FonteSexta, ItemOfertaSexta } from "./tipos";
 
 export const CHAVE_ESTADO_REATIVACAO = "nodus:reativacao";
-const VERSAO_ESTADO = 1;
+const VERSAO_ESTADO = 2;
 
 export interface EstadoReativacao {
+  /** `null`: nenhuma planilha de sexta escolhida ainda. */
+  fonteSexta: FonteSexta | null;
   arquivos: ArquivoCampanha[];
   decisoes: DecisoesReativacao;
   carrossel: string;
@@ -21,6 +25,7 @@ export interface EstadoReativacao {
 }
 
 export const ESTADO_INICIAL: EstadoReativacao = {
+  fonteSexta: null,
   arquivos: [],
   decisoes: DECISOES_VAZIAS,
   carrossel: "",
@@ -44,27 +49,87 @@ const esquemaRegistro = z.object({
   limiteBruto: z.string(),
 });
 
-/** Formato salvo; qualquer diferença (versão antiga, edição manual) é recusada inteira. */
-const esquemaEstado = z.object({
-  versao: z.literal(VERSAO_ESTADO),
-  arquivos: z.array(
-    z.object({
-      nomeArquivo: z.string(),
-      situacao: z.enum(["lido", "nao_lido"]),
-      motivo: z.string().nullable(),
-      registros: z.array(esquemaRegistro),
-      linhasIgnoradas: z.number(),
-    }),
-  ),
-  decisoes: z.object({
-    escolhas: z.record(z.string(), z.string()),
-    tratados: z.array(z.string()),
-    custosConferidos: z.record(z.string(), z.string()),
+/**
+ * Item da sexta salvo. Só os campos que a Reativação usa são conferidos; os
+ * demais campos opcionais de `Oferta` (fardo, custo por código, imagem...)
+ * passam como foram gravados por esta mesma tela.
+ */
+const esquemaItemSexta = z
+  .object({
+    id: z.string().min(1),
+    nome: z.string(),
+    preco: z.number().nullable(),
+    precoClube: z.number().nullable(),
+    limiteBruto: z.string(),
+    codigo: z.string(),
+    codigos: z.array(z.string()),
+    nota: z.number(),
+  })
+  .passthrough();
+
+const esquemaFonteSexta = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("arquivo"),
+    nomeArquivo: z.string(),
+    itens: z.array(esquemaItemSexta),
   }),
+  z.object({ tipo: z.literal("ofertas") }),
+]);
+
+const esquemaArquivos = z.array(
+  z.object({
+    nomeArquivo: z.string(),
+    situacao: z.enum(["lido", "nao_lido"]),
+    motivo: z.string().nullable(),
+    registros: z.array(esquemaRegistro),
+    linhasIgnoradas: z.number(),
+  }),
+);
+
+const camposDecisoesV1 = {
+  escolhas: z.record(z.string(), z.string()),
+  tratados: z.array(z.string()),
+  custosConferidos: z.record(z.string(), z.string()),
+};
+
+const camposExportacao = {
   carrossel: z.string(),
   ativarEm: z.string(),
   inativarEm: z.string(),
+};
+
+/** Formato atual; qualquer diferença (edição manual, campo faltando) é recusada inteira. */
+const esquemaEstado = z.object({
+  versao: z.literal(VERSAO_ESTADO),
+  fonteSexta: esquemaFonteSexta.nullable(),
+  arquivos: esquemaArquivos,
+  decisoes: z.object({
+    ...camposDecisoesV1,
+    codigosConfirmados: z.record(z.string(), z.string()),
+  }),
+  ...camposExportacao,
 });
+
+/**
+ * Versão 1 (antes da planilha enviada direto nesta aba): os itens vinham
+ * sempre do rascunho de Ofertas e não havia confirmação de código. Ela é
+ * convertida de forma explícita, mantendo o lote e as decisões do usuário.
+ */
+const esquemaEstadoV1 = z.object({
+  versao: z.literal(1),
+  arquivos: esquemaArquivos,
+  decisoes: z.object(camposDecisoesV1),
+  ...camposExportacao,
+});
+
+function converterDaVersao1(antigo: z.infer<typeof esquemaEstadoV1>): EstadoReativacao {
+  const { versao: _versao, decisoes, ...resto } = antigo;
+  return {
+    ...resto,
+    fonteSexta: { tipo: "ofertas" },
+    decisoes: { ...decisoes, codigosConfirmados: {} },
+  };
+}
 
 export function lerEstadoReativacao(escopo: Pick<EscopoOfertas, "local">): LeituraEstado {
   const salvo = escopo.local.getItem(CHAVE_ESTADO_REATIVACAO);
@@ -75,10 +140,17 @@ export function lerEstadoReativacao(escopo: Pick<EscopoOfertas, "local">): Leitu
   } catch {
     return { tipo: "invalido" };
   }
-  const lido = esquemaEstado.safeParse(valor);
-  if (!lido.success) return { tipo: "invalido" };
-  const { versao: _versao, ...estado } = lido.data;
-  return { tipo: "lido", estado };
+  const atual = esquemaEstado.safeParse(valor);
+  if (atual.success) {
+    const { versao: _versao, fonteSexta, ...resto } = atual.data;
+    return {
+      tipo: "lido",
+      estado: { ...resto, fonteSexta: fonteSexta as FonteSexta | null },
+    };
+  }
+  const antigo = esquemaEstadoV1.safeParse(valor);
+  if (antigo.success) return { tipo: "lido", estado: converterDaVersao1(antigo.data) };
+  return { tipo: "invalido" };
 }
 
 export function salvarEstadoReativacao(

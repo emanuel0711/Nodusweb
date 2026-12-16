@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lerPlanilha, planilhaDeOfertas, type LinhaOferta } from "./apoio/planilha";
-import { CATALOGO } from "./apoio/dados";
+import { CATALOGO, OFERTAS } from "./apoio/dados";
 import { prepararSupabaseFalso, type SupabaseFalso } from "./apoio/supabase-falso";
 import { enviarPlanilha } from "./apoio/fluxo";
 
@@ -27,8 +27,9 @@ const CAMPANHA_B: LinhaOferta[] = [
   { descricao: "ARROZ ALFA 5KG", precoNormal: 27.9, precoPromocional: 23.9 },
 ];
 
+/** Linha da comparação (não a lista dos cartões de planilha). */
 function linha(page: Page, nome: string) {
-  return page.locator("tbody tr").filter({ hasText: nome });
+  return page.locator("div[data-status]").filter({ hasText: nome });
 }
 
 async function abrirReativacao(page: Page) {
@@ -53,7 +54,7 @@ async function carregarCampanhas(page: Page) {
   await expect(page.getByText("2 arquivo(s) lido(s).")).toBeVisible();
 }
 
-test("sem planilha em Ofertas, a aba aponta para lá", async ({ page }) => {
+test("sem planilha, a aba pede o envio da sexta", async ({ page }) => {
   await page.goto("/reativacao");
   await expect(page.getByTestId("reativacao-sem-sexta")).toBeVisible();
 });
@@ -63,6 +64,8 @@ test("cruza a sexta com as campanhas, resolve pendências e exporta só os pront
 }) => {
   await enviarPlanilha(page);
   await abrirReativacao(page);
+  await page.getByRole("button", { name: "Usar a da aba Ofertas (3)" }).click();
+  await expect(page.getByTestId("reativacao-sexta")).toContainText("aba Ofertas");
   await expect(page.getByText("3 itens", { exact: true })).toBeVisible();
   await carregarCampanhas(page);
 
@@ -75,12 +78,12 @@ test("cruza a sexta com as campanhas, resolve pendências e exporta só os pront
 
   // Filtro por status.
   await page.getByRole("button", { name: "Só sexta (1)" }).click();
-  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("div[data-status]")).toHaveCount(1);
   await page.getByRole("button", { name: /^Todos/ }).click();
 
   await linha(page, "ARROZ ALFA 5KG")
-    .getByRole("combobox")
-    .selectOption({ label: "ARROZ ALFA 5KG · CLUBE A.xlsx · R$ 24,90" });
+    .getByRole("button", { name: "ARROZ ALFA 5KG · CLUBE A.xlsx · R$ 24,90" })
+    .click();
   await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "pronto");
   await expect(linha(page, "ARROZ ALFA 5KG")).toContainText("Escolha manual");
   await linha(page, "OLEO GAMA SOJA 900ML").getByRole("checkbox").check();
@@ -118,4 +121,35 @@ test("cruza a sexta com as campanhas, resolve pendências e exporta só os pront
   ).toEqual([
     { nome: "ARROZ ALFA 5KG", preco: 27.9, promocional: 24.9, limite: 6, codigos: "7891000100011" },
   ]);
+});
+
+test("planilha da sexta enviada direto na aba, sem passar por Ofertas", async ({ page }) => {
+  await page.goto("/reativacao");
+  await expect(page.getByTestId("reativacao-sem-sexta")).toBeVisible();
+  await page.getByTestId("reativacao-sexta-arquivo").setInputFiles({
+    name: "SEXTA E SABADO.xlsx",
+    mimeType: "application/octet-stream",
+    buffer: planilhaDeOfertas(OFERTAS),
+  });
+  await expect(
+    page.getByText(`${OFERTAS.length} item(ns) lido(s) de SEXTA E SABADO.xlsx.`),
+  ).toBeVisible();
+  await expect(page.getByTestId("reativacao-sexta")).toContainText("enviada aqui");
+  await carregarCampanhas(page);
+
+  // Planilhas lado a lado: a sexta e as duas campanhas, cada uma com os seus itens.
+  await expect(page.getByTestId("reativacao-campanha")).toHaveCount(2);
+  await expect(page.getByTestId("reativacao-campanha").first()).toContainText(
+    "1 usado(s) pela sexta",
+  );
+
+  // Mesmo cruzamento que pela aba Ofertas.
+  await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "ambiguo");
+  await expect(linha(page, "FEIJAO BETA 1KG")).toHaveAttribute("data-status", "sem_codigo");
+  await expect(linha(page, "OLEO GAMA SOJA 900ML")).toHaveAttribute("data-status", "so_sexta");
+
+  // A fonte enviada aqui sobrevive à recarga.
+  await page.reload();
+  await expect(page.getByTestId("reativacao-sexta")).toContainText("SEXTA E SABADO.xlsx");
+  await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "ambiguo");
 });

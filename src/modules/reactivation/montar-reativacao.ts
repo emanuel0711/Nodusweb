@@ -6,6 +6,7 @@
  * nada é gravado no item da sexta.
  */
 import { normalizarCodigos, type PalavraColada } from "@/modules/ofertas/codigos-oferta";
+import { NOTA_MINIMA, motivosPendencia } from "@/modules/ofertas/pendencias";
 import { conferirCusto, custoAcimaDoClube } from "@/modules/ofertas/processar-ofertas";
 import { cruzarItemComCampanhas, descreverPalavrasColadas } from "./cruzar-campanhas";
 import { resolverPrecoReativacao } from "./resolver-preco";
@@ -23,12 +24,36 @@ export const DECISOES_VAZIAS: DecisoesReativacao = {
   escolhas: {},
   tratados: [],
   custosConferidos: {},
+  codigosConfirmados: {},
 };
 
 /** Mesmo critério da exportação de Ofertas: códigos marcados ou o código único. */
 export function itemTemCodigo(item: Pick<ItemOfertaSexta, "codigos" | "codigo">): boolean {
   return normalizarCodigos(item.codigos.length ? item.codigos : [item.codigo]).length > 0;
 }
+
+/** Códigos do item como uma chave só, para ligar a confirmação aos códigos confirmados. */
+function chaveDosCodigos(item: Pick<ItemOfertaSexta, "codigos" | "codigo">): string {
+  return normalizarCodigos(item.codigos.length ? item.codigos : [item.codigo]).join(";");
+}
+
+/**
+ * Código escolhido pelo cruzamento automático com dúvida, ainda não conferido.
+ * Usa o mesmo critério do filtro "Com dúvida" da aba Ofertas (nota abaixo de
+ * `NOTA_MINIMA` ou motivo de revisão; revisão manual em Ofertas libera). Na
+ * planilha enviada direto nesta aba ninguém passou pela revisão de Ofertas,
+ * então o código precisa ser confirmado aqui antes de ir para o Clube.
+ */
+export function codigoComDuvida(item: ItemOfertaSexta, decisoes: DecisoesReativacao): boolean {
+  if (!itemTemCodigo(item)) return false;
+  if (!motivosPendencia(item, NOTA_MINIMA).com_duvida) return false;
+  return decisoes.codigosConfirmados[item.id] !== chaveDosCodigos(item);
+}
+
+export const MOTIVO_SEM_CODIGO =
+  "Sem código de produto: o catálogo não tem um item compatível. Corrija o cadastro ou trate o item na aba Ofertas.";
+export const MOTIVO_CODIGO_COM_DUVIDA =
+  "Código com dúvida: confira o produto do catálogo e confirme o código.";
 
 /** O item da sexta com o preço Clube da campanha, para as regras de custo de Ofertas. */
 function itemComPrecoDaCampanha(
@@ -47,7 +72,7 @@ function itemComPrecoDaCampanha(
 
 type BaseLinha = Pick<
   LinhaReativacao,
-  "item" | "repetidos" | "candidatos" | "quaseCandidatos" | "tratado"
+  "item" | "repetidos" | "candidatos" | "quaseCandidatos" | "tratado" | "codigoComDuvida"
 >;
 
 /** Status de um item com registro definido (achado ou escolhido). */
@@ -72,7 +97,15 @@ function linhaComRegistro(
     return {
       ...comum,
       status: "sem_codigo",
-      motivos: ["Item sem código de produto na aba Ofertas: corrija lá antes de reativar"],
+      motivos: [MOTIVO_SEM_CODIGO],
+      avisos: [...avisosDoCruzamento, ...preco.avisos],
+      custoAcima: false,
+    };
+  if (base.codigoComDuvida)
+    return {
+      ...comum,
+      status: "sem_codigo",
+      motivos: [MOTIVO_CODIGO_COM_DUVIDA],
       avisos: [...avisosDoCruzamento, ...preco.avisos],
       custoAcima: false,
     };
@@ -112,6 +145,7 @@ export function montarLinhaReativacao(
     candidatos: cruzamento.tipo === "ambiguo" ? cruzamento.candidatos : [],
     quaseCandidatos: cruzamento.tipo === "nenhum" ? cruzamento.quaseCandidatos : [],
     tratado: false,
+    codigoComDuvida: codigoComDuvida(item, decisoes),
   };
 
   // Escolha manual: só vale enquanto o registro escolhido ainda está no lote
@@ -169,6 +203,18 @@ export function contarPendentes(linhas: readonly LinhaReativacao[]): number {
   return linhas.filter((linha) => linha.status !== "pronto" && !linha.tratado).length;
 }
 
+/**
+ * Quantos itens da sexta usam cada registro do lote (achado ou escolhido),
+ * por id do registro. A tela usa para mostrar, em cada planilha de campanha,
+ * quais linhas voltam ao Clube.
+ */
+export function usoDosRegistros(linhas: readonly LinhaReativacao[]): Map<string, number> {
+  const uso = new Map<string, number>();
+  for (const { registro } of linhas)
+    if (registro) uso.set(registro.id, (uso.get(registro.id) ?? 0) + 1);
+  return uso;
+}
+
 /** Escolhe um registro para o item (resolve "Ambíguo" ou troca o achado). */
 export function escolherRegistro(
   decisoes: DecisoesReativacao,
@@ -181,6 +227,17 @@ export function escolherRegistro(
 export function desfazerEscolha(decisoes: DecisoesReativacao, idItem: string): DecisoesReativacao {
   const { [idItem]: _removida, ...escolhas } = decisoes.escolhas;
   return { ...decisoes, escolhas };
+}
+
+/** Confirma o código atual do item; vale só enquanto o código não mudar. */
+export function confirmarCodigo(
+  decisoes: DecisoesReativacao,
+  item: ItemOfertaSexta,
+): DecisoesReativacao {
+  return {
+    ...decisoes,
+    codigosConfirmados: { ...decisoes.codigosConfirmados, [item.id]: chaveDosCodigos(item) },
+  };
 }
 
 export function marcarTratado(

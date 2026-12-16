@@ -1,12 +1,14 @@
 /**
- * Estado da aba Reativação: lê o rascunho ativo de Ofertas, mantém o lote de
- * campanhas e as decisões manuais (salvos no navegador, por usuário) e gera os
- * arquivos de saída. A lógica de cruzamento e preço fica nas funções puras do
- * módulo; aqui só há estado de tela.
+ * Estado da aba Reativação: a planilha de sexta/sábado (enviada aqui ou o
+ * rascunho ativo de Ofertas), o lote de campanhas e as decisões manuais
+ * (salvos no navegador, por usuário), e os arquivos de saída. A lógica de
+ * leitura, cruzamento e preço fica nas funções puras do módulo; aqui só há
+ * estado de tela.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { confirmar } from "@/components/confirmar";
+import { carregarTodosProdutos } from "@/modules/catalogo/catalogo";
 import { useCarrosseis } from "@/modules/ofertas/use-carrosseis";
 import { lerRascunho, type Rascunho } from "@/modules/ofertas/use-ofertas";
 import { lerPerfisLayout } from "@/modules/planilhas/ingestao";
@@ -29,7 +31,10 @@ import {
   resumoForaDaExportacao,
 } from "./exportar-reativacao";
 import { lerArquivoCampanha, registrosDoLote } from "./ler-campanhas";
+import { lerPlanilhaSexta } from "./ler-sexta";
 import {
+  DECISOES_VAZIAS,
+  confirmarCodigo,
   conferirCustoDaLinha,
   contarPendentes,
   contarStatus,
@@ -37,8 +42,15 @@ import {
   escolherRegistro,
   marcarTratado,
   montarReativacao,
+  usoDosRegistros,
 } from "./montar-reativacao";
-import type { ArquivoCampanha, LinhaReativacao, StatusReativacao } from "./tipos";
+import type {
+  ArquivoCampanha,
+  FonteSexta,
+  ItemOfertaSexta,
+  LinhaReativacao,
+  StatusReativacao,
+} from "./tipos";
 
 const NOME_ARQUIVO_CLUBE = "reativacao para o clube.xlsx";
 const NOME_RELATORIO = "relatorio da reativacao.xlsx";
@@ -59,6 +71,19 @@ function baixar(conteudo: ArrayBuffer, nomeArquivo: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+/** Itens da sexta conforme a fonte escolhida. */
+function itensDaFonte(fonte: FonteSexta | null, rascunho: Rascunho | null): ItemOfertaSexta[] {
+  if (!fonte) return [];
+  if (fonte.tipo === "arquivo") return fonte.itens;
+  return itensDoRascunho(rascunho);
+}
+
+function nomeDaFonte(fonte: FonteSexta | null, rascunho: Rascunho | null): string {
+  if (!fonte) return "";
+  if (fonte.tipo === "arquivo") return fonte.nomeArquivo;
+  return rascunho?.nomeArquivo ?? "";
+}
+
 export function useReativacao(usuarioId: string) {
   const escopo = useMemo(
     () => criarEscopoOfertas(usuarioId, window.localStorage, window.sessionStorage),
@@ -73,12 +98,23 @@ export function useReativacao(usuarioId: string) {
   useEffect(() => {
     setRascunho(lerRascunho(escopo));
   }, [escopo]);
-  const itens = useMemo(() => itensDoRascunho(rascunho ?? null), [rascunho]);
   const leituraInicial = useRef(lerEstadoReativacao(escopo));
   const [estado, setEstado] = useState<EstadoReativacao>(() =>
     leituraInicial.current.tipo === "lido" ? leituraInicial.current.estado : ESTADO_INICIAL,
   );
+  const itens = useMemo(
+    () => itensDaFonte(estado.fonteSexta, rascunho ?? null),
+    [estado.fonteSexta, rascunho],
+  );
   const [lendoArquivos, setLendoArquivos] = useState(false);
+  const [lendoSexta, setLendoSexta] = useState(false);
+  const montado = useRef(true);
+  useEffect(
+    () => () => {
+      montado.current = false;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (leituraInicial.current.tipo === "invalido")
@@ -102,6 +138,7 @@ export function useReativacao(usuarioId: string) {
   );
   const contagem = useMemo(() => contarStatus(linhas), [linhas]);
   const pendentes = useMemo(() => contarPendentes(linhas), [linhas]);
+  const usoDoLote = useMemo(() => usoDosRegistros(linhas), [linhas]);
 
   function alterar(parcial: Partial<EstadoReativacao>) {
     setEstado((atual) => ({ ...atual, ...parcial }));
@@ -122,6 +159,52 @@ export function useReativacao(usuarioId: string) {
     } finally {
       setLendoArquivos(false);
     }
+  }
+
+  /**
+   * Troca a fonte dos itens da sexta. As decisões (escolhas, tratados, custos
+   * e códigos conferidos) são do item da planilha anterior e saem junto: os
+   * ids mudam e uma decisão antiga nunca deve cair num item novo.
+   */
+  function trocarFonte(fonteSexta: FonteSexta | null) {
+    setEstado((atual) => ({ ...atual, fonteSexta, decisoes: DECISOES_VAZIAS }));
+  }
+
+  async function carregarSexta(arquivo: File) {
+    if (lendoSexta) return;
+    setLendoSexta(true);
+    try {
+      const catalogo = await carregarTodosProdutos();
+      const leitura = await lerPlanilhaSexta(arquivo, lerPerfisLayout(escopo), catalogo);
+      if (!montado.current) return;
+      if (leitura.tipo === "nao_lida") {
+        toast.error(`${leitura.nomeArquivo}: ${leitura.motivo}`);
+        return;
+      }
+      trocarFonte({ tipo: "arquivo", nomeArquivo: leitura.nomeArquivo, itens: leitura.itens });
+      toast.success(`${leitura.itens.length} item(ns) lido(s) de ${leitura.nomeArquivo}.`);
+    } catch (erro) {
+      if (montado.current)
+        toast.error(
+          erro instanceof Error && erro.message
+            ? `Não foi possível ler a planilha: ${erro.message}`
+            : "Não foi possível ler a planilha.",
+        );
+    } finally {
+      if (montado.current) setLendoSexta(false);
+    }
+  }
+
+  function usarPlanilhaDeOfertas() {
+    trocarFonte({ tipo: "ofertas" });
+  }
+
+  function removerSexta() {
+    trocarFonte(null);
+  }
+
+  function confirmarCodigoDoItem(item: ItemOfertaSexta) {
+    setEstado((atual) => ({ ...atual, decisoes: confirmarCodigo(atual.decisoes, item) }));
   }
 
   function removerArquivo(nomeArquivo: string) {
@@ -195,12 +278,23 @@ export function useReativacao(usuarioId: string) {
 
   return {
     carregandoSexta: rascunho === undefined,
-    nomeArquivoSexta: rascunho?.nomeArquivo ?? "",
+    fonteSexta: estado.fonteSexta,
+    nomeArquivoSexta: nomeDaFonte(estado.fonteSexta, rascunho ?? null),
+    /** Rascunho de Ofertas disponível como fonte alternativa (nome e itens). */
+    rascunhoDeOfertas: rascunho?.ofertas.length
+      ? { nomeArquivo: rascunho.nomeArquivo, totalItens: rascunho.ofertas.length }
+      : null,
+    lendoSexta,
+    carregarSexta,
+    usarPlanilhaDeOfertas,
+    removerSexta,
+    confirmarCodigoDoItem,
     itens,
     arquivos: estado.arquivos,
     linhas,
     contagem,
     pendentes,
+    usoDoLote,
     lendoArquivos,
     carregarArquivos,
     removerArquivo,
@@ -222,3 +316,6 @@ export function useReativacao(usuarioId: string) {
     baixarRelatorio,
   };
 }
+
+/** Tudo o que a tela da Reativação recebe do hook. */
+export type TelaReativacao = ReturnType<typeof useReativacao>;

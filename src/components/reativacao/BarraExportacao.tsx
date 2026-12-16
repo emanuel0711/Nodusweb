@@ -1,0 +1,111 @@
+/**
+ * Exportação para o Clube, fixa no rodapé da tela: o total pronto, o motivo
+ * do bloqueio (quando há) e o botão ficam sempre à vista enquanto a lista é
+ * revisada. Carrossel e período abrem num painel que só aparece quando pedido,
+ * para a barra continuar enxuta.
+ */
+import { useState } from "react";
+import { ChevronDown, Download, FileSpreadsheet } from "lucide-react";
+import { CampoDataHora } from "@/components/CampoDataHora";
+import { Button } from "@/components/ui/button";
+import { rotuloCarrossel } from "@/modules/ofertas/carrosseis";
+import type { TelaReativacao } from "@/modules/reactivation/use-reativacao";
+import { erroPeriodoClube } from "@/shared/data-hora";
+
+export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
+  const [exportando, setExportando] = useState(false);
+  // O painel começa aberto enquanto falta carrossel ou período: é o que a
+  // exportação vai pedir primeiro.
+  const [painelAberto, setPainelAberto] = useState(
+    () => !tela.carrossel || !tela.ativarEm || !tela.inativarEm,
+  );
+  const rotulos = tela.carrosseis.map(rotuloCarrossel);
+  const opcoes =
+    tela.carrossel && !rotulos.includes(tela.carrossel) ? [...rotulos, tela.carrossel] : rotulos;
+  const prontos = tela.contagem.pronto;
+
+  return (
+    <section
+      aria-labelledby="exportar-titulo"
+      className="sticky bottom-3 z-10 mt-6 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur"
+    >
+      {painelAberto && (
+        <div className="grid gap-4 border-b px-1 pb-4 pt-1 md:grid-cols-3">
+          <div className="text-sm font-medium">
+            <label htmlFor="carrossel-reativacao">Carrossel</label>
+            <select
+              id="carrossel-reativacao"
+              value={tela.carrossel}
+              onChange={(e) => tela.setCarrossel(e.target.value)}
+              className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            >
+              <option value="">Selecione um carrossel</option>
+              {opcoes.map((opcao) => (
+                <option key={opcao} value={opcao}>
+                  {opcao}
+                </option>
+              ))}
+            </select>
+          </div>
+          <CampoDataHora
+            rotulo="Ativação automática"
+            value={tela.ativarEm}
+            onChange={tela.setAtivarEm}
+            horaPadrao="00:00"
+          />
+          <CampoDataHora
+            rotulo="Inativar em"
+            value={tela.inativarEm}
+            onChange={tela.setInativarEm}
+            horaPadrao="23:59"
+            erro={erroPeriodoClube(tela.ativarEm, tela.inativarEm)}
+          />
+        </div>
+      )}
+      <div className={`flex flex-wrap items-center gap-3 px-1 ${painelAberto ? "pt-3" : ""}`}>
+        <div className="min-w-0">
+          <h2 id="exportar-titulo" className="text-sm font-semibold">
+            {prontos} pronto(s) para o Clube
+          </h2>
+          {tela.bloqueioExportacao ? (
+            <p className="text-xs text-muted-foreground" data-testid="reativacao-bloqueio">
+              {tela.bloqueioExportacao}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {tela.carrossel} · só os itens prontos vão no arquivo
+            </p>
+          )}
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={painelAberto}
+            onClick={() => setPainelAberto((aberto) => !aberto)}
+          >
+            Carrossel e período
+            <ChevronDown className={painelAberto ? "rotate-180" : ""} />
+          </Button>
+          <Button size="sm" variant="outline" onClick={tela.baixarRelatorio}>
+            <FileSpreadsheet /> Relatório
+          </Button>
+          <Button
+            size="sm"
+            disabled={Boolean(tela.bloqueioExportacao) || exportando}
+            onClick={async () => {
+              setExportando(true);
+              try {
+                await tela.exportar();
+              } finally {
+                setExportando(false);
+              }
+            }}
+          >
+            <Download /> Exportar para o Clube
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
