@@ -54,40 +54,57 @@ test("confirma os códigos de uma oferta em dúvida", async ({ page }) => {
   });
 });
 
-test("edita o nome no modal compondo com os sabores dos produtos vinculados", async ({ page }) => {
+test("edita o título do modal compondo com os sabores dos produtos vinculados", async ({
+  page,
+}) => {
   await enviarPlanilha(page);
 
   const modal = await abrirOferta(page, "FEIJAO BETA 1KG");
+  // Sem 2+ códigos vinculados não há variantes abaixo do título.
+  await expect(modal.getByRole("list", { name: "Variantes dos produtos vinculados" })).toHaveCount(
+    0,
+  );
   await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
   await modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
   await modal.getByRole("checkbox", { name: /FEIJAO BETA PRETO 1KG/ }).check();
   await modal.getByRole("button", { name: "Voltar às informações" }).click();
 
-  const campo = modal.getByRole("textbox", { name: "Nome exibido" });
+  // As variantes aparecem logo abaixo do título; clicar numa abre a edição já com ela.
   const variantes = modal.getByRole("list", { name: "Variantes dos produtos vinculados" });
-  await expect(variantes.getByRole("button")).toHaveCount(2);
-  await expect(variantes).toContainText("CARIOCA 1KG");
-  await expect(variantes).toContainText("FEIJAO BETA PRETO 1KG");
-
-  await variantes.getByRole("button", { name: /^PRETO 1KG/ }).click();
+  await expect(variantes.getByRole("button")).toHaveText(["CARIOCA 1KG", "PRETO 1KG"]);
+  await variantes.getByRole("button", { name: "PRETO 1KG" }).click();
+  const campo = modal.getByRole("textbox", { name: "Nome da oferta" });
   await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG");
-  await expect(variantes.getByRole("button", { name: /^PRETO 1KG/ })).toHaveAttribute(
+  await expect(campo).toBeFocused();
+  await expect(variantes.getByRole("button", { name: "PRETO 1KG" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await modal.getByRole("button", { name: "Incluir todas no nome" }).click();
   await expect(campo).toHaveValue("FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG");
-  await modal.getByRole("button", { name: "Salvar nome" }).click();
 
+  // Esc cancela só a edição, sem fechar o modal.
+  await campo.press("Escape");
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "FEIJAO BETA 1KG" })).toBeVisible();
+
+  // Lápis ao lado do título, Enter salva.
+  await modal.getByRole("button", { name: "Editar nome" }).click();
+  await modal.getByRole("button", { name: "Incluir todas no nome" }).click();
+  await campo.press("Enter");
   await expect(
-    modal.getByRole("heading", { name: "FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG" }),
+    modal.getByRole("heading", { name: "FEIJAO BETA 1KG CARIOCA 1KG / PRETO 1KG" }),
   ).toBeVisible();
+  await expect(modal.getByText("Nome exibido")).toHaveCount(0);
+
   await page.keyboard.press("Escape");
-  await expect(linha(page, "FEIJAO BETA 1KG PRETO 1KG / CARIOCA 1KG")).toBeVisible();
-  // A tabela continua compacta: a edição em linha não lista variantes.
-  await expect(page.getByRole("list", { name: "Variantes dos produtos vinculados" })).toHaveCount(
-    0,
-  );
+  await expect(linha(page, "FEIJAO BETA 1KG CARIOCA 1KG / PRETO 1KG")).toBeVisible();
+
+  // "Nome da planilha" volta ao nome original.
+  const reaberto = await abrirOferta(page, "FEIJAO BETA 1KG CARIOCA 1KG / PRETO 1KG");
+  await reaberto.getByRole("button", { name: "Nome da planilha" }).click();
+  await expect(reaberto.getByRole("heading", { name: "FEIJAO BETA 1KG" })).toBeVisible();
+  await expect(reaberto.getByRole("button", { name: "Nome da planilha" })).toHaveCount(0);
 });
 
 test("códigos compatíveis mostram a descrição do catálogo, também de código digitado", async ({
