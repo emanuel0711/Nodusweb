@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
+import { DialogRevisaoOferta } from "@/components/ofertas/DialogRevisaoOferta";
 import { BarraExportacao } from "@/components/reativacao/BarraExportacao";
 import { ListaComparacao } from "@/components/reativacao/ListaComparacao";
 import { PainelPlanilhas } from "@/components/reativacao/PainelPlanilhas";
@@ -39,6 +40,7 @@ function ReativacaoDoUsuario({ usuarioId }: { usuarioId: string }) {
         <>
           <ListaComparacao tela={tela} />
           <BarraExportacao tela={tela} />
+          {tela.podeRevisarCodigos && <DialogRevisaoOferta {...tela.revisao} />}
         </>
       )}
     </AppShell>

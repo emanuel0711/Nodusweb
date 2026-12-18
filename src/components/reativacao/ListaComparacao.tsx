@@ -3,10 +3,11 @@
  * direita e o preço que volta ao Clube na ponta. Uma linha por item, sem
  * colunas vazias; motivos e avisos ficam numa linha discreta embaixo, e a
  * ação de cada status (escolher candidato, confirmar código, conferir custo,
- * marcar tratado) aparece só quando a linha pede.
+ * marcar tratado) aparece só quando a linha pede. Com a planilha de sexta
+ * enviada aqui, "Revisar códigos" abre o mesmo modal da aba Ofertas.
  */
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, Search, Undo2 } from "lucide-react";
+import { ArrowRight, Check, ListChecks, Search, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatarPreco } from "@/modules/ofertas/precos";
@@ -244,9 +245,16 @@ function AcaoDaLinha({ linha, tela }: { linha: LinhaReativacao; tela: TelaReativ
             </button>
           ))}
         </div>
+        {tela.podeRevisarCodigos ? (
+          <div className="mt-2">
+            <BotaoRevisarCodigos linha={linha} tela={tela} />
+          </div>
+        ) : null}
       </div>
     );
   const botoes = [];
+  if (tela.podeRevisarCodigos)
+    botoes.push(<BotaoRevisarCodigos key="revisar" linha={linha} tela={tela} />);
   if (linha.correspondencia === "manual")
     botoes.push(
       <Button key="desfazer" size="sm" variant="ghost" onClick={() => tela.desfazer(id)}>
@@ -283,4 +291,20 @@ function AcaoDaLinha({ linha, tela }: { linha: LinhaReativacao; tela: TelaReativ
     );
   if (!botoes.length) return null;
   return <div className="mt-2 flex flex-wrap items-center gap-2 pl-[1.125rem]">{botoes}</div>;
+}
+
+/**
+ * Abre o item no modal de revisão da aba Ofertas: escolher e conferir os
+ * códigos do catálogo. Em destaque quando a linha está sem código.
+ */
+function BotaoRevisarCodigos({ linha, tela }: { linha: LinhaReativacao; tela: TelaReativacao }) {
+  return (
+    <Button
+      size="sm"
+      variant={linha.status === "sem_codigo" ? "outline" : "ghost"}
+      onClick={() => tela.abrirRevisao(linha.item)}
+    >
+      <ListChecks /> Revisar códigos
+    </Button>
+  );
 }

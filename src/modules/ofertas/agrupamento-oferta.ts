@@ -6,6 +6,14 @@ import { saboresSolicitados, separarMarcasOferta, separarVariantesOferta } from 
 export type ModoAgrupamento = "auto" | "grouped" | "split";
 export type ClassificacaoAgrupamento = "single" | "grouped" | "split" | "review";
 
+/** Rótulo de cada classificação, mostrado na tabela e no modal de Ofertas. */
+export const ROTULOS_AGRUPAMENTO: Record<ClassificacaoAgrupamento, string> = {
+  single: "Único",
+  grouped: "Agrupado",
+  split: "Separado",
+  review: "Revisar separação",
+};
+
 export interface ResultadoAgrupamento {
   classificacao: ClassificacaoAgrupamento;
   motivo: string;

@@ -112,8 +112,11 @@ test("tela de ofertas edita e remove pela oferta, não pela posição", async ()
   assert.doesNotMatch(tela, /ofertas\.indexOf\(item\)/);
   assert.match(tela, /alterar\(item, \{/);
   assert.match(tela, /remover\(item\)/);
-  assert.match(tela, /alterar\(ofertaDoModal, mudanca\)/);
   assert.doesNotMatch(tela, /alterar\(indice/);
+  // O modal de revisão saiu da página para ser usado também pela Reativação.
+  const modal = await ler("src/components/ofertas/DialogRevisaoOferta.tsx");
+  assert.match(modal, /alterar\(ofertaDoModal, mudanca\)/);
+  assert.doesNotMatch(modal, /alterar\(indice/);
 });
 
 test("nenhum confirm() nativo; o diálogo de confirmação fica na raiz", async () => {

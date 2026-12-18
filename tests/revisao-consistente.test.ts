@@ -169,7 +169,7 @@ test("hook e modal usam o id, o recálculo em lotes e a revisão ao mudar códig
   assert.match(hook, /garantirIds\(/);
   assert.match(hook, /manterIdentidade\(/);
   const tela = await readFile(
-    new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
+    new URL("../src/components/ofertas/DialogRevisaoOferta.tsx", import.meta.url),
     "utf8",
   );
   assert.match(tela, /acharOferta\(ofertas, modalVisualizacao\)/);

@@ -10,6 +10,12 @@ import { toast } from "sonner";
 import { confirmar } from "@/components/confirmar";
 import { carregarTodosProdutos } from "@/modules/catalogo/catalogo";
 import { useCarrosseis } from "@/modules/ofertas/use-carrosseis";
+import { NOTA_MINIMA } from "@/modules/ofertas/pendencias";
+import {
+  conferirCusto as conferirCustoDaOferta,
+  renomearOferta,
+  type Oferta,
+} from "@/modules/ofertas/processar-ofertas";
 import { lerRascunho, type Rascunho } from "@/modules/ofertas/use-ofertas";
 import { lerPerfisLayout } from "@/modules/planilhas/ingestao";
 import { criarEscopoOfertas } from "@/shared/armazenamento-ofertas";
@@ -31,7 +37,7 @@ import {
   resumoForaDaExportacao,
 } from "./exportar-reativacao";
 import { lerArquivoCampanha, registrosDoLote } from "./ler-campanhas";
-import { lerPlanilhaSexta } from "./ler-sexta";
+import { aplicarRevisaoNoItem, itemComMapasDoCatalogo, lerPlanilhaSexta } from "./ler-sexta";
 import {
   DECISOES_VAZIAS,
   confirmarCodigo,
@@ -40,6 +46,7 @@ import {
   contarStatus,
   desfazerEscolha,
   escolherRegistro,
+  itemParaRevisao,
   marcarTratado,
   montarReativacao,
   usoDosRegistros,
@@ -233,6 +240,104 @@ export function useReativacao(usuarioId: string) {
     setEstado((atual) => ({ ...atual, decisoes: conferirCustoDaLinha(atual.decisoes, linha) }));
   }
 
+  // Modal de revisão de Ofertas, só para a planilha enviada aqui: com a fonte
+  // "aba Ofertas" o item é do rascunho de lá, e a revisão é feita lá.
+  const [itemEmRevisao, setItemEmRevisao] = useState<ItemOfertaSexta | null>(null);
+  const [selecaoExpandida, setSelecaoExpandida] = useState(false);
+  const podeRevisarCodigos = estado.fonteSexta?.tipo === "arquivo";
+
+  /**
+   * Abre o item no modal (ou troca de item pela navegação do modal). O estado
+   * salvo não guarda os códigos compatíveis; eles são refeitos com o catálogo.
+   * O mesmo item (cópia atualizada pelo próprio modal) é aceito como veio.
+   */
+  async function abrirRevisao(alvo: Oferta | null) {
+    if (!alvo) {
+      setItemEmRevisao(null);
+      setSelecaoExpandida(false);
+      return;
+    }
+    if (alvo.id && alvo.id === itemEmRevisao?.id) {
+      setItemEmRevisao({ ...alvo, id: alvo.id });
+      return;
+    }
+    const linha = linhas.find((candidata) => candidata.item.id === alvo.id);
+    if (!linha || !podeRevisarCodigos) return;
+    let catalogo;
+    try {
+      catalogo = await carregarTodosProdutos();
+    } catch {
+      toast.error("Não foi possível carregar o catálogo para revisar os códigos.");
+      return;
+    }
+    if (!montado.current) return;
+    setItemEmRevisao(itemComMapasDoCatalogo(itemParaRevisao(linha, estado.decisoes), catalogo));
+  }
+
+  /** Troca um item da planilha de sexta enviada aqui, achado pelo id. */
+  function trocarItemDaSexta(id: string, trocar: (item: ItemOfertaSexta) => ItemOfertaSexta) {
+    setEstado((atual) => {
+      const fonte = atual.fonteSexta;
+      if (fonte?.tipo !== "arquivo") return atual;
+      return {
+        ...atual,
+        fonteSexta: {
+          ...fonte,
+          itens: fonte.itens.map((item) => (item.id === id ? trocar(item) : item)),
+        },
+      };
+    });
+  }
+
+  function alterarItem(alvo: Oferta, mudanca: Partial<Oferta>) {
+    if (!alvo.id) return;
+    const custoPorCodigo = itemEmRevisao?.id === alvo.id ? itemEmRevisao.custoPorCodigo : {};
+    trocarItemDaSexta(alvo.id, (item) => aplicarRevisaoNoItem(item, mudanca, custoPorCodigo));
+  }
+
+  function renomearItem(alvo: Oferta, digitado: string): boolean {
+    const renomeado = renomearOferta(alvo, digitado);
+    if (!renomeado || !alvo.id) {
+      toast.error("O nome da oferta não pode ficar vazio.");
+      return false;
+    }
+    trocarItemDaSexta(alvo.id, (item) => {
+      const salvo = renomearOferta(item, digitado);
+      return salvo ? { ...salvo, id: item.id } : item;
+    });
+    setItemEmRevisao((aberto) =>
+      aberto && aberto.id === alvo.id ? { ...renomeado, id: aberto.id } : aberto,
+    );
+    return true;
+  }
+
+  /** "Custo conferido" do modal: a mesma conferência da linha, pelo preço da campanha. */
+  function conferirCustoDoItem(alvo: Oferta) {
+    const linha = linhas.find((candidata) => candidata.item.id === alvo.id);
+    if (!linha) return;
+    conferirCusto(linha);
+    setItemEmRevisao((aberto) =>
+      aberto && aberto.id === alvo.id
+        ? { ...conferirCustoDaOferta(aberto), id: aberto.id }
+        : aberto,
+    );
+  }
+
+  /** Propriedades do modal de revisão de Ofertas (`DialogRevisaoOferta`). */
+  const revisao = {
+    modalVisualizacao: itemEmRevisao,
+    setModalVisualizacao: (oferta: Oferta | null) => void abrirRevisao(oferta),
+    ofertas: itens,
+    alterar: alterarItem,
+    renomear: renomearItem,
+    notaMinima: NOTA_MINIMA,
+    selecaoExpandida,
+    setSelecaoExpandida,
+    conferirCustoDaOferta: conferirCustoDoItem,
+    descricao:
+      "Conferência do item da sexta. Preço e preço Clube são os da campanha, quando já escolhida.",
+  };
+
   const campos = {
     carrossel: estado.carrossel,
     ativarEm: estado.ativarEm,
@@ -289,6 +394,9 @@ export function useReativacao(usuarioId: string) {
     usarPlanilhaDeOfertas,
     removerSexta,
     confirmarCodigoDoItem,
+    podeRevisarCodigos,
+    abrirRevisao: (item: ItemOfertaSexta) => void abrirRevisao(item),
+    revisao,
     itens,
     arquivos: estado.arquivos,
     linhas,

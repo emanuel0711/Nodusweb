@@ -133,7 +133,7 @@ test("rascunhos antigos com 'decisão manual salva' não mostram o rótulo antig
 
 test("botão do cabeçalho do modal tem texto, não só uma seta", async () => {
   const pagina = await readFile(
-    new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
+    new URL("../src/components/ofertas/DialogRevisaoOferta.tsx", import.meta.url),
     "utf8",
   );
   assert.doesNotMatch(pagina, /"decisão manual salva"/);

@@ -70,6 +70,22 @@ function itemComPrecoDaCampanha(
     : { ...semConferencia, precoClube };
 }
 
+/**
+ * O item como aparece no modal de revisão: com o preço da campanha (o que vai
+ * para o Clube) e a conferência de custo desta aba, quando a linha tem preço
+ * válido; senão, como veio da planilha de sexta.
+ */
+export function itemParaRevisao(
+  linha: LinhaReativacao,
+  decisoes: DecisoesReativacao,
+): ItemOfertaSexta {
+  if (!linha.preco?.valido) return linha.item;
+  return {
+    ...itemComPrecoDaCampanha(linha.item, linha.preco.precoClube, decisoes),
+    preco: linha.preco.precoNormal,
+  };
+}
+
 type BaseLinha = Pick<
   LinhaReativacao,
   "item" | "repetidos" | "candidatos" | "quaseCandidatos" | "tratado" | "codigoComDuvida"
