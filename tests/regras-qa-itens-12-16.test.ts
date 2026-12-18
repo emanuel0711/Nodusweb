@@ -301,7 +301,7 @@ test("custo: a conferência é gravada na lista mesmo quando o modal guarda uma 
 test("custo: o botão confere pelo id da oferta do modal, não pela posição", async () => {
   const { readFile } = await import("node:fs/promises");
   const pagina = await readFile(
-    new URL("../src/routes/_authenticated/ofertas.tsx", import.meta.url),
+    new URL("../src/components/ofertas/DialogRevisaoOferta.tsx", import.meta.url),
     "utf8",
   );
   assert.match(

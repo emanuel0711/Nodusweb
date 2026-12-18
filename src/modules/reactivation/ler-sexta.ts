@@ -13,8 +13,12 @@
  * (`codigoComDuvida`), em vez de ir para o Clube sem ninguém conferir.
  */
 import type { Produto } from "@/modules/catalogo/catalogo";
+import { aplicarEscolhaManual } from "@/modules/ofertas/decisoes-manuais";
 import {
+  cruzarLinhaComAgrupamento,
+  cruzarOferta,
   garantirIds,
+  mudancaComRevisao,
   processarLinhasOfertasEmLotes,
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
@@ -47,6 +51,79 @@ export function compactarItemSexta(oferta: Oferta & { id: string }): ItemOfertaS
     ...compacta
   } = oferta;
   return compacta;
+}
+
+/**
+ * Refaz, para o modal de revisão de Ofertas, os mapas que `compactarItemSexta`
+ * tira do estado salvo: códigos compatíveis com as decisões do cruzamento,
+ * nomes, imagens e custos por código. Usa o mesmo cruzamento da importação
+ * (linha agrupada pela linha original, as demais pelo nome do item), como a
+ * aba Ofertas faz ao reabrir o rascunho. Códigos, nome, preços e revisões do
+ * item não mudam; uma escolha manual de códigos continua marcada na lista.
+ */
+export function itemComMapasDoCatalogo(
+  item: ItemOfertaSexta,
+  catalogo: Produto[],
+): ItemOfertaSexta {
+  const linha = {
+    PRODUTO: item.nomeOriginal ?? item.nome,
+    OFERTA: item.preco,
+    CLUBE: item.precoClube,
+    LIMITE: item.limiteBruto,
+  };
+  const refeita =
+    item.modoAgrupamento === "grouped" && item.origemId && item.nomeOriginal
+      ? cruzarLinhaComAgrupamento(
+          linha,
+          catalogo,
+          item.origemId,
+          "grouped",
+          item.nomeOriginal,
+          item.fardoManual,
+        )[0]
+      : cruzarOferta(
+          { ...linha, PRODUTO: item.nome },
+          catalogo,
+          item.nome,
+          item.excecoes,
+          item.fardoManual,
+        );
+  if (!refeita) return item;
+  const decisoesPorCodigo = refeita.decisoesPorCodigo
+    ? item.codigosEditados
+      ? aplicarEscolhaManual(refeita.decisoesPorCodigo, item.codigos)
+      : refeita.decisoesPorCodigo
+    : undefined;
+  return {
+    ...item,
+    nomesPorCodigo: { ...refeita.nomesPorCodigo, ...item.nomesPorCodigo },
+    imagemPorCodigo: { ...refeita.imagemPorCodigo, ...item.imagemPorCodigo },
+    custoPorCodigo: { ...refeita.custoPorCodigo, ...item.custoPorCodigo },
+    ...(decisoesPorCodigo ? { decisoesPorCodigo } : {}),
+  };
+}
+
+/**
+ * Aplica ao item salvo uma edição feita no modal de revisão (códigos, nome,
+ * confirmação). Mesma regra da aba Ofertas (`mudancaComRevisao`): mudar
+ * códigos já confirmados devolve o item para revisão. Os custos por código
+ * do item aberto vão junto, para o aviso de custo valer também para um código
+ * marcado que não estava entre os candidatos da importação. O resultado é
+ * compactado de novo para o estado salvo.
+ */
+export function aplicarRevisaoNoItem(
+  atual: ItemOfertaSexta,
+  mudancaPedida: Partial<Oferta>,
+  custoPorCodigo: Oferta["custoPorCodigo"],
+): ItemOfertaSexta {
+  const mudanca = mudancaComRevisao(atual, mudancaPedida);
+  return compactarItemSexta({
+    ...atual,
+    ...mudanca,
+    ...(Object.hasOwn(mudanca, "codigos") ? { codigosEditados: true } : {}),
+    custoPorCodigo: { ...atual.custoPorCodigo, ...custoPorCodigo },
+    id: atual.id,
+  });
 }
 
 /** Linhas já resolvidas -> itens da sexta cruzados com o catálogo. */

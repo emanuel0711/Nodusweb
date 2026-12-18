@@ -153,3 +153,49 @@ test("planilha da sexta enviada direto na aba, sem passar por Ofertas", async ({
   await expect(page.getByTestId("reativacao-sexta")).toContainText("SEXTA E SABADO.xlsx");
   await expect(linha(page, "ARROZ ALFA 5KG")).toHaveAttribute("data-status", "ambiguo");
 });
+
+test("sexta enviada direto: escolhe os códigos no mesmo modal da aba Ofertas", async ({ page }) => {
+  await page.goto("/reativacao");
+  await page.getByTestId("reativacao-sexta-arquivo").setInputFiles({
+    name: "SEXTA E SABADO.xlsx",
+    mimeType: "application/octet-stream",
+    buffer: planilhaDeOfertas(OFERTAS),
+  });
+  await carregarCampanhas(page);
+
+  // FEIJAO BETA 1KG bate com carioca e preto, nenhum marcado sozinho.
+  const feijao = linha(page, "FEIJAO BETA 1KG");
+  await expect(feijao).toHaveAttribute("data-status", "sem_codigo");
+  await feijao.getByRole("button", { name: "Revisar códigos" }).click();
+
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("Conferência do item da sexta");
+  // Preço Clube da campanha (CLUBE A), não o da sexta.
+  await expect(modal).toContainText("8.49");
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await expect(modal.getByText("FEIJAO BETA CARIOCA 1KG")).toBeVisible();
+  await expect(modal.getByText("FEIJAO BETA PRETO 1KG")).toBeVisible();
+  await modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ }).check();
+  await modal.getByRole("button", { name: "Confirmar códigos" }).click();
+  await expect(modal.getByRole("button", { name: "Códigos confirmados" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await expect(feijao).toHaveAttribute("data-status", "pronto");
+
+  // A escolha fica salva e volta marcada ao reabrir, depois de recarregar.
+  await page.reload();
+  await expect(feijao).toHaveAttribute("data-status", "pronto");
+  await feijao.getByRole("button", { name: "Revisar códigos" }).click();
+  await modal.getByRole("button", { name: "Ver códigos compatíveis" }).click();
+  await expect(modal.getByRole("checkbox", { name: /FEIJAO BETA CARIOCA 1KG/ })).toBeChecked();
+  await expect(modal.getByRole("checkbox", { name: /FEIJAO BETA PRETO 1KG/ })).not.toBeChecked();
+});
+
+test("sexta vinda da aba Ofertas: a revisão de códigos fica na aba Ofertas", async ({ page }) => {
+  await enviarPlanilha(page);
+  await abrirReativacao(page);
+  await page.getByRole("button", { name: "Usar a da aba Ofertas (3)" }).click();
+  await carregarCampanhas(page);
+  await expect(linha(page, "FEIJAO BETA 1KG")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Revisar códigos" })).toHaveCount(0);
+});

@@ -34,7 +34,8 @@ Tudo é determinístico, sem IA e sem banco: as planilhas ficam no navegador (`n
 ## Planilha de sexta enviada aqui
 
 - Mesmo caminho da importação de Ofertas: `lerMatrizPlanilha` -> detecção de layout (com os layouts lembrados) -> títulos de seção -> `processarLinhasOfertasEmLotes` com o catálogo inteiro. Layout que pede mapeamento não é adivinhado: a planilha fica não lida, com o motivo.
-- Esta aba não tem a revisão de códigos de Ofertas. Código com dúvida (mesmo critério do filtro "Com dúvida" de Ofertas) fica "Sem código" até "Confirmar código"; a confirmação vale só para aqueles códigos.
+- Código com dúvida (mesmo critério do filtro "Com dúvida" de Ofertas) fica "Sem código" até "Confirmar código"; a confirmação vale só para aqueles códigos.
+- "Revisar códigos" abre o mesmo modal da aba Ofertas (`DialogRevisaoOferta`): marcar e confirmar códigos, nome, imagem e custo. Os códigos compatíveis são refeitos com o catálogo ao abrir (`itemComMapasDoCatalogo`), porque o estado salvo não os guarda; a edição volta ao item salvo por `aplicarRevisaoNoItem` (mesma regra de Ofertas: códigos confirmados que mudam voltam para revisão). Com a fonte "aba Ofertas", a revisão continua sendo feita lá. A memória de códigos de Ofertas não é gravada daqui.
 - Trocar a planilha de sexta limpa as decisões: elas são do item da planilha anterior.
 - Estado salvo na versão 2 (`fonteSexta`). A versão 1 (sempre a aba Ofertas) é convertida mantendo lote e decisões.
 
