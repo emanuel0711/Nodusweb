@@ -39,7 +39,7 @@ As regras só valem para bebidas (refrigerante, cerveja, água, suco, energétic
 
 Um limite em fardos ("2 fardos", "1 cx") vira unidades conforme o fardo:
 
-- **Fardo aberto** (o catálogo só tem a unidade avulsa): Refri 2L = 8, Refri 3L = 6, Refri 1,5L = 6, Refri 200ml = 12, Lata (269/350/473ml) = 12, Powerade = 6, Chopp 1L = 6, energético 473ml = 6, cerveja 473ml = 12, água 500ml = 12, demais = 12.
+- **Fardo aberto** (o catálogo só tem a unidade avulsa): Refri 2L = 8, Refri 3L = 6, Refri 1,5L = 6, Refri 200ml = 12, Lata (269/350/473ml) = 12, Powerade = 6, Chopp 1L = 6, energético 473ml = 6, cerveja 330ml = 24, cerveja 473ml = 12, água 500ml = 12, demais = 12.
 - **Fardo fechado** (o catálogo cadastra o fardo inteiro, ex.: `CERV BRAHMA LT 350ML FD C/12`, `COCA COLA 350ML PACK C/6`): **1 fardo = 1 und**. O fardo não é dividido em latas e o limite não é multiplicado.
 
 Uma oferta de lata avulsa nunca recebe o código do fardo fechado. Uma oferta de fardo usa o fardo fechado com a mesma quantidade e, se ele não existir, a unidade avulsa. Vai para "Revisar separação" quando a quantidade citada difere do cadastro fechado ou do padrão, ou quando a oferta é avulsa e o catálogo só tem o fardo fechado.

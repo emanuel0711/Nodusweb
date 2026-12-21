@@ -20,6 +20,7 @@ export function extrairNumeroLimite(valor: unknown): number | null {
  * Multiplicador padrão de um fardo aberto, em unidades avulsas.
  *
  * - Powerade: 6
+ * - Cerveja 330ml (long neck): 24 (decisão de 2026-12-21, só para cerveja)
  * - Cerveja 473ml (latão): 12 (decisão do QA, só para cerveja: energético 473ml segue 6)
  * - Água 500ml: 12 (decisão do QA)
  * - Chopp 1L: 6
@@ -34,7 +35,9 @@ export function extrairNumeroLimite(valor: unknown): number | null {
 export function unidadesPorFardo(nome: string): number {
   const texto = normalizarTexto(nome);
   if (/\bpowerade\b/.test(texto)) return 6;
-  if (/\b(?:cerveja|cerv)\b/.test(texto) && /\b473\s?ml\b/.test(texto)) return 12;
+  const ehCerveja = /\b(?:cerveja|cerv)\b/.test(texto);
+  if (ehCerveja && /\b330\s?ml\b/.test(texto)) return 24;
+  if (ehCerveja && /\b473\s?ml\b/.test(texto)) return 12;
   if (/\bagua\b/.test(texto) && /\b500\s?ml\b/.test(texto)) return 12;
   if (/\b(?:chopp|chope)\b/.test(texto) && /\b1\s?l\b|\b1000\s?ml\b/.test(texto)) return 6;
   if (

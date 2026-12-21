@@ -37,6 +37,7 @@ const catalogo = [
   produto("9", "REFRIG COCA COLA 200ML"),
   produto("10", "CERV SKOL LT 269ML"),
   produto("11", "CERV HEINEKEN LT 350ML FD C/12"),
+  produto("12", "CERVEJA HEINEKEN 330ML LONG NECK"),
 ];
 
 const oferta = (nome: string, limite: string) =>
@@ -50,6 +51,10 @@ test("multiplicadores padrão de fardo por volume e produto", () => {
     ["REFRIG COCA COLA 200ML", 12],
     ["CERV BRAHMA LATA 350ML", 12],
     ["CERV SKOL LT 269ML", 12],
+    ["CERVEJA HEINEKEN 330ML LONG NECK", 24],
+    ["CERV CORONA 330 ML EXTRA", 24],
+    ["CERVEJA HEINEKEN LATA 473ML", 12],
+    ["REFRIG SCHWEPPES TONICA LATA 330ML", 12],
     ["REFRIG COCA COLA LATA 350ML", 12],
     ["ISOTONICO POWERADE LIMAO 500ML", 6],
     ["CHOPP BRAHMA CLARO 1L", 6],
@@ -64,6 +69,7 @@ test("limite em fardos é convertido pelo multiplicador do fardo aberto", () => 
     ["COCA COLA 200ML", "1 fardo", 12],
     ["COCA COLA LATA 350ML", "1 fardo", 12],
     ["SKOL LATA 269ML", "2 fardos", 24],
+    ["CERVEJA HEINEKEN 330ML LONG NECK", "2 fardos", 48],
     ["POWERADE LIMAO 500ML", "1 fardo", 6],
     ["CHOPP BRAHMA 1L", "3 fardos", 18],
   ];
