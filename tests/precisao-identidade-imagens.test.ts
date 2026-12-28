@@ -82,7 +82,8 @@ test("Red Horse não pode ser aprovado como Red Bull apesar do score antigo", ()
   const caso = matriz.items.find((item) => item.id === "marca-red-horse-red-bull");
   assert.ok(caso);
   const candidato = pontuar(caso);
-  assert.equal(candidato.score, 66);
+  // Score histórico 66; marca e medida diferentes agora limitam a nota a 49.
+  assert.equal(candidato.score, 49);
   assert.equal(candidato.identidade?.estado, "CONTRADICTORY");
   assert.deepEqual(candidato.identidade?.conflitos.sort(), ["marca", "medida"]);
   assert.equal(candidatoElegivelAprovacaoAutomatica(candidato, 50), false);
@@ -94,7 +95,14 @@ test("todos os conflitos auditados ficam inelegíveis para aprovação automáti
 
   for (const caso of incompatíveis) {
     const candidato = pontuar(caso);
-    assert.ok(candidato.score >= 50, `o score histórico mudou em ${caso.id}`);
+    // Marca ou medida diferente limita a nota a 49; os demais conflitos
+    // (variante, embalagem, multipack) mantêm o score histórico e dependem só
+    // da identidade para não aprovar sozinhos.
+    const limitaNota = candidato.identidade?.conflitos.some(
+      (dimensao) => dimensao === "marca" || dimensao === "medida",
+    );
+    if (limitaNota) assert.ok(candidato.score <= 49, `nota sem teto em ${caso.id}`);
+    else assert.ok(candidato.score >= 50, `o score histórico mudou em ${caso.id}`);
     assert.equal(candidato.identidade?.estado, "CONTRADICTORY", caso.id);
     assert.equal(candidatoElegivelAprovacaoAutomatica(candidato, 50), false, caso.id);
   }
@@ -235,7 +243,8 @@ test("fonte confiável e qualidade alta não vencem conflito de identidade", () 
     "ENERGETICO RED HORSE 2L",
     "industrializado",
   );
-  assert.ok(candidato.score >= 50);
+  // Fonte e qualidade máximas não tiram a nota do teto de marca/medida diferente.
+  assert.equal(candidato.score, 49);
   assert.equal(candidato.identidade?.estado, "CONTRADICTORY");
   assert.equal(candidatoElegivelAprovacaoAutomatica(candidato, 50), false);
 });
