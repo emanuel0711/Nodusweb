@@ -12,6 +12,17 @@ test("loading compartilhado comunica o estado para leitores de tela", async () =
   assert.match(componente, /aria-busy="true"/);
 });
 
+test("tela inteira usa a carga líquida e os demais loadings mantêm o spinner", async () => {
+  const componente = await ler("src/components/LoadingState.tsx");
+
+  assert.match(componente, /telaCheia \? \(\s*<LiquidLoader \/>\s*\) : \([\s\S]*?<Loader2/);
+  assert.match(componente, /function PageLoading[\s\S]*?<EstadoDeCarga telaCheia/);
+  assert.match(
+    componente,
+    /function LoadingState\([^)]*\) \{\s*return <EstadoDeCarga \{\.\.\.props\} \/>/,
+  );
+});
+
 test("sessão tem loading antes de exibir o login ou páginas protegidas", async () => {
   const [inicio, autenticacao, protegida] = await Promise.all([
     ler("src/routes/index.tsx"),

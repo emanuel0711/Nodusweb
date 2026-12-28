@@ -1,0 +1,55 @@
+.liquid-loader {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 27%;
+  background: var(--primary-soft);
+}
+
+/* O repouso já é o estado pronto (meio cheio): vale para o primeiro quadro e sem animação. */
+.liquid-loader__nivel {
+  position: absolute;
+  inset: 46% 0 auto;
+  height: 100%;
+  animation: liquid-loader-nivel 2.8s ease-in-out infinite alternate;
+}
+
+.liquid-loader__onda {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  fill: var(--primary);
+  animation: liquid-loader-onda 2.4s linear infinite;
+}
+
+.liquid-loader__onda--fundo {
+  top: -2px;
+  opacity: 0.4;
+  animation-duration: 3.6s;
+  animation-direction: reverse;
+}
+
+@keyframes liquid-loader-onda {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes liquid-loader-nivel {
+  to {
+    transform: translateY(-12%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-loader__nivel,
+  .liquid-loader__onda {
+    animation: none;
+  }
+}
