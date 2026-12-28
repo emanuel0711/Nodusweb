@@ -13,7 +13,7 @@ import {
   History,
   RotateCcw,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import "@/app-overrides.css";
@@ -61,7 +61,11 @@ export function AppShell({
 }) {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const [saindo, setSaindo] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
+  // public/tema-inicial.js já aplicou a preferência no <html>. Ler o DOM aqui é
+  // seguro: a área autenticada não é renderizada no servidor (`ssr: false`).
+  const [darkMode, setDarkMode] = useState(() =>
+    document.documentElement.classList.contains("dark"),
+  );
   const [showProfile, setShowProfile] = useState(false);
   const userEmail = user.email ?? "";
   const userName = String(
@@ -71,18 +75,19 @@ export function AppShell({
       "Usuário",
   );
 
-  useEffect(() => {
-    // public/tema-inicial.js já aplicou a preferência antes da primeira pintura.
-    setDarkMode(document.documentElement.classList.contains("dark"));
-  }, []);
-
   function alternarTema() {
-    setDarkMode((atual) => {
-      const novo = !atual;
-      document.documentElement.classList.toggle("dark", novo);
-      localStorage.setItem(THEME_STORAGE_KEY, novo ? "dark" : "light");
-      return novo;
-    });
+    const escuro = !darkMode;
+    document.documentElement.classList.toggle("dark", escuro);
+    setDarkMode(escuro);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, escuro ? "dark" : "light");
+    } catch (erro) {
+      // Armazenamento cheio ou bloqueado: o tema vale só nesta aba, e a pessoa é avisada.
+      console.warn("[Tema] Não foi possível salvar a preferência:", erro);
+      toast.warning("Não foi possível salvar o tema neste navegador.", {
+        id: "tema-nao-salvo",
+      });
+    }
   }
 
   async function handleSignOut() {
