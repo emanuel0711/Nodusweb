@@ -70,6 +70,7 @@ body {
 .auth-form-panel .text-muted-foreground {
   color: var(--auth-panel-muted) !important;
 }
+.auth-form-panel input[type="text"],
 .auth-form-panel input[type="email"],
 .auth-form-panel input[type="password"] {
   border: 1px solid var(--auth-control-border) !important;

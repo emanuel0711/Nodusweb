@@ -1,4 +1,4 @@
-import { Link, useRouteContext } from "@tanstack/react-router";
+import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   LayoutDashboard,
@@ -12,10 +12,12 @@ import {
   X,
   History,
   RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { ROTA_CONFIGURAR_MFA } from "@/shared/mfa";
 import "@/app-overrides.css";
 
 const NAV = [
@@ -60,6 +62,7 @@ export function AppShell({
   ajustarAJanela?: boolean;
 }) {
   const { user } = useRouteContext({ from: "/_authenticated" });
+  const navigate = useNavigate();
   const [saindo, setSaindo] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -265,6 +268,20 @@ export function AppShell({
               <div className="app-profile-placeholder">
                 A área de empresa está preparada para receber os dados da organização quando essa
                 informação fizer parte do cadastro.
+              </div>
+            </div>
+
+            <div className="app-profile-section">
+              <span className="app-profile-section__label">Segurança</span>
+              <div className="app-profile-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void navigate({ href: ROTA_CONFIGURAR_MFA })}
+                >
+                  <ShieldCheck className="size-4" />
+                  Verificação em duas etapas
+                </Button>
               </div>
             </div>
 
