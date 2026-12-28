@@ -85,18 +85,18 @@ test("importação do catálogo lê Qtd. como estoque e registra a data da carga
   const atualizadoEm = "2026-09-08T12:34:56.000Z";
   const item = linhaParaProduto(
     {
-      "Cód. Interno": "67506",
+      "Cód. Interno": "10001",
       Código: "7898064990046",
       Descrição: "CARVAO IVOTI 4KG",
       "Un.": "UN",
-      "Qtd.": "16",
-      "Custo Merc. Compra": "R$ 16,00",
+      "Qtd.": "20",
+      "Custo Merc. Compra": "R$ 10,00",
     },
     "CARVAO",
     atualizadoEm,
   );
 
-  assert.equal(item?.stock_quantity, 16);
+  assert.equal(item?.stock_quantity, 20);
   assert.equal(item?.stock_updated_at, atualizadoEm);
 });
 test("estoque zero também é importado e recebe data de atualização", () => {
@@ -126,9 +126,9 @@ test("preparação da carga remove duplicata e vincula somente na mesma categori
       Código: "7898064990046",
       Descrição: "CARVAO IVOTI 4KG ATUALIZADO",
       "Un.": "FD",
-      Preço: "25,90",
-      "Qtd.": "14",
-      Custo: "17,20",
+      Preço: "15,50",
+      "Qtd.": "30",
+      Custo: "11,25",
     },
     "CARVAO",
   )!;
@@ -153,9 +153,9 @@ test("preparação da carga remove duplicata e vincula somente na mesma categori
   assert.equal(preparados.itens[0]!.existing_id, existente.id);
   assert.equal(preparados.itens[0]!.description, "CARVAO IVOTI 4KG ATUALIZADO");
   assert.equal(preparados.itens[0]!.unit, "FD");
-  assert.equal(preparados.itens[0]!.unit_price, 25.9);
-  assert.equal(preparados.itens[0]!.cost, 17.2);
-  assert.equal(preparados.itens[0]!.stock_quantity, 14);
+  assert.equal(preparados.itens[0]!.unit_price, 15.5);
+  assert.equal(preparados.itens[0]!.cost, 11.25);
+  assert.equal(preparados.itens[0]!.stock_quantity, 30);
   assert.equal("image_status" in preparados.itens[0]!, false);
 });
 test("preparação reconhece correção de EAN pela descrição ou código promocional", () => {

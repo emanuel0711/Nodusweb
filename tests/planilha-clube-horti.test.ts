@@ -145,17 +145,17 @@ test("item 2: ALHO A GRANEL A CADA 100G acha ALHO KG e mantém o preço que já 
   assert.deepEqual(alho!.codigos, ["802"]);
   assert.equal(alho!.unidade, "Kg");
   assert.equal(alho!.limite, 5);
-  // 22,90 está mais perto dos R$ 38,99/kg do catálogo do que 229,00.
-  assert.equal(alho!.preco, 22.9);
-  assert.equal(alho!.precoClube, 19.9);
+  // 25,90 está mais perto dos R$ 41,50/kg do catálogo do que 259,00.
+  assert.equal(alho!.preco, 25.9);
+  assert.equal(alho!.precoClube, 21.9);
 });
 
-test("item 2: o mesmo alho com preço da fração (2,29 a cada 100g) vira R$ 22,90/kg", async () => {
+test("item 2: o mesmo alho com preço da fração (2,59 a cada 100g) vira R$ 25,90/kg", async () => {
   const [linhas, { produtos }] = await Promise.all([lerOfertas(), lerCatalogo()]);
-  const linha = { ...linhas[20]!, "PRECO NORMAL": 2.29, "PRECO PROMOCIONAL": 1.99 };
+  const linha = { ...linhas[20]!, "PRECO NORMAL": 2.59, "PRECO PROMOCIONAL": 2.19 };
   const [alho] = processarLinhasOfertas([linha], produtos);
-  assert.equal(alho!.preco, 22.9);
-  assert.equal(alho!.precoClube, 19.9);
+  assert.equal(alho!.preco, 25.9);
+  assert.equal(alho!.precoClube, 21.9);
 });
 
 test("item 3: milho sem preço promocional fica marcado e não pode ser exportado", async () => {
