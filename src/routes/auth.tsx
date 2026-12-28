@@ -1,12 +1,21 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isAuthSessionMissingError, type Factor } from "@supabase/supabase-js";
 import { ehRecuperacaoDeSenha, erroCallbackAuth } from "@/shared/callback-auth";
 import { criarFinalizadorLogin } from "@/shared/finalizar-login";
 import { MENSAGENS_ACESSO, motivoAcessoNegado } from "@/shared/acesso";
+import {
+  autenticadoresConfirmados,
+  mensagemErroMfa,
+  querConfigurarMfa,
+  situacaoMfa,
+} from "@/shared/mfa";
 import { z } from "zod";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { CodigoMfa } from "@/components/auth/CodigoMfa";
+import { ConfigurarMfa } from "@/components/auth/ConfigurarMfa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +40,7 @@ function getAuthErrorMessage(error: unknown) {
   if (!error) return "Não foi possível continuar";
   const value = error as { message?: string; code?: string; status?: number };
   const message = value.message || String(error);
+  if (value.code === "insufficient_aal") return mensagemErroMfa(error);
   if (/invalid login credentials/i.test(message)) return "E-mail ou senha incorretos";
   if (/email not confirmed/i.test(message)) return "Confirme seu e-mail antes de entrar";
   const erroSenha = mensagemErroSenha(message);
@@ -44,6 +54,10 @@ function getAuthErrorMessage(error: unknown) {
   return "Não foi possível continuar. Tente novamente.";
 }
 
+/** Etapa que substitui o formulário enquanto há uma sessão aberta. */
+type EtapaMfa =
+  { tipo: "codigo" | "configurar"; autenticadores: Factor[] } | { tipo: "falha" } | null;
+
 function AuthPage() {
   const navigate = useNavigate();
   const [verificandoSessao, setVerificandoSessao] = useState(true);
@@ -53,6 +67,8 @@ function AuthPage() {
   const [newPassword, setNewPassword] = useState("");
   const [forgotMode, setForgotMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [etapaMfa, setEtapaMfa] = useState<EtapaMfa>(null);
+  const conferirSessao = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +76,7 @@ function AuthPage() {
     const motivoRecusa = motivoAcessoNegado(window.location.search);
     let recuperando =
       !erroCallback && ehRecuperacaoDeSenha(window.location.search, window.location.hash);
+    let configurando = false;
     const timers = new Set<ReturnType<typeof setTimeout>>();
 
     if (motivoRecusa) {
@@ -68,13 +85,57 @@ function AuthPage() {
     }
 
     const finalizador = criarFinalizadorLogin(async (usuarioId, vigente) => {
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      if (!vigente() || recuperando || data.session?.user.id !== usuarioId) return;
+      // Consulta o Supabase: a lista de autenticadores guardada na sessão pode
+      // ser antiga e divergir da rota protegida, que mandaria de volta para cá.
+      const { data, error } = await supabase.auth.getUser();
+      if (!vigente()) return;
+      if (error) {
+        setEtapaMfa(isAuthSessionMissingError(error) ? null : { tipo: "falha" });
+        return;
+      }
+      if (data.user.id !== usuarioId) return;
+      const situacao = await situacaoMfa(data.user, supabase.auth.mfa);
+      if (!vigente()) return;
+      if (situacao === "indisponivel") {
+        setEtapaMfa({ tipo: "falha" });
+        return;
+      }
+      const autenticadores = autenticadoresConfirmados(data.user);
+      if (situacao === "exigido") {
+        setEtapaMfa({ tipo: "codigo", autenticadores });
+        return;
+      }
+      if (recuperando) {
+        setEtapaMfa(null);
+        return;
+      }
+      if (querConfigurarMfa(window.location.search)) {
+        configurando = true;
+        setEtapaMfa({ tipo: "configurar", autenticadores });
+        return;
+      }
       window.history.replaceState({}, document.title, window.location.pathname);
       // A rota protegida confere se a conta está autorizada antes de mostrar qualquer dado.
       await navigate({ to: "/painel", replace: true });
     });
+
+    conferirSessao.current = () => {
+      setVerificandoSessao(true);
+      configurando = false;
+      finalizador.invalidar();
+      void (async () => {
+        try {
+          const { data, error } = await supabase.auth.getSession();
+          if (error) throw error;
+          if (data.session) await finalizador.finalizar(data.session.user.id);
+          else if (active) setEtapaMfa(null);
+        } catch (error) {
+          if (active) toast.error(getAuthErrorMessage(error));
+        } finally {
+          if (active) setVerificandoSessao(false);
+        }
+      })();
+    };
 
     const verificarSessao = async () => {
       try {
@@ -99,7 +160,6 @@ function AuthPage() {
         }
 
         if (active && session && !motivoRecusa) {
-          if (isRecovery) return;
           await finalizador.finalizar(session.user.id);
         }
       } catch (error) {
@@ -115,28 +175,53 @@ function AuthPage() {
 
     void verificarSessao();
 
+    // Não chamar APIs Supabase dentro do lock do evento de autenticação.
+    const agendar = (acao: () => void) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        acao();
+      }, 0);
+      timers.add(timer);
+    };
+    const agendarFinalizacao = (usuarioId: string) =>
+      agendar(() => {
+        void finalizador.finalizar(usuarioId).catch((error: unknown) => {
+          if (active) toast.error(getAuthErrorMessage(error));
+        });
+      });
+
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         finalizador.invalidar();
+        if (recuperando) {
+          // Sem sessão não há como trocar a senha: volta ao login.
+          window.history.replaceState({}, document.title, window.location.pathname);
+          recuperando = false;
+          setRecoveryMode(false);
+          setNewPassword("");
+        }
+        configurando = false;
+        setEtapaMfa(null);
         return;
       }
       if (event === "PASSWORD_RECOVERY") {
+        // Descarta uma entrada no painel já em andamento.
+        if (!recuperando) finalizador.invalidar();
         recuperando = true;
         setRecoveryMode(true);
         setForgotMode(false);
+        if (session) agendarFinalizacao(session.user.id);
+        return;
+      }
+      if (event === "MFA_CHALLENGE_VERIFIED") {
+        // A tela de configuração trata o próprio código.
+        if (!configurando) agendar(() => conferirSessao.current());
         return;
       }
       if (session && active && !erroCallback && event === "SIGNED_IN") {
         const isRecovery = ehRecuperacaoDeSenha(window.location.search, window.location.hash);
         if (isRecovery) return;
-        // Não chamar APIs Supabase dentro do lock do evento de autenticação.
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          void finalizador.finalizar(session.user.id).catch((error: unknown) => {
-            if (active) toast.error(getAuthErrorMessage(error));
-          });
-        }, 0);
-        timers.add(timer);
+        agendarFinalizacao(session.user.id);
       }
     });
 
@@ -164,6 +249,15 @@ function AuthPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function sairDaConta() {
+    // Só esta sessão: cancelar o código não derruba os outros aparelhos. A
+    // volta ao login acontece no evento SIGNED_OUT, que chega mesmo quando o
+    // servidor não responde, porque o Supabase apaga a sessão local.
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) toast.error(getAuthErrorMessage(error));
+    else setPassword("");
   }
 
   async function enviarRecuperacao() {
@@ -249,7 +343,39 @@ function AuthPage() {
               </span>
             </div>
 
-            {recoveryMode ? (
+            {etapaMfa?.tipo === "codigo" ? (
+              <CodigoMfa
+                autenticadores={etapaMfa.autenticadores}
+                recuperandoSenha={recoveryMode}
+                aoCancelar={sairDaConta}
+              />
+            ) : etapaMfa?.tipo === "configurar" ? (
+              <ConfigurarMfa
+                autenticadores={etapaMfa.autenticadores}
+                aoMudar={() => conferirSessao.current()}
+                aoVoltar={() => void navigate({ to: "/painel" })}
+              />
+            ) : etapaMfa?.tipo === "falha" ? (
+              <div className="space-y-6" role="alert">
+                <div>
+                  <h2 className="font-serif text-4xl tracking-tight">Não deu para verificar.</h2>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    Não foi possível confirmar a segurança da sua sessão. Verifique sua conexão e
+                    tente novamente.
+                  </p>
+                </div>
+                <Button className="h-11 w-full rounded-xl" onClick={() => conferirSessao.current()}>
+                  Tentar novamente
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-11 w-full rounded-xl"
+                  onClick={() => void sairDaConta()}
+                >
+                  Sair
+                </Button>
+              </div>
+            ) : recoveryMode ? (
               <div className="space-y-6">
                 <div>
                   <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">

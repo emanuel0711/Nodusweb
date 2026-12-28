@@ -39,6 +39,14 @@ export const supabase = {
     },
     signOut: async () => { estado().saidas++; return { error: null }; },
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    mfa: {
+      getAuthenticatorAssuranceLevel: async () => {
+        const currentLevel = estado().nivel;
+        return currentLevel
+          ? { data: { currentLevel }, error: null }
+          : { data: null, error: { message: "x" } };
+      },
+    },
   },
 };`;
 registerHooks({
@@ -53,12 +61,15 @@ registerHooks({
   },
 });
 
+type UsuarioFalso = { id: string; factors?: { factor_type: string; status: string }[] };
 type EstadoSupabase = {
+  /** `aal` da sessão; `null` simula falha ao ler o nível. */
+  nivel: string | null;
   rpcs: string[];
   saidas: number;
   validacoes: number;
   rpc: () => Promise<{ data: unknown; error: unknown }>;
-  getUser: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>;
+  getUser: () => Promise<{ data: { user: UsuarioFalso | null }; error: unknown }>;
 };
 const global = globalThis as unknown as { __supabase: EstadoSupabase };
 
@@ -215,11 +226,12 @@ function queryClientFalso(): QueryClientFalso {
 }
 
 function prepararSupabase(
-  usuario: { id: string } | null,
+  usuario: UsuarioFalso | null,
   rpc: EstadoSupabase["rpc"] = async () => ({ data: true, error: null }),
 ) {
   esquecerAcessoAprovado();
   global.__supabase = {
+    nivel: "aal1",
     rpcs: [],
     saidas: 0,
     validacoes: 0,
@@ -338,6 +350,43 @@ test("sair da conta ou trocar de conta apaga a aprovação lembrada", async () =
   const rota = await ler("src/routes/_authenticated/route.tsx");
   const encerrar = rota.slice(rota.indexOf("const encerrar = () =>"));
   assert.match(encerrar.slice(0, encerrar.indexOf("};")), /esquecerAcessoAprovado\(\)/);
+});
+
+const COM_AUTENTICADOR = {
+  id: "dono",
+  factors: [{ factor_type: "totp", status: "verified" }],
+};
+
+test("segundo fator: sessão só com a senha volta ao login sem sair nem consultar a lista", async () => {
+  for (const nivel of ["aal1", null]) {
+    prepararSupabase(COM_AUTENTICADOR);
+    global.__supabase.nivel = nivel;
+    // Nem a aprovação lembrada dispensa o código.
+    lembrarAcessoAprovado("dono");
+    await assert.rejects(
+      RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } }),
+      (r: { options?: { to?: string; href?: string } }) => r.options?.to === "/auth",
+    );
+    assert.deepEqual(global.__supabase.rpcs, []);
+    assert.equal(global.__supabase.saidas, 0);
+    assert.equal(acessoAprovadoRecente("dono"), false);
+  }
+});
+
+test("segundo fator: sessão com o código entra", async () => {
+  prepararSupabase(COM_AUTENTICADOR);
+  global.__supabase.nivel = "aal2";
+  const contexto = (await RotaProtegida.options.beforeLoad({
+    context: { queryClient: queryClientFalso() },
+  })) as { user: { id: string } };
+  assert.equal(contexto.user.id, "dono");
+});
+
+test("segundo fator: conta sem autenticador confirmado não depende do nível da sessão", async () => {
+  prepararSupabase({ id: "dono", factors: [{ factor_type: "totp", status: "unverified" }] });
+  global.__supabase.nivel = null;
+  await RotaProtegida.options.beforeLoad({ context: { queryClient: queryClientFalso() } });
+  assert.deepEqual(global.__supabase.rpcs, ["nodus_usuario_autorizado"]);
 });
 
 // ---------------------------------------------------------------------------

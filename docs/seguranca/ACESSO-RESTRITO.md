@@ -116,7 +116,8 @@ rollback;
    (`TAMANHO_MINIMO_SENHA` em `src/shared/senha.ts`).
    _Leaked password protection_ só existe no plano Pro; o projeto fica no
    plano gratuito sem ela (decisão de 14/12/2026).
-5. Opcional: ligar MFA (TOTP) para a sua conta.
+5. Opcional: ativar a verificação em duas etapas (TOTP) pelo perfil, no próprio
+   app. Veja [MFA.md](MFA.md).
 
 ## 4. Depois do merge (Vercel)
 

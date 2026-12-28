@@ -12,6 +12,7 @@ import {
   RPC_ACESSO,
   verificarAcesso,
 } from "@/shared/acesso";
+import { situacaoMfa } from "@/shared/mfa";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -21,7 +22,12 @@ export const Route = createFileRoute("/_authenticated")({
     // conta, a sessão local basta e a página abre sem esperar a rede.
     const { data: local } = await supabase.auth.getSession();
     const usuarioLocal = local.session?.user;
-    if (usuarioLocal && acessoAprovadoRecente(usuarioLocal.id)) return { user: usuarioLocal };
+    if (
+      usuarioLocal &&
+      acessoAprovadoRecente(usuarioLocal.id) &&
+      (await situacaoMfa(usuarioLocal, supabase.auth.mfa)) === "dispensado"
+    )
+      return { user: usuarioLocal };
     esquecerAcessoAprovado();
     const { data, error } = await supabase.auth.getUser();
     if (definirUsuarioDoCatalogo(data.user?.id ?? null)) {
@@ -29,6 +35,11 @@ export const Route = createFileRoute("/_authenticated")({
       context.queryClient.clear();
     }
     if (error || !data.user) throw redirect({ to: "/auth" });
+    // Sessão só com a senha, em conta com autenticador: o login pede o código
+    // (ou mostra a falha, com nova tentativa). Vem antes da lista de acesso
+    // para que a falta do código nunca vire "acesso negado".
+    if ((await situacaoMfa(data.user, supabase.auth.mfa)) !== "dispensado")
+      throw redirect({ to: "/auth", replace: true });
     // Sessão válida não basta: a conta precisa estar na lista de acesso do banco.
     const acesso = await verificarAcesso(() => supabase.rpc(RPC_ACESSO));
     if (acesso === "indisponivel") throw new Error(MENSAGENS_ACESSO.indisponivel);

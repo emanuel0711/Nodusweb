@@ -35,7 +35,45 @@ export function criarBancoFalso(): BancoFalso {
   return { rascunho: null, memorias: new Map() };
 }
 
+type NivelSessao = "aal1" | "aal2";
+
+export interface FatorFalso {
+  id: string;
+  friendly_name: string;
+  factor_type: "totp";
+  status: "verified" | "unverified";
+  created_at: string;
+  updated_at: string;
+}
+
+/** Conta do Supabase Auth: autenticadores e o que o app pediu. */
+export interface ContaFalsa {
+  fatores: FatorFalso[];
+  /** Senhas novas aceitas em `updateUser`. */
+  senhasNovas: string[];
+  /** Quantas vezes o app consultou a lista de acesso. */
+  consultasAcesso: number;
+  /** Simula o Auth fora do ar ao ler o usuário. */
+  foraDoAr: boolean;
+}
+
+/** Único código aceito pelo autenticador falso. */
+export const CODIGO_CERTO = "123456";
+export const SEGREDO_FALSO = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+export function fatorFalso(nome: string, status: FatorFalso["status"] = "verified"): FatorFalso {
+  return {
+    id: crypto.randomUUID(),
+    friendly_name: nome,
+    factor_type: "totp",
+    status,
+    created_at: "2026-12-01T12:00:00Z",
+    updated_at: "2026-12-01T12:00:00Z",
+  };
+}
+
 export interface SupabaseFalso {
+  conta: ContaFalsa;
   /** Rascunho e memórias na conta. */
   banco: BancoFalso;
   /** Linhas inseridas em `offer_runs` (histórico de planilhas processadas). */
@@ -67,15 +105,32 @@ const usuario = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-function sessao() {
+/** Token no formato JWT: o app lê o nível da sessão (`aal`) de dentro dele. */
+export function tokenFalso(nivel: NivelSessao): string {
+  const parte = (dados: object) => Buffer.from(JSON.stringify(dados)).toString("base64url");
+  const agora = Math.floor(Date.now() / 1000);
+  return [
+    parte({ alg: "HS256", typ: "JWT" }),
+    parte({ sub: USUARIO_ID, role: "authenticated", aal: nivel, iat: agora, exp: agora + 3600 }),
+    parte({ assinatura: "falsa" }),
+  ].join(".");
+}
+
+function nivelDoPedido(route: Route): NivelSessao {
+  const token = route.request().headers()["authorization"]?.replace("Bearer ", "") ?? "";
+  const corpo = Buffer.from(token.split(".")[1] ?? "", "base64url").toString();
+  return (JSON.parse(corpo) as { aal: NivelSessao }).aal;
+}
+
+function sessao(nivel: NivelSessao, fatores: FatorFalso[]) {
   const expira = Math.floor(Date.now() / 1000) + 3600;
   return {
-    access_token: "token-de-teste",
+    access_token: tokenFalso(nivel),
     refresh_token: "refresh-de-teste",
     token_type: "bearer",
     expires_in: 3600,
     expires_at: expira,
-    user: usuario,
+    user: { ...usuario, factors: fatores },
   };
 }
 
@@ -94,9 +149,22 @@ function json(route: Route, corpo: unknown, status = 200, cabecalhos: Record<str
 
 export async function prepararSupabaseFalso(
   page: Page,
-  { produtos, banco = criarBancoFalso() }: { produtos: ProdutoFalso[]; banco?: BancoFalso },
+  {
+    produtos,
+    banco = criarBancoFalso(),
+    fatores = [],
+    conectado = true,
+  }: {
+    produtos: ProdutoFalso[];
+    banco?: BancoFalso;
+    fatores?: FatorFalso[];
+    /** `false` começa na tela de login; `true`, com a sessão da senha já salva. */
+    conectado?: boolean;
+  },
 ): Promise<SupabaseFalso> {
+  const conta: ContaFalsa = { fatores, senhasNovas: [], consultasAcesso: 0, foraDoAr: false };
   const estado: SupabaseFalso = {
+    conta,
     banco,
     execucoes: [],
     escolhasDeCodigos: [],
@@ -118,10 +186,11 @@ export async function prepararSupabaseFalso(
   }));
 
   // Sessão já salva, como depois de um login.
-  await page.addInitScript(([chave, valor]) => window.localStorage.setItem(chave, valor), [
-    "sb-mock-auth-token",
-    JSON.stringify(sessao()),
-  ] as const);
+  if (conectado)
+    await page.addInitScript(([chave, valor]) => window.localStorage.setItem(chave, valor), [
+      "sb-mock-auth-token",
+      JSON.stringify(sessao("aal1", fatores)),
+    ] as const);
 
   await page.route(/^https:\/\/[^/]*supabase\.co\//, (route) => {
     const url = route.request().url();
@@ -137,10 +206,14 @@ export async function prepararSupabaseFalso(
     const metodo = pedido.method();
     if (metodo === "OPTIONS") return json(route, {});
 
-    if (caminho === "/auth/v1/user") return json(route, usuario);
-    if (caminho === "/auth/v1/token") return json(route, sessao());
+    if (caminho === "/auth/v1/user") return rotaUsuario(route, conta);
+    if (caminho === "/auth/v1/token") return json(route, sessao("aal1", conta.fatores));
+    if (caminho.startsWith("/auth/v1/factors")) return rotaFatores(route, caminho, conta);
     if (caminho === "/auth/v1/logout") return route.fulfill({ status: 204 });
-    if (caminho === "/rest/v1/rpc/nodus_usuario_autorizado") return json(route, true);
+    if (caminho === "/rest/v1/rpc/nodus_usuario_autorizado") {
+      conta.consultasAcesso++;
+      return json(route, true);
+    }
     if (caminho === "/rest/v1/rpc/save_offer_match_memory") {
       estado.escolhasDeCodigos.push(pedido.postDataJSON() as Record<string, unknown>);
       return json(route, new Date().toISOString());
@@ -212,6 +285,65 @@ export async function prepararSupabaseFalso(
   });
 
   return estado;
+}
+
+function erroAuth(route: Route, status: number, codigo: string) {
+  return json(route, { code: status, error_code: codigo, msg: codigo }, status);
+}
+
+const temFatorConfirmado = (conta: ContaFalsa) =>
+  conta.fatores.some((fator) => fator.status === "verified");
+
+/** `/user`: com autenticador confirmado, trocar a senha exige `aal2`, como no Supabase. */
+function rotaUsuario(route: Route, conta: ContaFalsa) {
+  if (conta.foraDoAr) return erroAuth(route, 500, "unexpected_failure");
+  if (route.request().method() === "PUT") {
+    if (temFatorConfirmado(conta) && nivelDoPedido(route) !== "aal2")
+      return erroAuth(route, 401, "insufficient_aal");
+    const { password } = route.request().postDataJSON() as { password: string };
+    conta.senhasNovas.push(password);
+  }
+  return json(route, { ...usuario, factors: conta.fatores });
+}
+
+/** `/factors`: cadastro, desafio, verificação e remoção de autenticadores. */
+function rotaFatores(route: Route, caminho: string, conta: ContaFalsa) {
+  const pedido = route.request();
+  const [, , , , id, acao] = caminho.split("/");
+  if (!id) {
+    const { friendly_name: nome } = pedido.postDataJSON() as { friendly_name: string };
+    if (conta.fatores.some((fator) => fator.friendly_name === nome))
+      return erroAuth(route, 422, "mfa_factor_name_conflict");
+    if (temFatorConfirmado(conta) && nivelDoPedido(route) !== "aal2")
+      return erroAuth(route, 403, "insufficient_aal");
+    const fator = fatorFalso(nome, "unverified");
+    conta.fatores = [...conta.fatores, fator];
+    return json(route, {
+      id: fator.id,
+      type: "totp",
+      friendly_name: nome,
+      totp: {
+        qr_code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><path d="M0 0h1v1H0zM2 0h1v1H2zM1 1h1v1H1zM0 2h1v1H0z"/></svg>`,
+        secret: SEGREDO_FALSO,
+        uri: `otpauth://totp/Nodus?secret=${SEGREDO_FALSO}`,
+      },
+    });
+  }
+  const fator = conta.fatores.find((item) => item.id === id);
+  if (!fator) return erroAuth(route, 404, "mfa_factor_not_found");
+  if (acao === "challenge")
+    return json(route, { id: crypto.randomUUID(), type: "totp", expires_at: 0 });
+  if (acao === "verify") {
+    const { code } = pedido.postDataJSON() as { code: string };
+    if (code !== CODIGO_CERTO) return erroAuth(route, 422, "mfa_verification_failed");
+    fator.status = "verified";
+    conta.fatores = conta.fatores.filter((item) => item.status === "verified");
+    return json(route, sessao("aal2", conta.fatores));
+  }
+  if (fator.status === "verified" && nivelDoPedido(route) !== "aal2")
+    return erroAuth(route, 422, "insufficient_aal");
+  conta.fatores = conta.fatores.filter((item) => item !== fator);
+  return json(route, { id });
 }
 
 function filtrosDe(url: URL): Record<string, string> {
