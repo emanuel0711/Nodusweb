@@ -1,3 +1,4 @@
+import { buscarComDnsConferido } from "./conexao-segura";
 import { baixarRespostaLimitada } from "./download-limitado";
 import { urlExternaPermitida } from "@/shared/url-externa";
 import type { MedidorBuscaImagem } from "./observabilidade-imagens";
@@ -121,8 +122,8 @@ export async function requisitarExterno(
         opcoes.maxBytes,
         opcoes.init,
         opcoes.medidor?.observarDownload(url, opcoes.fonte),
-        // SSRF: recusa destinos internos, inclusive após redirecionamento.
-        { validarUrl: urlExternaPermitida },
+        // SSRF: recusa destinos internos, inclusive após redirecionamento ou pelo DNS.
+        { validarUrl: urlExternaPermitida, buscar: buscarComDnsConferido },
       ),
     );
     if (!resposta || !statusTransitorio(resposta.status)) {

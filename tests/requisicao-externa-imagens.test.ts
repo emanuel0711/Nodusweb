@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test, { afterEach } from "node:test";
-import {
+
+// A rede é simulada em globalThis.fetch; a conexão real tem testes em seguranca-ssrf.test.ts.
+const conexaoMock =
+  "export const buscarComDnsConferido = (url, init) => globalThis.fetch(url, init);";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === "./conexao-segura"
+      ? { url: `data:text/javascript,${encodeURIComponent(conexaoMock)}`, shortCircuit: true }
+      : next(specifier, context),
+});
+
+const {
   comLimitePorHost,
   esperaAntesDaTentativa,
   MAX_POR_HOST,
   ocupacaoHost,
   requisitarExterno,
   statusTransitorio,
-} from "../src/modules/imagens/requisicao-externa";
+} = await import("../src/modules/imagens/requisicao-externa");
 
 const fetchOriginal = globalThis.fetch;
 afterEach(() => {

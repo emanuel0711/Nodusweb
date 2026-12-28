@@ -15,6 +15,9 @@ export function createServerFn() {
   };
   return builder;
 }`;
+// A rede é simulada em globalThis.fetch; a conexão real tem testes em seguranca-ssrf.test.ts.
+const conexaoMock =
+  "export const buscarComDnsConferido = (url, init) => globalThis.fetch(url, init);";
 registerHooks({
   resolve(specifier, context, next) {
     const source =
@@ -24,7 +27,9 @@ registerHooks({
           ? "export function getRequest() { return globalThis.__fabricantesRequest; }"
           : specifier === "@/integrations/supabase/auth-middleware"
             ? "export const requireSupabaseAuth = {};"
-            : null;
+            : specifier === "./conexao-segura"
+              ? conexaoMock
+              : null;
     return source
       ? { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true }
       : next(specifier, context);

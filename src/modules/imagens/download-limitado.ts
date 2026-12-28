@@ -5,6 +5,14 @@ export type ResultadoDownloadLimitado = {
   statusHttp: number | null;
 };
 
+/** Lançado por `buscar` quando o destino da conexão não é permitido. */
+export class DestinoRecusadoError extends Error {
+  constructor() {
+    super("O endereço resolve para uma rede interna.");
+    this.name = "DestinoRecusadoError";
+  }
+}
+
 /** Opções de segurança do download. */
 export type OpcoesDownloadLimitado = {
   /**
@@ -16,6 +24,11 @@ export type OpcoesDownloadLimitado = {
   validarUrl?: (url: string) => boolean;
   /** Máximo de redirecionamentos seguidos quando `validarUrl` está ativo. Padrão: 5. */
   maxRedirecionamentos?: number;
+  /**
+   * Faz cada requisição quando `validarUrl` está ativo. Padrão: `fetch`.
+   * URLs de terceiros usam `buscarComDnsConferido`, que confere o IP na conexão.
+   */
+  buscar?: (url: string, init: RequestInit) => Promise<Response>;
 };
 
 const STATUS_REDIRECIONAMENTO = new Set([301, 302, 303, 307, 308]);
@@ -29,11 +42,12 @@ async function buscarComRedirecionamentoValidado(
   init: RequestInit,
   validarUrl: (url: string) => boolean,
   maxRedirecionamentos: number,
+  buscar: NonNullable<OpcoesDownloadLimitado["buscar"]>,
 ): Promise<Response | null> {
   let atual = url;
   for (let salto = 0; salto <= maxRedirecionamentos; salto++) {
     if (!validarUrl(atual)) return null;
-    const resposta = await fetch(atual, { ...init, redirect: "manual" });
+    const resposta = await buscar(atual, { ...init, redirect: "manual" });
     const destino = resposta.headers.get("location");
     if (!STATUS_REDIRECIONAMENTO.has(resposta.status) || !destino) return resposta;
     await resposta.body?.cancel();
@@ -47,7 +61,7 @@ async function buscarComRedirecionamentoValidado(
  *
  * Retorna `null` (e informa o motivo em `observar`) quando o download expira,
  * é cancelado, passa de `maxBytes`, falha na rede ou, com `opcoes.validarUrl`,
- * quando a URL ou um redirecionamento aponta para um destino recusado.
+ * quando a URL, um redirecionamento ou o DNS aponta para um destino recusado.
  */
 export async function baixarRespostaLimitada(
   url: string,
@@ -74,6 +88,7 @@ export async function baixarRespostaLimitada(
           { ...init, signal },
           opcoes.validarUrl,
           opcoes.maxRedirecionamentos ?? 5,
+          opcoes.buscar ?? fetch,
         )
       : await fetch(url, { ...init, signal, redirect: "follow" });
     if (!resposta) {
@@ -119,8 +134,10 @@ export async function baixarRespostaLimitada(
       statusText: resposta.statusText,
       headers: resposta.headers,
     });
-  } catch {
-    estado = init?.signal?.aborted ? "cancelado" : controller.signal.aborted ? "timeout" : "erro";
+  } catch (erro) {
+    if (init?.signal?.aborted) estado = "cancelado";
+    else if (controller.signal.aborted) estado = "timeout";
+    else estado = erro instanceof DestinoRecusadoError ? "bloqueado" : "erro";
     return null;
   } finally {
     reader?.releaseLock();
