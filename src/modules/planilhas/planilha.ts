@@ -100,7 +100,9 @@ export async function lerMatrizPlanilha(
         FS: descobrirSeparador(textoCsv),
         sheetRows,
       })
-    : XLSX.read(buffer, { type: "array", sheetRows });
+    : // Só a primeira aba é usada: montar as outras gastaria memória à toa (vale para .xlsx; o
+      // leitor de .xls ignora a opção).
+      XLSX.read(buffer, { type: "array", sheetRows, sheets: 0 });
   const nomeAba = workbook.SheetNames[0];
   const aba = nomeAba ? workbook.Sheets[nomeAba] : undefined;
   if (!aba) return { matriz: [], indiceCabecalho: 0, linhas: [] };

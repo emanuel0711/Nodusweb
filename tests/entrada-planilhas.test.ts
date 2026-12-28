@@ -108,3 +108,60 @@ test("intervalo de colunas inflado não cria milhares de colunas vazias", async 
   assert.equal(linhas.length, 1);
   assert.ok(Object.keys(linhas[0]!).length <= 256, `${Object.keys(linhas[0]!).length} colunas`);
 });
+
+/** Livro com a primeira aba de ofertas e outras duas que não podem aparecer. */
+function livroComVariasAbas() {
+  const livro = XLSX.utils.book_new();
+  for (const [nome, produto] of [
+    ["Ofertas", "ARROZ"],
+    ["Outra01", "NAO USAR 1"],
+    ["Outra02", "NAO USAR 2"],
+  ] as const)
+    XLSX.utils.book_append_sheet(
+      livro,
+      XLSX.utils.aoa_to_sheet([
+        ["Produto", "Preço"],
+        [produto, 10],
+      ]),
+      nome,
+    );
+  return livro;
+}
+
+test("planilha com várias abas devolve só os dados da primeira", async () => {
+  for (const bookType of ["xlsx", "biff8"] as const) {
+    const nome = bookType === "xlsx" ? "ofertas.xlsx" : "ofertas.xls";
+    for (const primeiraOculta of [false, true]) {
+      const livro = livroComVariasAbas();
+      livro.Workbook = { Sheets: [{ Hidden: primeiraOculta ? 1 : 0 }, {}, {}] };
+      const bytes = XLSX.write(livro, { type: "array", bookType }) as ArrayBuffer;
+      assert.deepEqual(
+        await lerPlanilha(new File([bytes], nome)),
+        [{ Produto: "ARROZ", Preço: 10 }],
+        `${nome}, primeira aba oculta: ${primeiraOculta}`,
+      );
+    }
+  }
+});
+
+test("as outras abas do .xlsx nem chegam a ser interpretadas", async () => {
+  // A SheetJS guarda as abas lidas por nome. Com o nome da primeira repetido
+  // nas outras, qualquer aba extra interpretada sobrescreveria a primeira e o
+  // resultado viria com "NAO USAR".
+  const original = XLSX.write(livroComVariasAbas(), {
+    type: "buffer",
+    bookType: "xlsx",
+  }) as Buffer;
+  const pacote = XLSX.CFB.read(original, { type: "buffer" });
+  const entrada = XLSX.CFB.find(pacote, "/xl/workbook.xml");
+  assert.ok(entrada);
+  const xml = Buffer.from(entrada.content as Uint8Array).toString("utf8");
+  const repetido = xml.replace(/name="Outra0\d"/g, 'name="Ofertas"');
+  assert.equal(repetido.split('name="Ofertas"').length - 1, 3);
+  entrada.content = Buffer.from(repetido);
+  entrada.size = entrada.content.length;
+  const bytes = XLSX.CFB.write(pacote, { type: "buffer", fileType: "zip" }) as Buffer;
+  assert.deepEqual(await lerPlanilha(new File([new Uint8Array(bytes)], "ofertas.xlsx")), [
+    { Produto: "ARROZ", Preço: 10 },
+  ]);
+});
