@@ -1,14 +1,10 @@
 /** Leitura e geração das planilhas usadas pelo sistema. */
 import * as XLSX from "xlsx";
+import { baixarPlanilha } from "@/shared/baixar-planilha";
 import { normalizarTexto } from "@/shared/texto";
 
 import type { LinhaPlanilha } from "./campos";
-export {
-  valorDaColuna,
-  valorDoCampo,
-  categoriaPeloNomeDoArquivo,
-  type LinhaPlanilha,
-} from "./campos";
+export { valorDoCampo, categoriaPeloNomeDoArquivo } from "./campos";
 
 function decodificarCsv(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -271,19 +267,6 @@ export function exportarModeloDoClube(
   opcoes: OpcoesExportacaoClube,
   nomeArquivo = "modelo para o clube.xlsx",
 ): string {
-  const conteudo = gerarPlanilhaDoClube(ofertas, opcoes);
-  const url = URL.createObjectURL(
-    new Blob([conteudo], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = nomeArquivo;
-  link.rel = "noopener noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  baixarPlanilha(gerarPlanilhaDoClube(ofertas, opcoes), nomeArquivo);
   return nomeArquivo;
 }

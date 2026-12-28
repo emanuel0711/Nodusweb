@@ -15,7 +15,9 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { confirmar } from "@/components/confirmar";
+import { Paginacao } from "@/components/Paginacao";
 import { Button } from "@/components/ui/button";
+import { SELECT_NATIVO, SELECT_NATIVO_COMPACTO } from "@/components/ui/select-nativo";
 import {
   Dialog,
   DialogContent,
@@ -401,7 +403,7 @@ function ControleAgrupamento({
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => void alterarAgrupamento(item, e.target.value as ModoAgrupamento)}
-        className="h-6 max-w-28 rounded border border-input bg-background px-1 text-[11px] font-normal outline-none"
+        className={`${SELECT_NATIVO_COMPACTO} max-w-28`}
       >
         <option value="auto">Automático</option>
         <option value="grouped">Manter agrupado</option>
@@ -462,7 +464,7 @@ function ControleFardo({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => void alterarFardo(item, escolhaDoFardo(e.target.value))}
-      className="mt-1 h-6 max-w-40 rounded border border-input bg-background px-1 text-[11px] font-normal outline-none"
+      className={`${SELECT_NATIVO_COMPACTO} mt-1 max-w-40`}
     >
       {OPCOES_FARDO.map(([valor, rotulo]) => (
         <option key={valor} value={valor}>
@@ -699,28 +701,13 @@ function TabelaOfertas({
         </Table>
       </div>
       {/* Fora da área com rolagem, como no Catálogo: sempre visível abaixo da tabela. */}
-      <div className="catalog-pagination offers-pagination mt-4 flex items-center justify-between text-sm">
-        <span>{ofertasVisiveis.length} produto(s)</span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            disabled={pagina === 1}
-            onClick={() => irParaPagina(pagina - 1)}
-          >
-            Anterior
-          </Button>
-          <span>
-            Página {pagina} de {totalPaginas}
-          </span>
-          <Button
-            variant="outline"
-            disabled={pagina === totalPaginas}
-            onClick={() => irParaPagina(pagina + 1)}
-          >
-            Próxima
-          </Button>
-        </div>
-      </div>
+      <Paginacao
+        className="offers-pagination"
+        total={ofertasVisiveis.length}
+        pagina={pagina}
+        paginas={totalPaginas}
+        irPara={irParaPagina}
+      />
     </>
   );
 }
@@ -902,7 +889,7 @@ function DialogExportacao({
                   id="carrossel-clube"
                   value={carrossel}
                   onChange={(e) => setCarrossel(e.target.value)}
-                  className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none"
+                  className={`${SELECT_NATIVO} min-w-0 flex-1`}
                 >
                   <option value="">Selecione um carrossel</option>
                   {opcoes.map((item) => (

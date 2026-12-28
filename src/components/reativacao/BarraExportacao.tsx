@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ChevronDown, Download, FileSpreadsheet } from "lucide-react";
 import { CampoDataHora } from "@/components/CampoDataHora";
 import { Button } from "@/components/ui/button";
+import { SELECT_NATIVO } from "@/components/ui/select-nativo";
 import { rotuloCarrossel } from "@/modules/ofertas/carrosseis";
 import type { TelaReativacao } from "@/modules/reactivation/use-reativacao";
 import { erroPeriodoClube } from "@/shared/data-hora";
@@ -40,7 +41,7 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
               id="carrossel-reativacao"
               value={tela.carrossel}
               onChange={(e) => tela.setCarrossel(e.target.value)}
-              className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              className={`${SELECT_NATIVO} mt-1.5 w-full`}
             >
               <option value="">Selecione um carrossel</option>
               {opcoes.map((opcao) => (
