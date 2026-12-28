@@ -209,7 +209,7 @@ function Observacoes({ linha }: { linha: LinhaReativacao }) {
         </li>
       ))}
       {linha.avisos.map((texto) => (
-        <li key={texto} className="text-warn-foreground">
+        <li key={texto} className="text-warn-text">
           {texto}
         </li>
       ))}
@@ -238,7 +238,7 @@ function AcaoDaLinha({ linha, tela }: { linha: LinhaReativacao; tela: TelaReativ
               key={registro.id}
               type="button"
               onClick={() => tela.escolher(id, registro.id)}
-              className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary"
+              className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary-text"
             >
               {registro.descricao.trim()} · {registro.nomeArquivo} ·{" "}
               <span className="font-semibold">{formatarPreco(registro.precoClube)}</span>

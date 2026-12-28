@@ -311,7 +311,7 @@ export function DialogRevisaoOferta({
                         <span>{codigo}</span>
                         {sugeridosPeloNome.has(codigo) &&
                         !modalVisualizacao.codigos.includes(codigo) ? (
-                          <span className="rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">
+                          <span className="rounded-full bg-primary/10 px-1.5 text-[11px] text-primary-text">
                             Sugerido pelo nome editado
                           </span>
                         ) : null}
@@ -375,18 +375,21 @@ export function DialogRevisaoOferta({
                 </div>
               ) : null}
               {erroSugestoes ? (
-                <div className="sm:col-span-2 rounded-md bg-warn p-3">
+                <div className="sm:col-span-2 rounded-md bg-warn p-3 text-warn-foreground">
                   Não foi possível carregar o catálogo para procurar o nome editado.
                 </div>
               ) : null}
               {modalVisualizacao.motivoRevisao && (
-                <div className="sm:col-span-2 rounded-md bg-warn p-3">
+                <div className="sm:col-span-2 rounded-md bg-warn p-3 text-warn-foreground">
                   {modalVisualizacao.motivoRevisao}
                 </div>
               )}
               {!modalVisualizacao.revisadoManualmente &&
               motivosLeitura(modalVisualizacao).length ? (
-                <div className="sm:col-span-2 rounded-md bg-warn p-3" data-testid="motivos-leitura">
+                <div
+                  className="sm:col-span-2 rounded-md bg-warn p-3 text-warn-foreground"
+                  data-testid="motivos-leitura"
+                >
                   <span className="font-medium">Verificar leitura:</span>{" "}
                   {motivosLeitura(modalVisualizacao).join(" ")} Confira na planilha; se estiver
                   certo, marque como revisado manualmente.

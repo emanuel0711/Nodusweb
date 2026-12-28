@@ -209,7 +209,7 @@ function AvisoLeitura({ item }: { item: Oferta }) {
       <span className="rounded-full bg-warn px-2 py-0.5 font-medium text-warn-foreground">
         Verificar leitura
       </span>{" "}
-      <span className="text-warn-foreground">{motivos[0]}</span>
+      <span className="text-warn-text">{motivos[0]}</span>
     </span>
   );
 }
@@ -395,7 +395,7 @@ function ControleAgrupamento({
   return (
     <div className="mt-1 flex items-center gap-1.5">
       <select
-        aria-label="Agrupamento"
+        aria-label={`Agrupamento de ${nomeExibido(item)}`}
         title={item.motivoAgrupamento}
         value={item.modoAgrupamento ?? "auto"}
         onPointerDown={(e) => e.stopPropagation()}
@@ -456,7 +456,7 @@ function ControleFardo({
     : "";
   return (
     <select
-      aria-label="Fardo"
+      aria-label={`Fardo de ${nomeExibido(item)}`}
       title={item.fardoManual ? "Escolha manual" : `Leitura automática: ${automatico}`}
       value={valorDoFardo(item.fardoManual)}
       onPointerDown={(e) => e.stopPropagation()}
@@ -494,6 +494,15 @@ function TabelaOfertas({
   const irParaPagina = (nova: number) => {
     setPagina(nova);
     tabelaRef.current?.scrollTo({ top: 0 });
+  };
+  const cancelarCliquePendente = () => {
+    if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
+    cliquePendente.current = null;
+  };
+  const abrirDetalhes = (item: Oferta) => {
+    cancelarCliquePendente();
+    setSelecaoExpandida(false);
+    setModalVisualizacao(item);
   };
   const ofertasVisiveis = ofertas.filter((item) =>
     correspondeFiltro(item, filtroPendencia, notaMinima),
@@ -558,14 +567,19 @@ function TabelaOfertas({
                         ? "offers-row--revisar"
                         : undefined
                   }
+                  tabIndex={0}
+                  aria-label={`Ver detalhes de ${nomeExibido(item)}`}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input,button,select")) return;
-                    if (cliquePendente.current) window.clearTimeout(cliquePendente.current);
-                    cliquePendente.current = window.setTimeout(() => {
-                      setSelecaoExpandida(false);
-                      setModalVisualizacao(item);
-                      cliquePendente.current = null;
-                    }, 220);
+                    cancelarCliquePendente();
+                    cliquePendente.current = window.setTimeout(() => abrirDetalhes(item), 220);
+                  }}
+                  onKeyDown={(e) => {
+                    // Só a própria linha: Enter/Espaço num campo ou botão não abre os detalhes.
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    abrirDetalhes(item);
                   }}
                 >
                   <TableCell className="ofertas-col--imagem">
@@ -643,6 +657,7 @@ function TabelaOfertas({
                   <TableCell className="ofertas-col--tipo">{item.unidade}</TableCell>
                   <TableCell className="ofertas-col--codigos">
                     <CodigoInput
+                      rotulo={`Códigos de ${nomeExibido(item)}`}
                       value={item.codigos.join(";")}
                       onChange={(value) => {
                         const codigos = separarCodigos(value, !item.porQuilo);
@@ -657,6 +672,7 @@ function TabelaOfertas({
                   </TableCell>
                   <TableCell className="ofertas-col--url">
                     <CodigoInput
+                      rotulo={`URL da imagem de ${nomeExibido(item)}`}
                       value={item.imagem}
                       maxLength={1000}
                       onChange={(imagem) => alterar(item, { imagem })}
@@ -794,10 +810,13 @@ function NomeEditavel({
 }
 
 function CodigoInput({
+  rotulo,
   value,
   onChange,
   maxLength,
 }: {
+  /** Nome do campo para leitores de tela: a coluna e a oferta da linha. */
+  rotulo: string;
   value: string;
   onChange: (value: string) => void;
   maxLength?: number;
@@ -810,6 +829,7 @@ function CodigoInput({
 
   return (
     <Input
+      aria-label={rotulo}
       className="w-full min-w-0"
       value={rascunho}
       maxLength={maxLength}
