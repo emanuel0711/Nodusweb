@@ -1,1 +1,6 @@
 project_id = "amcfgvgyaqwkoxmoncwo"
+
+# Webhook da WhatsApp Cloud API: a Meta não envia JWT do Supabase.
+# Cada POST é autenticado pela assinatura X-Hub-Signature-256 (WHATSAPP_APP_SECRET).
+[functions.whatsapp-cloud-webhook]
+verify_jwt = false
