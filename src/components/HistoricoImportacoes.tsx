@@ -78,7 +78,7 @@ export function HistoricoImportacoes() {
                   </div>
                   {antigo && (
                     <span
-                      className="flex items-center gap-1 text-xs text-warn-foreground"
+                      className="flex items-center gap-1 text-xs text-warn-text"
                       title="O estoque não foi informado ou foi atualizado há mais de 24 horas"
                     >
                       <AlertTriangle className="size-3.5" />

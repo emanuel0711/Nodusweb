@@ -25,12 +25,15 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
   const prontos = tela.contagem.pronto;
 
   return (
+    // Com o calendário aberto, a barra passa à frente da navegação móvel (z-index 100),
+    // que senão cobriria o "Concluir" em tela baixa.
     <section
       aria-labelledby="exportar-titulo"
-      className="sticky bottom-3 z-10 mt-6 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur"
+      className="sticky bottom-[calc(var(--altura-barra-movel)+0.75rem)] z-10 mt-6 has-[[role=dialog]]:z-101 rounded-2xl border bg-card p-3 shadow-lg"
     >
+      {/* Em tela baixa só o painel rola: 12rem é a folga para a linha de botões e as margens. */}
       {painelAberto && (
-        <div className="grid gap-4 border-b px-1 pb-4 pt-1 md:grid-cols-3">
+        <div className="grid max-h-[calc(100dvh-var(--altura-barra-movel)-12rem)] gap-4 overflow-y-auto border-b px-1 pb-4 pt-1 md:grid-cols-3">
           <div className="text-sm font-medium">
             <label htmlFor="carrossel-reativacao">Carrossel</label>
             <select

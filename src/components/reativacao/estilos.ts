@@ -15,7 +15,7 @@ export const CLASSE_PONTO_STATUS: Record<StatusReativacao, string> = {
 
 export const CLASSE_TEXTO_STATUS: Record<StatusReativacao, string> = {
   pronto: "text-success",
-  ambiguo: "text-warn-foreground",
+  ambiguo: "text-warn-text",
   preco_invalido: "text-destructive",
   sem_codigo: "text-destructive",
   so_sexta: "text-muted-foreground",
