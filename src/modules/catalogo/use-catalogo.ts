@@ -208,8 +208,8 @@ async function carregarCategorias(): Promise<string[]> {
 
 export function useCatalogo() {
   const { iniciar, ativa } = useOperacoesConta();
-  const importacaoEmAndamento = useRef(false);
-  const pararAposArquivoAtual = useRef(false);
+  const importacaoEmAndamento = useRef<Promise<void> | null>(null);
+  const pararAposArquivoAtual = useRef<AbortController | null>(null);
   const queryClient = useQueryClient();
   const campoArquivo = useRef<HTMLInputElement>(null);
   const [busca, setBuscaAtual] = useState("");
@@ -251,8 +251,7 @@ export function useCatalogo() {
     setPagina(0);
   }
 
-  const atualizarListas = () => {
-    if (!ativa()) return;
+  const invalidarListas = () => {
     invalidarCacheCatalogo();
     queryClient.invalidateQueries({ queryKey: ["products"] });
     queryClient.invalidateQueries({ queryKey: ["catalog-conflicts"] });
@@ -262,6 +261,9 @@ export function useCatalogo() {
     queryClient.invalidateQueries({ queryKey: ["image-queue"] });
     queryClient.invalidateQueries({ queryKey: ["image-review"] });
     queryClient.invalidateQueries({ queryKey: ["image-candidates"] });
+  };
+  const atualizarListas = () => {
+    if (ativa()) invalidarListas();
   };
 
   const categorias = useQuery({ queryKey: ["product-categories"], queryFn: carregarCategorias });
@@ -402,17 +404,39 @@ export function useCatalogo() {
 
   async function importar(arquivos: FileList | null) {
     if (!arquivos?.length || importacaoEmAndamento.current) return;
-    importacaoEmAndamento.current = true;
-    pararAposArquivoAtual.current = false;
+    const parada = new AbortController();
+    pararAposArquivoAtual.current = parada;
+    const execucao = executarImportacao(Array.from(arquivos), parada.signal);
+    importacaoEmAndamento.current = execucao;
+    try {
+      await execucao;
+    } finally {
+      importacaoEmAndamento.current = null;
+      pararAposArquivoAtual.current = null;
+    }
+  }
+
+  async function executarImportacao(lista: File[], parada: AbortSignal) {
     setImportando(true);
-    const lista = Array.from(arquivos);
     // Vários arquivos: confere tudo antes de gravar, segue nos erros de um
     // arquivo e mostra o relatório por arquivo. Um arquivo só: como antes.
     const emLote = lista.length > 1;
     const inicio = performance.now();
     let cargasConfirmadas = 0;
+    let conta: { signal: AbortSignal; usuarioId: string } | null = null;
+    const parou = new Promise<null>((resolver) =>
+      parada.addEventListener("abort", () => resolver(null), { once: true }),
+    );
+    const naoImportado = (nome: string, categoriaArquivo: string) =>
+      resultadoVazio(
+        nome,
+        categoriaArquivo,
+        "nao_importado",
+        "Importação parada antes deste arquivo.",
+      );
     try {
-      const { cliente, signal } = await iniciar();
+      const { cliente, signal, usuarioId } = await iniciar();
+      conta = { signal, usuarioId };
 
       let codigosSecundarios = 0;
       // O catálogo inteiro é baixado uma vez, junto com a leitura dos
@@ -434,13 +458,14 @@ export function useCatalogo() {
         erroLeitura?: string;
       }> = [];
       for (const [indice, arquivo] of lista.entries()) {
+        if (parada.aborted) break;
         if (emLote)
           setProgressoImportacao({
             etapa: "lendo",
             atual: indice + 1,
             total: lista.length,
             arquivo: arquivo.name,
-            parando: pararAposArquivoAtual.current,
+            parando: false,
           });
         const categoriaArquivo = categoriaPeloNomeDoArquivo(arquivo.name);
         try {
@@ -466,7 +491,9 @@ export function useCatalogo() {
         signal.throwIfAborted();
       }
 
-      if (emLote) {
+      // Parada na leitura: nada foi gravado e a conferência ficaria incompleta.
+      const paradaNaLeitura = parada.aborted;
+      if (emLote && !paradaNaLeitura) {
         const problemas = problemasDoLote(
           lidos.map((lido) => ({
             arquivo: lido.arquivo.name,
@@ -482,18 +509,13 @@ export function useCatalogo() {
       }
 
       // 2. Grava um arquivo por vez; cada carga é atômica no banco.
-      const resultados: ResultadoArquivoLote[] = [];
-      for (const [indice, lido] of lidos.entries()) {
+      const resultados: ResultadoArquivoLote[] = paradaNaLeitura
+        ? lista.map(({ name }) => naoImportado(name, categoriaPeloNomeDoArquivo(name)))
+        : [];
+      for (const [indice, lido] of paradaNaLeitura ? [] : lidos.entries()) {
         const nome = lido.arquivo.name;
-        if (pararAposArquivoAtual.current) {
-          resultados.push(
-            resultadoVazio(
-              nome,
-              lido.categoria,
-              "nao_importado",
-              "Importação parada antes deste arquivo.",
-            ),
-          );
+        if (parada.aborted) {
+          resultados.push(naoImportado(nome, lido.categoria));
           continue;
         }
         if (emLote)
@@ -505,14 +527,25 @@ export function useCatalogo() {
             parando: false,
           });
         signal.throwIfAborted();
-        catalogo ??= await catalogoInicial;
-        if (categoriaAlterada !== null) {
-          const recarregados = await carregarProdutosDaCategoria(categoriaAlterada);
-          catalogo = trocarCategoria(catalogo, categoriaAlterada, recarregados);
-          categoriaAlterada = null;
+        // Parar durante o download do catálogo não espera ele terminar: este
+        // arquivo ainda não começou a ser gravado.
+        catalogo ??= await Promise.race([catalogoInicial, parou]);
+        if (catalogo && categoriaAlterada !== null) {
+          const recarregados = await Promise.race([
+            carregarProdutosDaCategoria(categoriaAlterada),
+            parou,
+          ]);
+          if (recarregados) {
+            catalogo = trocarCategoria(catalogo, categoriaAlterada, recarregados);
+            categoriaAlterada = null;
+          }
+        }
+        signal.throwIfAborted();
+        if (!catalogo || parada.aborted) {
+          resultados.push(naoImportado(nome, lido.categoria));
+          continue;
         }
         const existentes = catalogo;
-        signal.throwIfAborted();
         codigosSecundarios += lido.convertidos.reduce(
           (total, produto) => total + produto.additional_eans.length,
           0,
@@ -576,8 +609,16 @@ export function useCatalogo() {
       const segundos = ((performance.now() - inicio) / 1000).toFixed(1);
       if (emLote) {
         if (ativa()) setRelatorioImportacao({ resultados, problemas: [], segundos });
+        if (parada.aborted) {
+          toast.warning(`Importação interrompida. ${textoResumoImportacao(resultados)}`);
+          return;
+        }
         const todos = resultados.every((item) => item.status === "importado");
         (todos ? toast.success : toast.warning)(textoResumoImportacao(resultados));
+        return;
+      }
+      if (parada.aborted) {
+        toast.warning(`Importação interrompida. ${textoResumoImportacao(resultados)}`);
         return;
       }
       const somar = (campo: "inseridos" | "atualizados" | "ignorados" | "linhasComErro") =>
@@ -593,6 +634,18 @@ export function useCatalogo() {
           `${importados} produto(s) importado(s) e ${atualizados} atualizado(s) em ${segundos}s. ${codigosSecundarios} código(s) secundário(s) lido(s). Imagens ficam na fila do Catálogo.`,
         );
     } catch (erro) {
+      if (conta?.signal.aborted || !ativa()) {
+        // Saiu da tela ou da conta no meio: o erro é só o cancelamento do pedido.
+        toast.warning(
+          `Importação interrompida. ${cargasConfirmadas} de ${lista.length} arquivo(s) importado(s).`,
+          {
+            description:
+              "Confira o histórico: o arquivo que estava sendo gravado pode ter sido concluído.",
+            duration: 15_000,
+          },
+        );
+        return;
+      }
       const { mensagem, detalhes } = descreverErro(erro);
       toast.error(mensagem, {
         description: [
@@ -606,25 +659,36 @@ export function useCatalogo() {
         duration: 15_000,
       });
     } finally {
-      if (cargasConfirmadas) {
-        atualizarListas();
-        queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
-      }
-      importacaoEmAndamento.current = false;
-      pararAposArquivoAtual.current = false;
       if (ativa()) {
         setImportando(false);
         setProgressoImportacao(null);
       }
       if (campoArquivo.current) campoArquivo.current.value = "";
+      if (cargasConfirmadas && conta && (await contaContinua(conta))) {
+        invalidarListas();
+        queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
+      }
     }
+  }
+
+  /** Fora da tela a operação já foi cancelada, mas a conta pode ser a mesma. */
+  async function contaContinua({ signal, usuarioId }: { signal: AbortSignal; usuarioId: string }) {
+    if (!signal.aborted) return true;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user.id === usuarioId;
   }
 
   /** Termina o arquivo que está gravando e não começa os seguintes. */
   function pararImportacao() {
-    if (!importacaoEmAndamento.current) return;
-    pararAposArquivoAtual.current = true;
+    if (!pararAposArquivoAtual.current) return;
+    pararAposArquivoAtual.current.abort();
     setProgressoImportacao((atual) => (atual ? { ...atual, parando: true } : atual));
+  }
+
+  /** Para a importação e espera terminar o arquivo que está sendo gravado. */
+  async function pararImportacaoEAguardar() {
+    pararImportacao();
+    await importacaoEmAndamento.current;
   }
 
   function editar(produto: Produto) {
@@ -671,9 +735,12 @@ export function useCatalogo() {
     importando,
     progressoImportacao,
     pararImportacao,
+    pararImportacaoEAguardar,
     relatorioImportacao,
     fecharRelatorioImportacao: () => setRelatorioImportacao(null),
     carregandoCategorias: categorias.isLoading,
+    erroCategorias: categorias.isError,
+    tentarCategoriasNovamente: () => void categorias.refetch(),
     carregandoProdutos: produtos.isLoading,
     erroProdutos: produtos.isError,
     tentarProdutosNovamente: () => void produtos.refetch(),

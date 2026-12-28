@@ -8,12 +8,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
+import type { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
+import { AvisoErro } from "@/components/AvisoErro";
 import { LoadingState } from "@/components/LoadingState";
 import { descreverSelecao } from "@/modules/imagens/selecao-imagens";
 import { avisosIdentidade } from "@/modules/imagens/score-imagem";
 
 interface ImagensPendentesProps {
+  /** A fila fica na página: o lote continua e pode ser parado ao sair da tela. */
+  fila: ReturnType<typeof useImagensPendentes>;
+  /** Esconde o painel sem desmontar. */
+  oculto?: boolean;
   /** Texto da busca já aplicado à tabela (depois da pausa de digitação). */
   busca?: string;
   categoria?: string;
@@ -39,11 +44,12 @@ function formatarOrigem(origem: string): string {
 }
 
 export function ImagensPendentes({
+  fila,
+  oculto = false,
   busca = "",
   categoria = "__all__",
   buscaPendente = false,
 }: ImagensPendentesProps) {
-  const fila = useImagensPendentes({ busca, categoria });
   const [revisaoAberta, setRevisaoAberta] = useState(false);
   const selecaoLabel = descreverSelecao(categoria, busca);
 
@@ -57,13 +63,13 @@ export function ImagensPendentes({
     ["Para revisar", fila.aguardandoAprovacao, percentual(fila.aguardandoAprovacao)],
   ] as const;
 
-  const podeBuscar = fila.totalNaFila > 0 && !buscaPendente && !fila.carregando;
-  const podeRevisar = fila.aguardandoAprovacao > 0;
-  const podeTentarNovamente = fila.totalSemResultado > 0;
+  const podeBuscar = fila.totalNaFila > 0 && !buscaPendente && !fila.carregando && !fila.erro;
+  const podeRevisar = fila.aguardandoAprovacao > 0 && !fila.erro;
+  const podeTentarNovamente = fila.totalSemResultado > 0 && !fila.erro;
 
   return (
     <>
-      <section className="catalog-image-panel surface space-y-5 p-5">
+      <section className="catalog-image-panel surface space-y-5 p-5" hidden={oculto}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Imagens do catálogo</h2>
@@ -137,6 +143,11 @@ export function ImagensPendentes({
             title="Carregando imagens do catálogo"
             description="Conferindo produtos com imagem e itens que precisam de revisão."
           />
+        ) : fila.erro ? (
+          <AvisoErro
+            mensagem="Não foi possível carregar os dados das imagens."
+            tentarNovamente={fila.tentarDadosNovamente}
+          />
         ) : (
           <div className="catalog-summary-grid">
             {resumo.map(([rotulo, valor, progresso]) => (
@@ -169,7 +180,7 @@ export function ImagensPendentes({
           </div>
         ) : null}
 
-        {!fila.carregando && fila.totalSemImagem === 0 ? (
+        {!fila.carregando && !fila.erro && fila.totalSemImagem === 0 ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <ImageIcon className="size-4" /> Todos os produtos desta seleção já possuem imagem.
           </p>
@@ -306,6 +317,11 @@ export function ImagensPendentes({
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
               Atualizando a lista de revisão...
             </div>
+          ) : fila.erro ? (
+            <AvisoErro
+              mensagem="Não foi possível carregar os dados das imagens."
+              tentarNovamente={fila.tentarDadosNovamente}
+            />
           ) : (
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
               Nenhuma imagem aguardando revisão nesta seleção.

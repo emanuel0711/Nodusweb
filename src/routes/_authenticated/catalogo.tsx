@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import {
   CheckSquare,
   ImageIcon,
@@ -10,7 +10,9 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { AvisoErro } from "@/components/AvisoErro";
 import { ImagensPendentes } from "@/components/ImagensPendentes";
 import { ProgressoDoLote, RelatorioImportacao } from "@/components/RelatorioImportacao";
 import { Button } from "@/components/ui/button";
@@ -40,6 +42,7 @@ import {
   useConflitosCatalogo,
   type ConflitoCatalogo,
 } from "@/modules/catalogo/use-catalogo";
+import { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
 import { LoadingState } from "@/components/LoadingState";
 import { confirmar } from "@/components/confirmar";
 
@@ -62,8 +65,82 @@ export const Route = createFileRoute("/_authenticated/catalogo")({
   component: PaginaCatalogo,
 });
 
+/** Tentativa trocada por outra mais nova: nunca responde, então não navega nem desfaz nada. */
+const TENTATIVA_SUPERADA = new Promise<never>(() => undefined);
+
+/**
+ * Sair do Catálogo cancela o que está rodando, então pergunta antes e só navega
+ * depois que os produtos em busca voltaram para a fila e o arquivo atual terminou.
+ */
+function useSaidaProtegida(
+  trabalhos: Array<{ rodando: boolean; descricao: string; pararEAguardar: () => Promise<void> }>,
+) {
+  const emAndamento = trabalhos.filter((trabalho) => trabalho.rodando);
+  const pergunta = useRef<Promise<boolean> | null>(null);
+  const ultimaTentativa = useRef(0);
+  useEffect(
+    () => () => {
+      // Tela já fechada (ex.: sessão expirada): uma resposta atrasada não navega.
+      ultimaTentativa.current++;
+    },
+    [],
+  );
+
+  async function perguntarEParar() {
+    const confirmou = await confirmar({
+      titulo: "Sair do Catálogo?",
+      descricao: emAndamento.map((trabalho) => trabalho.descricao).join(" "),
+      confirmar: "Parar e sair",
+    });
+    if (!confirmou) return false;
+    const aviso = toast.loading("Encerrando com segurança antes de sair...");
+    try {
+      await Promise.all(trabalhos.map((trabalho) => trabalho.pararEAguardar()));
+    } finally {
+      toast.dismiss(aviso);
+    }
+    return true;
+  }
+
+  useBlocker({
+    enableBeforeUnload: emAndamento.length > 0,
+    shouldBlockFn: async ({ current, next }) => {
+      if (next.pathname === current.pathname) return false;
+      const tentativa = ++ultimaTentativa.current;
+      // Sair da conta e sessão expirada nunca esperam. Uma pergunta já aberta
+      // vale também para as tentativas seguintes, mesmo que o trabalho termine.
+      if (next.pathname === "/auth") return false;
+      if (!emAndamento.length && !pergunta.current) return false;
+      pergunta.current ??= perguntarEParar().finally(() => {
+        pergunta.current = null;
+      });
+      const podeSair = await pergunta.current;
+      if (tentativa !== ultimaTentativa.current) return TENTATIVA_SUPERADA;
+      return !podeSair;
+    },
+  });
+}
+
 function PaginaCatalogo() {
   const catalogo = useCatalogo();
+  const fila = useImagensPendentes({
+    busca: catalogo.buscaAplicada,
+    categoria: catalogo.categoria,
+  });
+  useSaidaProtegida([
+    {
+      rodando: fila.rodando,
+      descricao:
+        "A busca de imagens está em andamento: os produtos em busca voltam para a fila antes de sair.",
+      pararEAguardar: fila.pararEAguardar,
+    },
+    {
+      rodando: catalogo.importando,
+      descricao:
+        "A importação de arquivos está em andamento: o arquivo que está sendo gravado termina e os seguintes não são importados.",
+      pararEAguardar: catalogo.pararImportacaoEAguardar,
+    },
+  ]);
   const [produtoVisualizado, setProdutoVisualizado] = useState<Produto | null>(null);
   const [aba, setAba] = useState<"catalogo" | "conflitos">("catalogo");
   const conflitos = useConflitosCatalogo(aba === "conflitos");
@@ -81,17 +158,26 @@ function PaginaCatalogo() {
           Conflitos {conflitos.data?.length ? `(${conflitos.data.length})` : ""}
         </button>
       </div>
+      <ImagensPendentes
+        fila={fila}
+        oculto={aba !== "catalogo"}
+        busca={catalogo.buscaAplicada}
+        categoria={catalogo.categoria}
+        buscaPendente={catalogo.busca !== catalogo.buscaAplicada}
+      />
       {aba === "catalogo" ? (
         <>
-          <ImagensPendentes
-            busca={catalogo.buscaAplicada}
-            categoria={catalogo.categoria}
-            buscaPendente={catalogo.busca !== catalogo.buscaAplicada}
-          />
           <BarraCatalogo {...catalogo} />
           <TabelaCatalogo {...catalogo} onVisualizar={setProdutoVisualizado} />
           <Paginacao {...catalogo} />
         </>
+      ) : conflitos.isError ? (
+        <div className="surface mt-4 p-4">
+          <AvisoErro
+            mensagem="Não foi possível carregar os conflitos."
+            tentarNovamente={() => void conflitos.refetch()}
+          />
+        </div>
       ) : (
         <TabelaConflitos
           conflitos={conflitos.data ?? []}
@@ -180,6 +266,8 @@ function BarraCatalogo({
   filtroImagem,
   setFiltroImagem,
   categorias,
+  erroCategorias,
+  tentarCategoriasNovamente,
   campoArquivo,
   importar,
   importando,
@@ -206,6 +294,12 @@ function BarraCatalogo({
 
   const listaArquivos = (fecharAoFiltrar: boolean) => (
     <>
+      {erroCategorias ? (
+        <AvisoErro
+          mensagem="Não foi possível carregar os arquivos importados."
+          tentarNovamente={tentarCategoriasNovamente}
+        />
+      ) : null}
       <div
         className="catalog-files-list flex flex-wrap gap-x-5 gap-y-2"
         data-modo={modoExclusao ? "exclusao" : "filtro"}
@@ -213,7 +307,9 @@ function BarraCatalogo({
         aria-label={modoExclusao ? "Arquivos para excluir" : "Filtrar por arquivo importado"}
       >
         {!categorias.length ? (
-          <span className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</span>
+          erroCategorias ? null : (
+            <span className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</span>
+          )
         ) : modoExclusao ? (
           categorias.map((item) => (
             <label key={item} className="catalog-file-chip catalog-file-chip--excluir">
@@ -361,7 +457,11 @@ function BarraCatalogo({
         <CheckSquare className="size-4" />
         Arquivos importados
         <span className="ml-auto text-muted-foreground">
-          {categoria === TODAS ? categorias.length : rotulo(categoria)}
+          {categoria !== TODAS
+            ? rotulo(categoria)
+            : erroCategorias && !categorias.length
+              ? "—"
+              : categorias.length}
         </span>
       </Button>
 
@@ -618,7 +718,13 @@ function DialogProduto({
   ] as const;
 
   return (
-    <Dialog open={dialogoAberto} onOpenChange={setDialogoAberto}>
+    <Dialog
+      open={dialogoAberto}
+      onOpenChange={(aberto) => {
+        // Fechar durante a gravação esconderia uma falha e perderia o texto digitado.
+        if (!salvar.isPending) setDialogoAberto(aberto);
+      }}
+    >
       <DialogContent className="of-product-dialog">
         <DialogHeader>
           <DialogTitle>{editando ? "Editar produto" : "Novo produto"}</DialogTitle>
@@ -643,7 +749,11 @@ function DialogProduto({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setDialogoAberto(false)}>
+          <Button
+            variant="outline"
+            disabled={salvar.isPending}
+            onClick={() => setDialogoAberto(false)}
+          >
             Cancelar
           </Button>
           <Button disabled={salvar.isPending} onClick={() => salvar.mutate()}>
