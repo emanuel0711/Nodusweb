@@ -9,13 +9,13 @@ import {
   Moon,
   Sun,
   Settings2,
-  X,
   History,
   RotateCcw,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "@/app-overrides.css";
 
 const NAV = [
@@ -137,6 +137,7 @@ export function AppShell({
             className="app-account-card"
             onClick={() => setShowProfile(true)}
             aria-label="Abrir perfil"
+            aria-haspopup="dialog"
           >
             <span className="app-account-card__avatar">{initials(userName)}</span>
             <span className="app-account-card__identity">
@@ -182,6 +183,8 @@ export function AppShell({
           onClick={() => setShowProfile(true)}
           className="shrink-0"
           title="Perfil"
+          aria-label="Perfil"
+          aria-haspopup="dialog"
         >
           <Settings2 className="size-4" />
         </Button>
@@ -191,6 +194,7 @@ export function AppShell({
           onClick={alternarTema}
           className="shrink-0"
           title={darkMode ? "Usar tema claro" : "Usar tema escuro"}
+          aria-label={darkMode ? "Usar tema claro" : "Usar tema escuro"}
         >
           {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>
@@ -213,83 +217,61 @@ export function AppShell({
         </footer>
       </div>
 
-      {showProfile ? (
-        <div
-          className="app-profile-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.currentTarget === event.target) setShowProfile(false);
-          }}
-        >
-          <section
-            className="app-profile-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="perfil-titulo"
-          >
-            <div className="app-profile-panel__header">
-              <div>
-                <div className="app-main__eyebrow">Conta</div>
-                <h2 id="perfil-titulo">Perfil e preferências</h2>
-              </div>
-              <button
-                className="app-profile-close"
-                onClick={() => setShowProfile(false)}
-                aria-label="Fechar perfil"
+      <Dialog open={showProfile} onOpenChange={setShowProfile}>
+        <DialogContent className="app-profile-panel" aria-describedby={undefined}>
+          <DialogHeader>
+            <div className="app-main__eyebrow">Conta</div>
+            <DialogTitle>Perfil e preferências</DialogTitle>
+          </DialogHeader>
+
+          <div className="app-profile-identity">
+            <span className="app-profile-avatar">{initials(userName)}</span>
+            <div>
+              <strong>{userName}</strong>
+              <span>{userEmail || "E-mail não informado"}</span>
+            </div>
+          </div>
+
+          <div className="app-profile-section">
+            <span className="app-profile-section__label">Conta</span>
+            <div className="app-profile-row">
+              <span>Nome</span>
+              <strong>{userName}</strong>
+            </div>
+            <div className="app-profile-row">
+              <span>E-mail</span>
+              <strong>{userEmail || "—"}</strong>
+            </div>
+          </div>
+
+          <div className="app-profile-section">
+            <span className="app-profile-section__label">Empresa / organização</span>
+            <div className="app-profile-placeholder">
+              A área de empresa está preparada para receber os dados da organização quando essa
+              informação fizer parte do cadastro.
+            </div>
+          </div>
+
+          <div className="app-profile-section">
+            <span className="app-profile-section__label">Preferências</span>
+            <div className="app-profile-actions">
+              <Button variant="outline" size="sm" onClick={alternarTema}>
+                {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                {darkMode ? "Usar tema claro" : "Usar tema escuro"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={saindo}
+                onClick={() => void handleSignOut()}
               >
-                <X className="size-5" />
-              </button>
+                <LogOut className="size-4" />
+                Sair
+              </Button>
             </div>
-
-            <div className="app-profile-identity">
-              <span className="app-profile-avatar">{initials(userName)}</span>
-              <div>
-                <strong>{userName}</strong>
-                <span>{userEmail || "E-mail não informado"}</span>
-              </div>
-            </div>
-
-            <div className="app-profile-section">
-              <span className="app-profile-section__label">Conta</span>
-              <div className="app-profile-row">
-                <span>Nome</span>
-                <strong>{userName}</strong>
-              </div>
-              <div className="app-profile-row">
-                <span>E-mail</span>
-                <strong>{userEmail || "—"}</strong>
-              </div>
-            </div>
-
-            <div className="app-profile-section">
-              <span className="app-profile-section__label">Empresa / organização</span>
-              <div className="app-profile-placeholder">
-                A área de empresa está preparada para receber os dados da organização quando essa
-                informação fizer parte do cadastro.
-              </div>
-            </div>
-
-            <div className="app-profile-section">
-              <span className="app-profile-section__label">Preferências</span>
-              <div className="app-profile-actions">
-                <Button variant="outline" size="sm" onClick={alternarTema}>
-                  {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                  {darkMode ? "Usar tema claro" : "Usar tema escuro"}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={saindo}
-                  onClick={() => void handleSignOut()}
-                >
-                  <LogOut className="size-4" />
-                  Sair
-                </Button>
-              </div>
-            </div>
-          </section>
-        </div>
-      ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
