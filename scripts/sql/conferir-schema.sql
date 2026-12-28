@@ -6,7 +6,9 @@
 -- consulta. Se uma migração nova mudar o schema de propósito, atualize a
 -- tabela "esperado" com a consulta do comentário no fim.
 -- Assinatura = md5 das colunas, restrições, índices, políticas, RLS, funções
--- (corpo incluso), permissões e gatilhos dos schemas public e private.
+-- (corpo incluso), permissões (e as padrão de tabelas novas, 'defacl') e
+-- gatilhos dos schemas public e private. As permissões saem do catálogo do
+-- Postgres porque information_schema não mostra MAINTAIN.
 with x as (
 with s as (select oid, nspname from pg_namespace where nspname in ('public','private'))
 select kind||' | '||k||' | '||coalesce(v,'') as linha from (
@@ -30,7 +32,13 @@ select kind||' | '||k||' | '||coalesce(v,'') as linha from (
    (select string_agg(r, ',' order by r collate "C") from (select distinct g.grantee::regrole::text r from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) g where g.grantee<>0 and g.grantee::regrole::text in ('anon','authenticated','service_role') union select 'PUBLIC' from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) g where g.grantee=0) x)
    from pg_proc p join s n on n.oid=p.pronamespace
  union all
- select 'tblacl', table_schema||'.'||table_name||'.'||grantee, string_agg(privilege_type::text, ',' order by privilege_type::text collate "C") from information_schema.role_table_grants where table_schema in ('public','private') and grantee in ('anon','authenticated','service_role') group by 1,2
+ select 'tblacl', n.nspname||'.'||t.relname||'.'||g.grantee::regrole::text, string_agg(g.privilege_type, ',' order by g.privilege_type collate "C")
+   from pg_class t join s n on n.oid=t.relnamespace cross join lateral aclexplode(t.relacl) g
+   where t.relkind='r' and g.grantee<>0 and g.grantee::regrole::text in ('anon','authenticated','service_role') group by n.nspname, t.relname, g.grantee
+ union all
+ select 'defacl', d.defaclrole::regrole::text||'.'||n.nspname||'.'||g.grantee::regrole::text, string_agg(g.privilege_type, ',' order by g.privilege_type collate "C")
+   from pg_default_acl d join s n on n.oid=d.defaclnamespace cross join lateral aclexplode(d.defaclacl) g
+   where d.defaclobjtype='r' and d.defaclrole::regrole::text='postgres' and g.grantee<>0 and g.grantee::regrole::text in ('anon','authenticated','service_role') group by d.defaclrole, n.nspname, g.grantee
  union all
  select 'trg', n.nspname||'.'||t.relname||'.'||tg.tgname, pg_get_triggerdef(tg.oid) from pg_trigger tg join pg_class t on t.oid=tg.tgrelid join pg_namespace n on n.oid=t.relnamespace where not tg.tgisinternal and n.nspname in ('public','private','auth')
  union all
@@ -44,13 +52,14 @@ select kind||' | '||k||' | '||coalesce(v,'') as linha from (
   values
     ('col', 81, 'd09e4f1e160901cda2a29359bda33d53'),
     ('con', 35, '5b643ded38f4014b8a4b36d35f221944'),
+    ('defacl', 2, '6032ffe0367746c78963d83626c7b3cd'),
     ('fn', 10, '0761c203552f2ca553eecb93118761c6'),
     ('fnacl', 10, '7d2223b4098bcdc6c918ee4d7ac76c39'),
     ('idx', 23, '1d062c48196ec2d8cec0eae84e6801ac'),
     ('pol', 16, '596268cc1acce7ba524ad86d7496a387'),
     ('rls', 10, '80a90c50ee93bbc59079d9fad93a37d3'),
     ('schemaacl', 2, 'd067198bc63cfacca19136ef3d07b246'),
-    ('tblacl', 16, 'cee9633c117264ed9a8eca1983926410'),
+    ('tblacl', 16, '65d661bc29c1f1ee4953d10f6c2227a4'),
     ('trg', 4, '907ba79c8909cb044b9c1d8f04176f05')
 )
 select coalesce(e.tipo, a.tipo) as tipo,

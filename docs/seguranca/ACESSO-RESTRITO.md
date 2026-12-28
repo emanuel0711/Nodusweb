@@ -184,6 +184,14 @@ no repositório, rode-a no SQL Editor e registre a versão em
 `supabase_migrations.schema_migrations` (`insert ... (version, name)`), e
 atualize a tabela `esperado` de `scripts/sql/conferir-schema.sql`.
 
+### Privilégios de tabela (28/12/2026)
+
+`authenticated` só tem `SELECT`, `INSERT`, `UPDATE` e `DELETE` nas tabelas de
+`public`, sempre sob RLS. `TRUNCATE`, `TRIGGER`, `REFERENCES` e `MAINTAIN`
+foram revogados, inclusive do padrão de tabelas novas criadas por `postgres`
+(`20261228180000_menor_privilegio_authenticated.sql`). O `conferir-schema.sql`
+confere os dois: linhas `tblacl` (tabelas atuais) e `defacl` (padrão).
+
 ## 6. Auditoria — achados
 
 | Severidade | Achado                                                                                                                                                                  | Situação                                    |
