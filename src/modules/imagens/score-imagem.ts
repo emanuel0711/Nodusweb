@@ -1,6 +1,11 @@
 import { normalizarTexto } from "@/shared/texto";
 import type { CandidatoImagemServidor, TipoProdutoImagem } from "./busca-imagens.functions";
-import { analisarIdentidadeImagem, type OpcoesIdentidadeImagem } from "./identidade-imagem";
+import {
+  analisarIdentidadeImagem,
+  type DiagnosticoIdentidadeImagem,
+  type DimensaoIdentidadeImagem,
+  type OpcoesIdentidadeImagem,
+} from "./identidade-imagem";
 import { equivalentesImagem } from "./consulta-imagem";
 
 const PALAVRAS_IGNORADAS = new Set([
@@ -23,6 +28,20 @@ const PALAVRAS_IGNORADAS = new Set([
   "embalada",
   "bandeja",
 ]);
+
+/**
+ * Teto para candidato sem EAN exato que não comprova a identidade: fica
+ * abaixo do mínimo de aprovação automática (50), como as outras proteções.
+ */
+const TETO_SEM_IDENTIDADE = 49;
+
+/** Dimensões cujo conflito derruba a pontuação (marca ou peso/volume diferente). */
+const DIMENSOES_QUE_LIMITAM: readonly DimensaoIdentidadeImagem[] = ["marca", "medida"];
+
+/** Rótulos gravados em score_details; a revisão lê os mesmos para os avisos. */
+export const ROTULO_CONFLITO_IDENTIDADE = "Identidade · conflito em";
+export const ROTULO_PROTECAO_MARCA_OU_MEDIDA = "Proteção · marca ou peso/volume diferente";
+export const ROTULO_PROTECAO_MARCA_AUSENTE = "Proteção · marca do produto ausente";
 
 const PESO = /(\d+[.,]?\d*)\s?(kg|g|gr|ml|l|lt|litro|litros)\b/gi;
 const CODIGO_INTERNO_SOLTO = /^\d{3,6}$/;
@@ -80,6 +99,24 @@ function pesoCompativel(descricao: string, alvo: string): boolean {
   const alvoCompacto = alvo.replace(/\s/g, "");
 
   return medidas.some((medida) => alvoCompacto.includes(medida.replace(/\s/g, "")));
+}
+
+/**
+ * O produto tem marca conhecida pelo léxico do catálogo e o achado não a
+ * traz. Conflito com outra marca conhecida já entra em `conflitos`. Imagem do
+ * site oficial já vem da marca, mesmo sem o nome dela no título.
+ */
+function marcaConhecidaAusente(
+  candidato: CandidatoImagemServidor,
+  opcoes: OpcoesIdentidadeImagem,
+  identidade: DiagnosticoIdentidadeImagem,
+): boolean {
+  return (
+    !candidato.source.startsWith("oficial_") &&
+    opcoes.marcasConhecidas !== undefined &&
+    (opcoes.marca?.length ?? 0) > 0 &&
+    identidade.dimensoes.marca.estado === "UNKNOWN"
+  );
 }
 
 export function recalcularScoreImagem(
@@ -167,12 +204,26 @@ export function recalcularScoreImagem(
     });
   }
 
+  // Sem EAN exato, marca ou peso diferente (ex.: Mosmann 750g contra
+  // Isabela 400g) não pode aparecer como boa confiança na revisão só porque o
+  // tipo do produto bate. A identidade já impede a aprovação automática; o
+  // teto deixa a nota coerente com ela e joga o candidato para o fim da lista.
+  if (!candidato.eanExato) {
+    if (identidade.conflitos.some((dimensao) => DIMENSOES_QUE_LIMITAM.includes(dimensao))) {
+      total = Math.min(total, TETO_SEM_IDENTIDADE);
+      detalhes.push({ rotulo: ROTULO_PROTECAO_MARCA_OU_MEDIDA, pontos: 0 });
+    } else if (marcaConhecidaAusente(candidato, opcoesIdentidade, identidade)) {
+      total = Math.min(total, TETO_SEM_IDENTIDADE);
+      detalhes.push({ rotulo: ROTULO_PROTECAO_MARCA_AUSENTE, pontos: 0 });
+    }
+  }
+
   detalhes.push({
     rotulo: `Identidade · ${identidade.estado.toLowerCase()}`,
     pontos: 0,
   });
   for (const conflito of identidade.conflitos) {
-    detalhes.push({ rotulo: `Identidade · conflito em ${conflito}`, pontos: 0 });
+    detalhes.push({ rotulo: `${ROTULO_CONFLITO_IDENTIDADE} ${conflito}`, pontos: 0 });
   }
 
   return {
@@ -186,4 +237,21 @@ export function recalcularScoreImagem(
         item.rotulo.startsWith("Identidade"),
     ),
   };
+}
+
+/** Avisos de identidade para a revisão, lidos do score_details salvo. */
+export function avisosIdentidade(scoreDetails: unknown): string[] {
+  if (!Array.isArray(scoreDetails)) return [];
+  const rotulos = new Set(
+    scoreDetails.flatMap((item: unknown) =>
+      item && typeof item === "object" && typeof (item as { rotulo?: unknown }).rotulo === "string"
+        ? [(item as { rotulo: string }).rotulo]
+        : [],
+    ),
+  );
+  const avisos: string[] = [];
+  if (rotulos.has(`${ROTULO_CONFLITO_IDENTIDADE} marca`)) avisos.push("Marca diferente");
+  if (rotulos.has(`${ROTULO_CONFLITO_IDENTIDADE} medida`)) avisos.push("Peso/volume diferente");
+  if (rotulos.has(ROTULO_PROTECAO_MARCA_AUSENTE)) avisos.push("Sem a marca do produto");
+  return avisos;
 }

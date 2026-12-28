@@ -11,6 +11,7 @@ import {
 import { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
 import { LoadingState } from "@/components/LoadingState";
 import { descreverSelecao } from "@/modules/imagens/selecao-imagens";
+import { avisosIdentidade } from "@/modules/imagens/score-imagem";
 
 interface ImagensPendentesProps {
   /** Texto da busca já aplicado à tabela (depois da pausa de digitação). */
@@ -190,6 +191,7 @@ export function ImagensPendentes({
               {fila.gruposRevisao.map((grupo) => {
                 const principal = grupo.candidatos[0];
                 if (!principal) return null;
+                const avisos = avisosIdentidade(principal.score_details);
 
                 return (
                   <article key={grupo.produto.id} className="rounded-xl border p-4">
@@ -239,6 +241,11 @@ export function ImagensPendentes({
                             Confiança:{" "}
                             <strong className="text-foreground">{principal.score}/100</strong>
                           </div>
+                          {avisos.length ? (
+                            <div className="mt-1 text-sm text-destructive">
+                              {avisos.join(" · ")}
+                            </div>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-wrap gap-2">
@@ -265,7 +272,14 @@ export function ImagensPendentes({
                                   key={candidato.id}
                                   type="button"
                                   className="group relative flex size-20 items-center justify-center overflow-hidden rounded-md border bg-white p-1"
-                                  title={`${formatarOrigem(candidato.source)} · ${candidato.score}/100${candidato.title ? ` · ${candidato.title}` : ""}`}
+                                  title={[
+                                    formatarOrigem(candidato.source),
+                                    `${candidato.score}/100`,
+                                    candidato.title,
+                                    ...avisosIdentidade(candidato.score_details),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                   onClick={() => void fila.aprovar(candidato)}
                                 >
                                   <img

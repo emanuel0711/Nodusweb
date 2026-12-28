@@ -145,3 +145,47 @@ test("Revisar imagens continua mostrando os outros itens depois de descartar um"
   await expect(modal.getByText("DETERGENTE TESTE 500ML 0")).toHaveCount(0);
   await expect(modal.getByText("DETERGENTE TESTE 500ML 1")).toBeVisible();
 });
+
+test("Revisar imagens avisa quando a marca ou o peso do achado são outros", async ({ page }) => {
+  const emRevisao = PRODUTOS.slice(0, 2).map((produto) => ({
+    ...produto,
+    image_status: "pending_approval",
+  })) as ProdutoFalso[];
+  const supabase = await prepararSupabaseFalso(page, { produtos: emRevisao });
+  await contagensComFila(page);
+  const detalhes = [
+    // Como gravado pela busca no caso Mosmann 750g x Isabela 400g.
+    [
+      { rotulo: "Proteção · marca ou peso/volume diferente", pontos: 0 },
+      { rotulo: "Identidade · contradictory", pontos: 0 },
+      { rotulo: "Identidade · conflito em marca", pontos: 0 },
+      { rotulo: "Identidade · conflito em medida", pontos: 0 },
+    ],
+    [{ rotulo: "Identidade · compatible", pontos: 0 }],
+  ];
+  for (const [indice, produto] of emRevisao.entries())
+    supabase.candidatosImagem.push({
+      id: `cand-${indice}`,
+      product_id: produto.id,
+      url: `https://zaffari.vteximg.com.br/arquivos/ids/${indice}/foto.jpg`,
+      title: `Detergente Teste ${indice}`,
+      source: "zaffari",
+      score: 49,
+      score_details: detalhes[indice],
+      width: 1000,
+      height: 1000,
+      background_score: 1,
+      status: "pending",
+      created_at: "2026-12-14T00:00:00Z",
+    });
+  await page.route("https://zaffari.vteximg.com.br/**", (route) => route.abort());
+
+  await page.goto("/catalogo");
+  await page.getByRole("button", { name: /Revisar imagens/ }).click();
+  const modal = page.getByRole("dialog");
+  const comConflito = modal.locator("article").filter({ hasText: "DETERGENTE TESTE 500ML 0" });
+  const semConflito = modal.locator("article").filter({ hasText: "DETERGENTE TESTE 500ML 1" });
+  await expect(comConflito.getByText("Marca diferente · Peso/volume diferente")).toBeVisible();
+  await expect(semConflito).toBeVisible();
+  await expect(semConflito.getByText(/Marca diferente|Peso\/volume diferente/)).toHaveCount(0);
+});
