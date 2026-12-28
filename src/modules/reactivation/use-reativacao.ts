@@ -81,7 +81,7 @@ export function useReativacao(usuarioId: string) {
     () => criarEscopoOfertas(usuarioId, window.localStorage, window.sessionStorage),
     [usuarioId],
   );
-  const { carrosseis, carrosseisSomenteLocal, adicionarCarrossel } = useCarrosseis(escopo);
+  const { carrosseis } = useCarrosseis(escopo);
   // O rascunho de Ofertas (a planilha ativa) é lido depois da montagem, e não
   // no primeiro render: vindo pelo menu, a aba Ofertas só grava o rascunho
   // pendente ao desmontar, o que acontece depois do primeiro render desta tela.
@@ -402,8 +402,6 @@ export function useReativacao(usuarioId: string) {
     inativarEm: estado.inativarEm,
     setInativarEm: (inativarEm: string) => alterar({ inativarEm }),
     carrosseis,
-    carrosseisSomenteLocal,
-    adicionarCarrossel,
     bloqueioExportacao,
     exportar,
     baixarRelatorio,

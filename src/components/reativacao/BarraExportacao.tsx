@@ -30,7 +30,7 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
     // que senão cobriria o "Concluir" em tela baixa.
     <section
       aria-labelledby="exportar-titulo"
-      className="sticky bottom-[calc(var(--altura-barra-movel)+0.75rem)] z-10 mt-6 has-[[role=dialog]]:z-101 rounded-2xl border bg-card p-3 shadow-lg"
+      className="sticky bottom-[calc(var(--altura-barra-movel)+0.75rem)] z-10 mt-6 has-[[role=dialog]]:z-101 rounded-2xl border bg-card p-3 shadow-card"
     >
       {/* Em tela baixa só o painel rola: 12rem é a folga para a linha de botões e as margens. */}
       {painelAberto && (
