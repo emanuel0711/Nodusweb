@@ -70,6 +70,33 @@ for (const tela of TELAS) {
   });
 }
 
+for (const { salvo, sistema, escuro } of [
+  { salvo: "dark", sistema: "light", escuro: true },
+  { salvo: "light", sistema: "dark", escuro: false },
+  { salvo: null, sistema: "dark", escuro: true },
+] as const) {
+  test(`Carregamento com tema salvo ${salvo ?? "ausente"} e sistema ${sistema}: ${escuro ? "escuro" : "claro"} desde o início`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: sistema });
+    await page.addInitScript((tema) => {
+      if (tema) localStorage.setItem("nodus:tema", tema);
+    }, salvo);
+    // O AppShell só monta depois da liberação: aqui o tema vem do script inicial.
+    const { liberar } = await abrirComAcessoPendente(page);
+    const fundo = page.locator(".nodus-page-loading:visible");
+    await expect(fundo).toHaveCSS(
+      "background-color",
+      escuro ? "rgb(0, 0, 0)" : "rgb(245, 245, 247)",
+    );
+
+    liberar();
+    const alternar = page.getByRole("button", { name: escuro ? /claro/i : /escuro/i });
+    await expect(alternar.first()).toBeVisible();
+    await expect(page.locator("html.dark")).toHaveCount(escuro ? 1 : 0);
+  });
+}
+
 test("Carregamento com movimento reduzido: líquido parado", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { carga } = await abrirComAcessoPendente(page);

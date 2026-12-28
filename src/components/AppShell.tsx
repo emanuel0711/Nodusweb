@@ -72,12 +72,8 @@ export function AppShell({
   );
 
   useEffect(() => {
-    const salvo = localStorage.getItem(THEME_STORAGE_KEY);
-    const preferencia =
-      salvo === "dark" ||
-      (salvo === null && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    setDarkMode(preferencia);
-    document.documentElement.classList.toggle("dark", preferencia);
+    // public/tema-inicial.js já aplicou a preferência antes da primeira pintura.
+    setDarkMode(document.documentElement.classList.contains("dark"));
   }, []);
 
   function alternarTema() {
