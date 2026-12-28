@@ -149,7 +149,7 @@ export function TituloEditavelOferta({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setRascunho(comporNomeComVariantes(nomeNaTela, textos))}
-              className="rounded px-1 text-primary hover:underline"
+              className="rounded px-1 text-primary-text hover:underline"
             >
               Incluir todas no nome
             </button>

@@ -256,10 +256,7 @@
 
 /* Motivo da revisão: tom de alerta legível nos dois temas. */
 .ofertas-tabela__motivo {
-  color: var(--warn-foreground);
-}
-.dark .ofertas-tabela__motivo {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 /* ---------- Telas estreitas ---------- */
