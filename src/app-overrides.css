@@ -61,31 +61,23 @@ body {
 }
 .auth-story .text-background\/50,
 .auth-story .text-background\/65 {
-  color: var(--auth-story-muted) !important;
+  color: var(--auth-story-muted);
 }
 .auth-form-panel {
   background: var(--auth-panel);
   color: var(--auth-panel-ink);
 }
 .auth-form-panel .text-muted-foreground {
-  color: var(--auth-panel-muted) !important;
+  color: var(--auth-panel-muted);
 }
 .auth-form-panel input[type="email"],
 .auth-form-panel input[type="password"] {
   border: 1px solid var(--auth-control-border) !important;
-  background: var(--auth-control) !important;
-  color: var(--auth-panel-ink) !important;
+  background: var(--auth-control);
+  color: var(--auth-panel-ink);
 }
 .auth-form-panel input::placeholder {
   color: var(--auth-control-muted);
-}
-.auth-form-panel .auth-tabs [role="tablist"] {
-  background: var(--auth-control) !important;
-}
-.auth-form-panel .auth-tabs [role="tab"][data-state="active"] {
-  background: var(--auth-panel) !important;
-  color: var(--auth-panel-ink) !important;
-  box-shadow: none;
 }
 .auth-form-panel button[class*="border-input"] {
   border-color: var(--auth-control-border);
@@ -114,10 +106,9 @@ body {
 }
 
 .of-product-dialog {
-  width: min(700px, calc(100vw - 32px)) !important;
-  max-width: 700px !important;
-  padding: 26px !important;
-  border-radius: 24px !important;
+  width: min(700px, calc(100vw - 32px));
+  max-width: 700px;
+  padding: 26px;
 }
 .of-product-form {
   display: grid;
@@ -142,17 +133,16 @@ body {
 .of-product-dialog [data-slot="dialog-footer"] {
   margin-top: 4px;
   padding-top: 18px;
-  border-top: 1px solid var(--border);
 }
 
 .surface {
-  border: 1px solid var(--border) !important;
-  border-radius: 18px !important;
-  background: var(--card) !important;
-  box-shadow: var(--shadow-card) !important;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 .dark .surface {
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .app-sidebar {
@@ -177,10 +167,10 @@ body {
   letter-spacing: -0.02em;
 }
 .app-sidebar__brand a > span {
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 10px !important;
-  background: linear-gradient(145deg, #ff9d52, var(--primary)) !important;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #ff9d52, var(--primary));
   box-shadow: 0 7px 18px rgb(232 111 24 / 24%);
 }
 .app-sidebar__nav {
@@ -310,7 +300,7 @@ body {
   flex: 1;
 }
 .app-main__content > div:first-child {
-  margin-bottom: 28px !important;
+  margin-bottom: 28px;
 }
 .app-main__content h1 {
   font-size: clamp(2rem, 4vw, 2.5rem);
@@ -379,13 +369,13 @@ body {
   align-items: center;
 }
 .catalog-toolbar {
-  overflow: visible !important;
+  overflow: visible;
 }
 .catalog-files-mobile-trigger {
-  display: none !important;
+  display: none;
 }
 .catalog-files-dialog {
-  width: min(560px, calc(100vw - 20px)) !important;
+  width: min(560px, calc(100vw - 20px));
 }
 .catalog-files-dialog .catalog-files-list {
   max-height: min(52dvh, 420px);
@@ -405,15 +395,24 @@ body {
   min-height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 9px !important;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted-foreground);
   font-size: 12px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+/* O item inativo responde ao hover sem pular de tamanho. */
+.catalog-segmented button:not([data-active="true"]):hover {
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  color: var(--foreground);
 }
 .catalog-segmented button[data-active="true"] {
   background: var(--card);
   color: var(--foreground);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 10%) !important;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
 }
 .catalog-file-chip {
   display: inline-flex;
@@ -426,6 +425,10 @@ body {
   border-radius: 999px;
   background: var(--muted);
   font-size: 12px;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 .catalog-file-chip:has(input:checked) {
   border-color: color-mix(in srgb, var(--primary) 40%, transparent);
@@ -442,6 +445,9 @@ body {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-foreground);
+}
+.catalog-file-chip--filtro:not([data-active="true"]):hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
 }
 .catalog-files-list[data-modo="exclusao"] .catalog-file-chip {
   border-style: dashed;
@@ -496,28 +502,31 @@ body {
   border-collapse: separate;
   border-spacing: 0;
 }
-.catalog-table thead tr {
-  background: transparent !important;
+/* O hover pinta as células, não a linha: assim a coluna fixa de ações fica da mesma cor. */
+.catalog-table thead tr,
+.catalog-table tbody tr,
+.catalog-table tbody tr:hover {
+  background: transparent;
 }
 .catalog-table thead th {
   height: 48px;
-  color: var(--muted-foreground);
+}
+/* Conflitos usa o mesmo cabeçalho da tabela de produtos. */
+.catalog-table thead th,
+.catalog-conflicts thead th {
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  white-space: nowrap;
 }
 .catalog-table tbody tr {
-  border-color: var(--border);
   transition: background 120ms ease;
-}
-.catalog-table tbody tr:hover {
-  background: var(--muted) !important;
 }
 .catalog-table tbody td {
   height: 68px;
   border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
+  transition: background-color 140ms ease;
 }
 .catalog-table tbody td:nth-child(6),
 .catalog-table tbody td:nth-child(7),
@@ -535,13 +544,19 @@ body {
   background: var(--card);
   box-shadow: -12px 0 16px -18px rgb(0 0 0 / 45%);
 }
+.catalog-table tbody tr:focus-visible td {
+  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.catalog-table tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
 .catalog-table tbody tr:hover td:last-child {
-  background: color-mix(in srgb, var(--card) 92%, var(--foreground));
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
 }
 .catalog-table img {
-  width: 44px !important;
-  height: 44px !important;
-  border-radius: 11px !important;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
 }
 .catalog-image-placeholder {
   border: 1px dashed color-mix(in srgb, var(--muted-foreground) 44%, transparent);
@@ -565,30 +580,19 @@ body {
 .catalog-number {
   text-align: right;
 }
-/* Conflitos: cabeçalho em uma linha, no mesmo tom da tabela de produtos. */
-.catalog-conflicts thead th {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
 /* Linha de aviso (tabela vazia ou com erro): sem hover nem coluna fixa. */
 .catalog-table tbody tr.catalog-table__aviso,
 .catalog-table tbody tr.catalog-table__aviso:hover,
 .catalog-table tbody tr.catalog-table__aviso:hover td {
-  background: transparent !important;
+  background: transparent;
   cursor: default;
 }
 .catalog-table tbody tr.catalog-table__aviso td {
-  height: 128px !important;
+  height: 128px;
 }
 .catalog-table tbody tr.catalog-table__aviso td:last-child {
   position: static;
   box-shadow: none;
-}
-.catalog-table tbody tr:focus-visible td {
-  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 .catalog-empty-value {
   color: #b25000;
@@ -600,11 +604,6 @@ body {
   color: var(--muted-foreground);
 }
 
-input,
-select,
-textarea {
-  border-radius: 12px !important;
-}
 input:focus,
 select:focus,
 textarea:focus {
@@ -623,7 +622,7 @@ textarea:focus {
 
 /* As seções do perfil já trazem espaço e divisória próprios. */
 .app-profile-panel[data-slot="dialog-content"] {
-  gap: 0 !important;
+  gap: 0;
 }
 .app-profile-identity {
   display: flex;
@@ -717,7 +716,7 @@ textarea:focus {
     padding: 14px 16px;
   }
   .app-mobile-nav {
-    position: fixed !important;
+    position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
@@ -745,7 +744,7 @@ textarea:focus {
     justify-content: center;
     gap: 3px;
     padding: 4px;
-    border-radius: 10px !important;
+    border-radius: 10px;
     font-size: 9px;
   }
   .app-mobile-nav .app-sidebar__link:not([data-active="true"]),
@@ -762,7 +761,7 @@ textarea:focus {
     align-items: stretch;
   }
   .catalog-toolbar > div:first-child > * {
-    width: 100% !important;
+    width: 100%;
   }
   .catalog-segmented {
     width: 100%;
@@ -794,16 +793,16 @@ textarea:focus {
 /* Modais compartilhados, inclusive o painel de perfil. */
 [data-slot="dialog-overlay"] {
   z-index: 120 !important;
-  background: rgb(0 0 0 / 45%) !important;
+  background: rgb(0 0 0 / 45%);
 }
 
 [data-slot="dialog-content"] {
   z-index: 121 !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 12px !important;
-  background: var(--card) !important;
-  color: var(--card-foreground) !important;
-  box-shadow: var(--shadow-lift) !important;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-lift);
 }
 
 [data-slot="dialog-header"] {
@@ -814,8 +813,8 @@ textarea:focus {
 
 [data-slot="dialog-title"] {
   overflow-wrap: anywhere;
-  font-size: 22px !important;
-  line-height: 1.25 !important;
+  font-size: 22px;
+  line-height: 1.25;
 }
 
 [data-slot="dialog-description"] {
@@ -864,8 +863,8 @@ textarea:focus {
 }
 
 [role="dialog"].max-w-2xl {
-  width: min(720px, calc(100vw - 32px)) !important;
-  max-width: 720px !important;
+  width: min(720px, calc(100vw - 32px));
+  max-width: 720px;
 }
 
 @media (max-width: 640px) {
@@ -874,7 +873,7 @@ textarea:focus {
   }
 
   .app-main__content > div:first-child {
-    margin-bottom: 18px !important;
+    margin-bottom: 18px;
   }
 
   .catalog-files-desktop {
@@ -882,7 +881,7 @@ textarea:focus {
   }
 
   .catalog-files-mobile-trigger {
-    display: flex !important;
+    display: flex;
     width: 100%;
   }
 
@@ -911,16 +910,16 @@ textarea:focus {
   }
 
   [data-slot="dialog-title"] {
-    font-size: 20px !important;
+    font-size: 20px;
   }
 
   [data-slot="dialog-content"],
   .of-product-dialog,
   [role="dialog"].max-w-2xl {
-    width: calc(100vw - 32px) !important;
+    width: calc(100vw - 32px);
     max-height: 78dvh !important;
-    gap: 16px !important;
-    padding: 18px !important;
+    gap: 16px;
+    padding: 18px;
   }
 
   .catalog-files-dialog {
@@ -937,7 +936,7 @@ textarea:focus {
   }
 
   [data-slot="dialog-header"] {
-    padding-right: 38px !important;
+    padding-right: 38px;
     padding-bottom: 14px;
   }
 
@@ -945,10 +944,9 @@ textarea:focus {
     position: sticky;
     bottom: -18px;
     z-index: 2;
-    align-items: stretch !important;
+    align-items: stretch;
     margin: 0 -18px -18px;
     padding: 14px 18px 18px;
-    padding-top: 14px;
     background: var(--card);
     box-shadow: 0 -10px 24px rgb(0 0 0 / 7%);
   }
@@ -968,23 +966,23 @@ textarea:focus {
   }
 
   [role="dialog"].max-w-2xl .min-h-44 {
-    min-height: 160px !important;
+    min-height: 160px;
   }
 
   [role="dialog"].max-w-2xl .min-h-44 img {
-    max-height: 190px !important;
+    max-height: 190px;
   }
 
   .catalog-pagination,
   .offers-pagination {
     flex-direction: column;
-    align-items: stretch !important;
+    align-items: stretch;
   }
 
   .catalog-pagination > div,
   .offers-pagination > div {
     width: 100%;
-    justify-content: space-between !important;
+    justify-content: space-between;
   }
 
   .catalog-pagination button,
@@ -993,23 +991,14 @@ textarea:focus {
   }
 
   .offers-action-bar {
-    display: grid !important;
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px !important;
+    gap: 10px;
     padding: 16px !important;
   }
 
-  .offers-action-upload,
-  .offers-sensitivity {
+  .offers-action-upload {
     grid-column: 1 / -1;
-  }
-
-  .offers-sensitivity {
-    justify-content: space-between;
-  }
-
-  .offers-sensitivity input {
-    width: 96px !important;
   }
 
   .offers-action-download {
@@ -1020,7 +1009,7 @@ textarea:focus {
   .offers-action-delete {
     grid-column: 2;
     grid-row: 3;
-    margin-left: 0 !important;
+    margin-left: 0;
   }
 
   .offers-action-upload,
@@ -1065,7 +1054,7 @@ textarea:focus {
     display: flex;
     flex-direction: column;
     max-width: none;
-    padding: 32px clamp(24px, 2.4vw, 44px) 12px;
+    padding: 22px clamp(24px, 2.4vw, 44px) 10px;
   }
 
   .app-shell--ajustado .app-main__content > * {
@@ -1074,26 +1063,38 @@ textarea:focus {
 
   /* Cabeçalho e barras mais enxutos: sobra mais altura para as linhas. */
   .app-shell--ajustado .app-main__content > div:first-child {
-    margin-bottom: 16px !important;
+    margin-bottom: 12px;
   }
 
   .app-shell--ajustado .app-main__content h1 {
-    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+    font-size: clamp(1.6rem, 2.3vw, 2rem);
   }
 
   .app-shell--ajustado .app-main__content > .mt-4 {
-    margin-top: 12px;
+    margin-top: 10px;
+  }
+
+  .app-shell--ajustado .app-main__content > .mt-4.flex button[aria-pressed] {
+    height: 32px;
   }
 
   .app-shell--ajustado .offers-action-bar {
-    min-height: 0;
-    padding: 0.75rem 1rem;
+    min-height: 0 !important;
+    padding: 10px 14px !important;
   }
 
   .app-shell--ajustado .app-main__content > .offers-table-wrap {
     flex: 1 1 0;
     min-height: 240px;
     max-height: none;
+  }
+
+  .app-shell--ajustado .app-main__content > .offers-pagination {
+    margin-top: 12px;
+  }
+
+  .app-shell--ajustado .offers-pagination button {
+    height: 34px;
   }
 
   .app-shell--ajustado .app-footer {
@@ -1179,11 +1180,10 @@ textarea:focus {
   top: 8px;
   right: 8px;
   width: auto;
-  border: 1px solid hsl(var(--border));
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: hsl(var(--background) / 0.92);
-  box-shadow: 0 8px 24px hsl(var(--foreground) / 0.08);
-  backdrop-filter: blur(8px);
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
 }
 
 /*
@@ -1205,30 +1205,6 @@ textarea:focus {
   border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 
-/* Abas/segmentos: o item inativo responde ao hover sem pular de tamanho. */
-.catalog-segmented button {
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
-}
-.catalog-segmented button:not([data-active="true"]):hover {
-  background: color-mix(in srgb, var(--card) 60%, transparent);
-  color: var(--foreground);
-}
-
-/* Chips de arquivo: hover com fundo, não só borda. */
-.catalog-file-chip {
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
-}
-.catalog-file-chip--filtro:not([data-active="true"]):hover {
-  background: color-mix(in srgb, var(--primary) 8%, var(--card));
-  color: var(--foreground);
-}
-
 /* Ações destrutivas nas linhas: hover vermelho suave. */
 .catalog-table button[aria-label^="Excluir "]:hover,
 .offers-table button[aria-label="Remover item"]:hover {
@@ -1238,49 +1214,23 @@ textarea:focus {
 
 /* ---------- Catálogo ---------- */
 
-/* Linhas: o hover pinta as células (inclusive a coluna fixa de ações) com a mesma cor. */
-.catalog-table tbody tr,
-.catalog-table tbody tr:hover {
-  background: transparent !important;
-}
-.catalog-table tbody td {
-  transition: background-color 140ms ease;
-}
-.catalog-table tbody tr:hover td {
-  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
-}
-.catalog-table tbody tr:hover td:last-child {
-  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
-}
-.catalog-table tbody td,
-.catalog-table thead th {
-  vertical-align: middle;
-}
-.catalog-table thead th {
-  white-space: nowrap;
-}
-
 @media (min-width: 901px) {
   .app-main__content:has(> .catalog-segmented) {
     padding: 28px clamp(24px, 2.4vw, 44px) 24px;
-  }
-  .app-main__content:has(> .catalog-segmented) > div:first-child {
-    margin-bottom: 14px !important;
-  }
-  .app-main__content:has(> .catalog-segmented) h1 {
-    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
-  }
-  /* Abas Produtos/Conflitos à direita do título, alinhadas à base do cabeçalho. */
-  .app-main__content:has(> .catalog-segmented) {
+    /* Abas Produtos/Conflitos à direita do título, alinhadas à base do cabeçalho. */
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-content: start;
+  }
+  .app-main__content:has(> .catalog-segmented) h1 {
+    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
   }
   .app-main__content:has(> .catalog-segmented) > * {
     grid-column: 1 / -1;
   }
   .app-main__content:has(> .catalog-segmented) > div:first-child {
     grid-column: 1;
+    margin-bottom: 14px;
   }
   .app-main__content > .catalog-segmented {
     grid-row: 1;
@@ -1292,10 +1242,10 @@ textarea:focus {
   /* Painel de imagens: título, texto e botões numa faixa; números em cartões baixos. */
   .catalog-image-panel {
     margin-top: 12px;
-    padding: 14px 18px !important;
+    padding: 14px 18px;
   }
   .catalog-image-panel > :not(:last-child) {
-    margin-block-end: 12px !important;
+    margin-block-end: 12px;
   }
   .catalog-image-panel > div:first-child {
     gap: 10px 16px;
@@ -1331,29 +1281,29 @@ textarea:focus {
 
   /* Barra de busca e arquivos. */
   .catalog-toolbar {
-    margin-top: 12px !important;
-    padding: 12px 14px !important;
+    margin-top: 12px;
+    padding: 12px 14px;
   }
   .catalog-toolbar > :not(:last-child) {
-    margin-block-end: 10px !important;
+    margin-block-end: 10px;
   }
   .catalog-files-desktop {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12px;
-    padding-top: 10px !important;
+    padding-top: 10px;
   }
   .catalog-files-desktop > div:first-child {
     grid-row: 1;
     grid-column: 1;
-    margin-bottom: 8px !important;
+    margin-bottom: 8px;
   }
   .catalog-files-desktop > .catalog-files-actions {
     grid-row: 1;
     grid-column: 2;
     justify-content: flex-end;
-    margin-top: 0 !important;
+    margin-top: 0;
     margin-bottom: 8px;
   }
   .catalog-files-desktop > .catalog-files-actions button {
@@ -1362,7 +1312,7 @@ textarea:focus {
   .catalog-files-desktop > .catalog-files-list {
     grid-row: 2;
     grid-column: 1 / -1;
-    gap: 6px !important;
+    gap: 6px;
   }
   .catalog-files-desktop .catalog-file-chip {
     min-height: 28px;
@@ -1372,7 +1322,7 @@ textarea:focus {
 
   /* Tabela: linhas mais baixas e sem rolagem lateral a partir de ~1280px. */
   .catalog-table {
-    margin-top: 12px !important;
+    margin-top: 12px;
   }
   .catalog-table table {
     min-width: 940px;
@@ -1387,8 +1337,8 @@ textarea:focus {
   }
   .catalog-table img,
   .catalog-table .catalog-image-placeholder {
-    width: 40px !important;
-    height: 40px !important;
+    width: 40px;
+    height: 40px;
   }
   .catalog-table thead th,
   .catalog-table tbody td {
@@ -1405,7 +1355,7 @@ textarea:focus {
     line-height: 1.35;
   }
   .catalog-pagination {
-    margin-top: 12px !important;
+    margin-top: 12px;
   }
 }
 
@@ -1422,36 +1372,5 @@ textarea:focus {
   .catalog-image-panel > div:first-child > div:last-child {
     flex: none;
     flex-wrap: nowrap;
-  }
-}
-
-/* ---------- Ofertas: página ajustada à janela ---------- */
-
-@media (min-width: 901px) {
-  .app-shell--ajustado .app-main__content {
-    padding-top: 22px;
-    padding-bottom: 10px;
-  }
-  .app-shell--ajustado .app-main__content > div:first-child {
-    margin-bottom: 12px !important;
-  }
-  .app-shell--ajustado .app-main__content h1 {
-    font-size: clamp(1.6rem, 2.3vw, 2rem);
-  }
-  .app-shell--ajustado .app-main__content > .mt-4 {
-    margin-top: 10px;
-  }
-  .app-shell--ajustado .offers-action-bar {
-    min-height: 0 !important;
-    padding: 10px 14px !important;
-  }
-  .app-shell--ajustado .app-main__content > .mt-4.flex button[aria-pressed] {
-    height: 32px;
-  }
-  .app-shell--ajustado .offers-pagination {
-    margin-top: 8px;
-  }
-  .app-shell--ajustado .offers-pagination button {
-    height: 34px;
   }
 }

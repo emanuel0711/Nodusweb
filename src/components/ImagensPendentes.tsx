@@ -205,7 +205,7 @@ export function ImagensPendentes({
                 const avisos = avisosIdentidade(principal.score_details);
 
                 return (
-                  <article key={grupo.produto.id} className="rounded-xl border p-4">
+                  <article key={grupo.produto.id} className="rounded-xl border p-4 shadow-card">
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 className="font-medium">{grupo.produto.description}</h3>

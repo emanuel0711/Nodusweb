@@ -25,11 +25,6 @@
   position: relative;
   overflow: auto;
   max-height: min(68vh, 760px);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  background: var(--card);
-  /* Sombra mínima: a borda já separa a tabela do fundo da página. */
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   /*
    * Sem faixa reservada para a barra de rolagem: a reserva deixava uma tira
    * vazia à direita do cabeçalho e da lixeira fixa. A barra fina sobrepõe

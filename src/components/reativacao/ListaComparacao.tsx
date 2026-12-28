@@ -66,7 +66,7 @@ export function ListaComparacao({ tela }: { tela: TelaReativacao }) {
         </label>
       </div>
       <FiltrosStatus tela={tela} filtro={filtro} setFiltro={setFiltro} />
-      <div role="list" className="mt-2 divide-y rounded-2xl border bg-card">
+      <div role="list" className="mt-2 divide-y rounded-2xl border bg-card shadow-card">
         {visiveis.map((linha) => (
           <LinhaComparacao key={linha.item.id} linha={linha} tela={tela} />
         ))}
