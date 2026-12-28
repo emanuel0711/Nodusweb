@@ -11,7 +11,7 @@ import type { Oferta } from "./processar-ofertas";
 /** Clube abaixo desta fração do normal costuma ser coluna trocada (ex.: economia). */
 export const FRACAO_MINIMA_CLUBE = 0.3;
 /** Maior limite por cliente que ainda parece de verdade (fardos já convertidos). */
-export const LIMITE_MAXIMO_PLAUSIVEL = 300;
+const LIMITE_MAXIMO_PLAUSIVEL = 300;
 
 /** Valor com cara de preço ("19,99", "R$ 5"); "1,150G" e "2,01KG" são tamanho. */
 const PRECO_NO_NOME = /(?<![\d.,])\d{1,5},\d{2}(?![\d.,a-z])|r\s*\$/i;

@@ -42,7 +42,7 @@ export type LeituraSexta =
  * item, a Reativação não os usa e o estado vai para o `localStorage`. O custo
  * por código fica, porque a conferência de custo acima do Clube depende dele.
  */
-export function compactarItemSexta(oferta: Oferta & { id: string }): ItemOfertaSexta {
+function compactarItemSexta(oferta: Oferta & { id: string }): ItemOfertaSexta {
   const {
     decisoesPorCodigo: _decisoes,
     nomesPorCodigo: _nomes,
@@ -127,7 +127,7 @@ export function aplicarRevisaoNoItem(
 }
 
 /** Linhas já resolvidas -> itens da sexta cruzados com o catálogo. */
-export async function itensDasLinhasDaSexta(
+async function itensDasLinhasDaSexta(
   linhasResolvidas: LinhaPlanilha[],
   catalogo: Produto[],
   signal?: AbortSignal,

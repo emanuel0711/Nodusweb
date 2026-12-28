@@ -28,7 +28,7 @@ export function erroDeCota(erro: unknown): boolean {
 }
 
 /** Um aviso visível por vez (no máximo a cada 30 s), para não inundar a tela. */
-export function avisarFalhaDeGravacao(erro: unknown, agora = Date.now()) {
+function avisarFalhaDeGravacao(erro: unknown, agora = Date.now()) {
   if (agora - ultimoAviso < INTERVALO_AVISO_MS) return;
   ultimoAviso = agora;
   toast.warning(

@@ -7,7 +7,7 @@ import type { CampoOferta } from "./tipos";
  * normal, mas em planilha de fornecedor costuma ser o promocional. Fica para o
  * conteúdo ou para o diálogo decidir.
  */
-export const SINONIMOS: Record<CampoOferta, readonly string[]> = {
+const SINONIMOS: Record<CampoOferta, readonly string[]> = {
   nome: [
     "produto",
     "descricao",

@@ -59,7 +59,7 @@ export function termoBuscaCatalogo(valor: string): string {
 }
 
 /** Máximo de palavras da busca (cada uma vira um filtro AND no servidor). */
-export const MAXIMO_PALAVRAS_BUSCA = 8;
+const MAXIMO_PALAVRAS_BUSCA = 8;
 
 /**
  * Palavras da busca do catálogo, sem acento, cedilha e caixa: "  Açúcar
@@ -197,7 +197,7 @@ function erroDeEstoqueAusente(
   );
 }
 
-export function pareceEan(valor: unknown): boolean {
+function pareceEan(valor: unknown): boolean {
   return /^(\d{12}|\d{13}|\d{14})$/.test(limparEan(valor));
 }
 
@@ -635,7 +635,7 @@ export function serializarItensImportacao(produtos: ProdutoImportado[]) {
   );
 }
 
-export function chaveDoProduto(produto: {
+function chaveDoProduto(produto: {
   internal_code: string | null;
   promotion_code: string | null;
   ean: string | null;

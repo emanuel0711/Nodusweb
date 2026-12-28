@@ -89,8 +89,6 @@ import {
   MOTIVO_SEPARACAO_POR_VARIANTE,
   type Oferta,
 } from "./processar-ofertas";
-export type { Oferta } from "./processar-ofertas";
-export { agruparOfertasIrmas, itemComEstoqueZerado } from "./processar-ofertas";
 
 const STORAGE_KEY = "nodus:rascunho-ofertas";
 const MEMORY_KEY = "nodus:memoria-eans";

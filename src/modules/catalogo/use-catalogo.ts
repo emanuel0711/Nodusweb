@@ -58,10 +58,10 @@ function descreverErro(erro: unknown): { mensagem: string; detalhes: string } {
   return { mensagem, detalhes };
 }
 
-export const POR_PAGINA = 20;
+const POR_PAGINA = 20;
 export { SEM_CATEGORIA, TODAS } from "@/modules/catalogo/catalogo";
 export type FiltroImagemCatalogo = "todos" | "com" | "sem";
-export const FORMULARIO_VAZIO = {
+const FORMULARIO_VAZIO = {
   description: "",
   internal_code: "",
   promotion_code: "",
@@ -136,7 +136,7 @@ interface FiltrosPaginaCatalogo {
   filtroImagem: FiltroImagemCatalogo;
 }
 
-export function consultaPaginaCatalogo(filtros: FiltrosPaginaCatalogo, pagina: number) {
+function consultaPaginaCatalogo(filtros: FiltrosPaginaCatalogo, pagina: number) {
   return {
     queryKey: ["products", filtros.busca, filtros.categoria, filtros.filtroImagem, pagina],
     queryFn: () => buscarPaginaCatalogo(filtros, pagina),
@@ -738,7 +738,6 @@ export function useCatalogo() {
     pararImportacaoEAguardar,
     relatorioImportacao,
     fecharRelatorioImportacao: () => setRelatorioImportacao(null),
-    carregandoCategorias: categorias.isLoading,
     erroCategorias: categorias.isError,
     tentarCategoriasNovamente: () => void categorias.refetch(),
     carregandoProdutos: produtos.isLoading,

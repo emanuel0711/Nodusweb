@@ -125,10 +125,7 @@ export function ofertaParaExportar(oferta: Oferta): OfertaParaExportar {
 }
 
 /** Leva o nome editado para a oferta recalculada (fardo, reagrupamento, rascunho). */
-export function manterNomeManual<T extends Oferta>(
-  anterior: Pick<Oferta, "nomeManual">,
-  nova: T,
-): T {
+function manterNomeManual<T extends Oferta>(anterior: Pick<Oferta, "nomeManual">, nova: T): T {
   return anterior.nomeManual ? { ...nova, nomeManual: anterior.nomeManual } : nova;
 }
 
@@ -548,7 +545,7 @@ function mesclarOfertas(anterior: Oferta | undefined, oferta: Oferta): Oferta {
  * Junta linhas irmãs da mesma oferta base, com mesmo preço, limite e exceções.
  * Ofertas com códigos editados ou sem código nunca são fundidas.
  */
-export function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
+function agruparOfertasIrmas(ofertas: Oferta[]): Oferta[] {
   const grupos = new Map<string, Oferta>();
   for (const oferta of ofertas) {
     const chave =
@@ -643,7 +640,7 @@ export const MOTIVO_SEPARACAO_POR_VARIANTE =
  * Nada é marcado: só o que já estava na oferta é repartido. Devolve `null`
  * quando os códigos não formam duas variantes distintas sem ambiguidade.
  */
-export function separarOfertaPorVariantesEscolhidas(oferta: Oferta): Oferta[] | null {
+function separarOfertaPorVariantesEscolhidas(oferta: Oferta): Oferta[] | null {
   const descricoes = Object.fromEntries(
     oferta.codigos.map((codigo) => [
       codigo,

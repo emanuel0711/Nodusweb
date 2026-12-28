@@ -26,9 +26,9 @@ export const CARROSSEIS_PADRAO: readonly Carrossel[] = [
   { codigo: "6434", nome: "Cashback" },
 ];
 
-export const TAMANHO_MAXIMO_NOME_CARROSSEL = 60;
+const TAMANHO_MAXIMO_NOME_CARROSSEL = 60;
 /** Chave na cópia local (o escopo do usuário prefixa o id da conta). */
-export const CHAVE_CARROSSEIS_LOCAIS = "nodus:carrosseis-pendentes";
+const CHAVE_CARROSSEIS_LOCAIS = "nodus:carrosseis-pendentes";
 
 /** Rótulo usado no select, no rascunho e na coluna "Carrossel" da planilha. */
 export function rotuloCarrossel(carrossel: Pick<Carrossel, "codigo" | "nome">): string {

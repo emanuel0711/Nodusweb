@@ -1,6 +1,6 @@
 import { SEM_CATEGORIA, TODAS } from "@/modules/catalogo/catalogo";
 
-export function rotuloCategoria(categoria: string): string {
+function rotuloCategoria(categoria: string): string {
   return categoria === TODAS
     ? "Todas as categorias"
     : categoria === SEM_CATEGORIA

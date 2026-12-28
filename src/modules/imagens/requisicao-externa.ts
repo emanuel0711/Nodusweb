@@ -10,7 +10,7 @@ import type { MedidorBuscaImagem } from "./observabilidade-imagens";
  */
 
 export const MAX_POR_HOST = 2;
-export const TENTATIVAS_PADRAO = 3;
+const TENTATIVAS_PADRAO = 3;
 const ESPERA_BASE_PADRAO_MS = 600;
 const ESPERA_MAXIMA_MS = 4_000;
 const STATUS_TRANSITORIOS = new Set([429, 503]);

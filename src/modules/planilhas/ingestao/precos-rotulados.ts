@@ -105,9 +105,3 @@ export function lerPrecosRotulados(valor: unknown): PrecosRotulados | null {
   if (nome && !/[a-zà-ÿ]{2,}/i.test(nome)) return null;
   return { nome, precoNormal, precoClube };
 }
-
-/** Célula com nome e preços que o leitor estrito entende, e com um nome de produto. */
-export function temNomeEPrecosRotulados(valor: unknown): boolean {
-  const lido = lerPrecosRotulados(valor);
-  return lido !== null && normalizarTexto(lido.nome).length > 0;
-}

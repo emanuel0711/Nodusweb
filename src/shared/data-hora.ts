@@ -65,7 +65,7 @@ function dataExiste(ano: number, mes: number, dia: number): boolean {
 }
 
 /** 0 = domingo. */
-export function diaDaSemana(ano: number, mes: number, dia: number): number {
+function diaDaSemana(ano: number, mes: number, dia: number): number {
   return new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay();
 }
 

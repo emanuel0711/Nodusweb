@@ -2,7 +2,7 @@
 import { normalizarTexto } from "@/shared/texto";
 
 /** Extrai o primeiro número do limite sem perder casas decimais de Kg. */
-export function extrairNumeroLimite(valor: unknown): number | null {
+function extrairNumeroLimite(valor: unknown): number | null {
   if (valor == null || valor === "") return null;
   if (typeof valor === "number" && Number.isFinite(valor)) return valor;
   const texto = String(valor).trim();

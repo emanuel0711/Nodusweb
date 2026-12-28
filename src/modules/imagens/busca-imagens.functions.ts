@@ -87,13 +87,13 @@ function somenteNumeros(valor: unknown): string {
   return String(valor ?? "").replace(/\D/g, "");
 }
 
-export function eanPublicoValido(ean: string): boolean {
+function eanPublicoValido(ean: string): boolean {
   if (!gtinValido(ean)) return false;
   if (EAN13_USO_INTERNO.test(ean)) return false;
   return true;
 }
 
-export function classificarProdutoImagem(produto: ProdutoBuscaImagem): TipoProdutoImagem {
+function classificarProdutoImagem(produto: ProdutoBuscaImagem): TipoProdutoImagem {
   const categoria = normalizarTexto(produto.categoria ?? "");
   const descricao = normalizarTexto(produto.descricao);
   const temEanPublico = eanPublicoValido(produto.ean);
@@ -112,7 +112,7 @@ export function classificarProdutoImagem(produto: ProdutoBuscaImagem): TipoProdu
 }
 
 /** Fontes por GTIN. Hoje só a Cosmos devolve imagens (auditoria 14/12/2026). */
-export function candidatosPorEan(ean: string): CandidatoBruto[] {
+function candidatosPorEan(ean: string): CandidatoBruto[] {
   if (!eanPublicoValido(ean)) return [];
   return [
     {

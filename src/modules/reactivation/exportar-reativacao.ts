@@ -93,7 +93,7 @@ export function resumoForaDaExportacao(
   return fora;
 }
 
-export const COLUNAS_RELATORIO = [
+const COLUNAS_RELATORIO = [
   "Status",
   "Item da sexta",
   "Preço Clube sexta",
@@ -109,7 +109,7 @@ export const COLUNAS_RELATORIO = [
 ] as const;
 
 /** Uma linha por item da sexta, com tudo o que decidiu o status. */
-export function linhasDoRelatorio(
+function linhasDoRelatorio(
   linhas: readonly LinhaReativacao[],
 ): Record<(typeof COLUNAS_RELATORIO)[number], string | number>[] {
   return linhas.map((linha) => ({

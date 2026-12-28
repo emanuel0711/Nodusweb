@@ -60,7 +60,7 @@ function temEmComum<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
 }
 
 /** `null`: as palavras não descrevem o mesmo produto. */
-export function relacionarPalavras(
+function relacionarPalavras(
   sexta: ReadonlySet<string>,
   campanha: ReadonlySet<string>,
 ): RelacaoPalavras | null {
@@ -74,7 +74,7 @@ export function relacionarPalavras(
 }
 
 /** `null`: tamanhos diferentes, logo outro produto. */
-export function relacionarTamanho(
+function relacionarTamanho(
   sexta: ReadonlySet<string>,
   campanha: ReadonlySet<string>,
 ): RelacaoTamanho | null {
@@ -84,7 +84,7 @@ export function relacionarTamanho(
 }
 
 /** `null`: variantes diferentes (sexta ZERO, campanha só TRAD), logo outro produto. */
-export function relacionarVariante(
+function relacionarVariante(
   sexta: AssinaturaProduto["variantes"],
   campanha: AssinaturaProduto["variantes"],
 ): RelacaoVariante | null {
@@ -154,7 +154,7 @@ function ehExato(candidato: CandidatoCampanha): boolean {
 }
 
 /** Por que um candidato não pode ser escolhido sozinho, em linguagem da tela. */
-export function motivosDoCandidato(candidato: CandidatoCampanha): string[] {
+function motivosDoCandidato(candidato: CandidatoCampanha): string[] {
   const motivos: string[] = [];
   if (candidato.palavras === "campanha_mais_especifica")
     motivos.push("a campanha nomeia marca, linha ou sabor que o item da sexta não nomeia");

@@ -3,7 +3,7 @@ import { requisitarExterno } from "./requisicao-externa";
 import type { MedidorBuscaImagem } from "./observabilidade-imagens";
 
 /** Menor lado aceito para um candidato aparecer (revisão manual). */
-export const LADO_MINIMO_CANDIDATO = 160;
+const LADO_MINIMO_CANDIDATO = 160;
 
 export type AnaliseImagem = {
   width: number;
@@ -32,7 +32,7 @@ function rejeitar(motivo: string, transitoria = false): ResultadoAnaliseImagem {
  * Proporção de pixels quase brancos e neutros na borda (6 px numa miniatura
  * 48×48). Mede o "fundo branco" de foto de produto.
  */
-export function proporcaoFundoBranco(
+function proporcaoFundoBranco(
   data: Uint8Array,
   largura: number,
   altura: number,
