@@ -85,7 +85,7 @@ test("lerCodigosProduto separa vários códigos e descarta os inválidos", () =>
 
 test("Coca-Cola 200ml Zero: coluna B (EAN-8) é o código principal e Código 2 é mantido", async () => {
   const [coca] = await importar(
-    "35765;78933873;7894900702217;REFRIG COCA COLA 200ML ZERO PET F LISO ;UN;702",
+    "10001;78933873;7894900702217;REFRIG COCA COLA 200ML ZERO PET F LISO ;UN;50",
   );
   assert.equal(coca!.ean, "78933873");
   assert.deepEqual(coca!.additional_eans, ["7894900702217"]);
