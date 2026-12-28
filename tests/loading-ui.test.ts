@@ -23,6 +23,17 @@ test("tela inteira usa a carga líquida e os demais loadings mantêm o spinner",
   );
 });
 
+test("script de tema inicial lê a mesma chave que o AppShell grava", async () => {
+  const [script, appShell] = await Promise.all([
+    ler("public/tema-inicial.js"),
+    ler("src/components/AppShell.tsx"),
+  ]);
+  const chave = appShell.match(/THEME_STORAGE_KEY = "([^"]+)"/)?.[1];
+
+  assert.ok(chave);
+  assert.ok(script.includes(`localStorage.getItem("${chave}")`));
+});
+
 test("sessão tem loading antes de exibir o login ou páginas protegidas", async () => {
   const [inicio, autenticacao, protegida] = await Promise.all([
     ler("src/routes/index.tsx"),

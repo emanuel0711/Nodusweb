@@ -88,6 +88,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/nodus-mark.svg", type: "image/svg+xml" },
     ],
+    // Sem async/defer: precisa rodar antes da primeira pintura.
+    scripts: [{ src: "/tema-inicial.js" }],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -97,7 +99,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // tema-inicial.js põe a classe do tema no <html> antes da hidratação.
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
