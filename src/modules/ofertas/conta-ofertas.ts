@@ -3,6 +3,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { tokenDoUsuario, type EscopoOfertas } from "@/shared/armazenamento-ofertas";
 import { carregarEmPaginas } from "@/shared/paginacao";
 import { gravarLocal } from "./memoria-local";
+import type { Oferta } from "./processar-ofertas";
 
 /**
  * Rascunho de ofertas e memórias de revisão na conta (Supabase), para o
@@ -28,6 +29,15 @@ export interface RascunhoConta {
   revisao: number;
   payload: unknown;
 }
+
+const CAMPOS_DO_ARQUIVO = ["nomeArquivo", "carrossel", "ativarEm", "inativarEm"] as const;
+
+type RascunhoComparavel = Partial<Record<(typeof CAMPOS_DO_ARQUIVO)[number], string>> & {
+  ofertas: Pick<
+    Oferta,
+    "linhaOrigem" | "nomeManual" | "modoAgrupamento" | "fardoManual" | "codigosEditados"
+  >[];
+};
 
 export type DecisaoRascunho =
   /** Tudo igual: nada a fazer. */
@@ -78,6 +88,37 @@ export function decidirRascunho({
   }
   if (mesmaBase) return estado.pendente ? "enviar-local" : "nada";
   return estado.pendente || estado.revisao === null ? "conflito" : "usar-conta";
+}
+
+/**
+ * A pessoa mexeu no rascunho desde `inicial`? Olha só o que o recálculo com o
+ * catálogo nunca cria: senão abrir a tela já contaria como mudança e pediria
+ * para escolher a versão à toa. Revisões, imagens, custos conferidos e a troca
+ * de códigos já editados não entram: têm memória própria.
+ */
+export function temMudancaDaPessoa(inicial: string | null, atual: string | null): boolean {
+  if (inicial === null || atual === null) return inicial !== atual;
+  const antes = JSON.parse(inicial) as RascunhoComparavel;
+  const agora = JSON.parse(atual) as RascunhoComparavel;
+  if (
+    CAMPOS_DO_ARQUIVO.some((campo) => (antes[campo] ?? "") !== (agora[campo] ?? "")) ||
+    antes.ofertas.length !== agora.ofertas.length
+  )
+    return true;
+  return agora.ofertas.some((oferta, i) => {
+    const anterior = antes.ofertas[i]!;
+    return (
+      // Planilha importada de novo com o mesmo nome e o mesmo número de linhas.
+      (oferta.linhaOrigem !== undefined &&
+        anterior.linhaOrigem !== undefined &&
+        textoCanonico(oferta.linhaOrigem) !== textoCanonico(anterior.linhaOrigem)) ||
+      (oferta.nomeManual ?? "") !== (anterior.nomeManual ?? "") ||
+      (oferta.modoAgrupamento ?? "auto") !== (anterior.modoAgrupamento ?? "auto") ||
+      textoCanonico(oferta.fardoManual ?? null) !== textoCanonico(anterior.fardoManual ?? null) ||
+      // O recálculo pode tirar esta marca, mas só a pessoa a coloca.
+      (oferta.codigosEditados === true && anterior.codigosEditados !== true)
+    );
+  });
 }
 
 export function lerEstadoRascunhoConta(
