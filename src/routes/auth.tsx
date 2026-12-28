@@ -252,7 +252,7 @@ function AuthPage() {
             {recoveryMode ? (
               <div className="space-y-6">
                 <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary-text">
                     Segurança
                   </p>
                   <h2 className="font-serif text-4xl tracking-tight">Defina uma nova senha.</h2>
@@ -295,7 +295,7 @@ function AuthPage() {
                   <ArrowLeft className="size-4" /> Voltar para o login
                 </button>
                 <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary-text">
                     Recuperação
                   </p>
                   <h2 className="font-serif text-4xl tracking-tight">Esqueceu sua senha?</h2>
@@ -334,7 +334,7 @@ function AuthPage() {
                 }}
               >
                 <div className="mb-8">
-                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-primary-text">
                     Acesso interno
                   </p>
                   <h2 className="font-serif text-4xl tracking-tight">Entrar no Nódus.</h2>
@@ -361,7 +361,7 @@ function AuthPage() {
                     <button
                       type="button"
                       onClick={() => setForgotMode(true)}
-                      className="text-xs text-primary hover:underline"
+                      className="text-xs text-primary-text hover:underline"
                     >
                       Esqueci minha senha
                     </button>

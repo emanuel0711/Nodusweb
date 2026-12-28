@@ -381,9 +381,9 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
                       }
                     }}
                     className={cn(
-                      "h-8 rounded-md text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "h-8 rounded-md text-sm tabular-nums transition-colors hover:bg-muted",
                       !d.doMes && "text-muted-foreground/50",
-                      mesmoDia(hoje, d) && !selecionado && "font-semibold text-primary",
+                      mesmoDia(hoje, d) && !selecionado && "font-semibold text-primary-text",
                       selecionado &&
                         "bg-primary font-semibold text-primary-foreground hover:bg-primary",
                     )}
@@ -407,7 +407,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
                 <div
                   role="listbox"
                   aria-label={titulo === "Hora" ? "Hora" : "Minuto"}
-                  className="relative h-[13.25rem] overflow-y-auto rounded-md border border-border p-0.5"
+                  className="relative h-[13.25rem] overflow-y-auto rounded-md border border-border p-1"
                 >
                   {itens.map((n) => (
                     <button
@@ -418,7 +418,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
                       data-selecionado={marcado === n}
                       onClick={() => escolherItem(n)}
                       className={cn(
-                        "block h-8 w-full rounded text-sm tabular-nums hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "block h-8 w-full rounded text-sm tabular-nums hover:bg-muted",
                         marcado === n &&
                           "bg-primary font-semibold text-primary-foreground hover:bg-primary",
                       )}
