@@ -305,6 +305,8 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
   const chaveEscopo = [busca, categoria, escopo?.somenteCodigoExato ?? null] as const;
   const [parando, setParando] = useState(false);
   const pararExecucao = useRef<AbortController | null>(null);
+  /** Produtos reservados pelo lote atual: termina quando nenhum está mais em busca. */
+  const buscasEmAndamento = useRef<Promise<unknown> | null>(null);
 
   const resumoQuery = useQuery({
     queryKey: ["image-summary", ...chaveEscopo],
@@ -547,9 +549,13 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
         }
       };
 
-      const resultados = await Promise.allSettled(
+      const buscas = Promise.allSettled(
         Array.from({ length: Math.min(CONCORRENCIA, lote.length) }, trabalhador),
       );
+      buscasEmAndamento.current = buscas;
+      const resultados = await buscas;
+      // Saiu da conta ou da tela: o lote não terminou, então não há o que anunciar.
+      if (sinalConta.aborted) return;
       const falha = resultados.find((resultado) => resultado.status === "rejected");
       if (falha?.status === "rejected") throw falha.reason;
 
@@ -570,6 +576,7 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
       await invalidar();
     } finally {
       pararExecucao.current = null;
+      buscasEmAndamento.current = null;
       if (ativa()) {
         setRodando(false);
         setParando(false);
@@ -583,6 +590,15 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     setParando(true);
     pararExecucao.current.abort();
   }, []);
+
+  /**
+   * Para o lote e espera os produtos em busca voltarem para a fila. Antes da
+   * primeira reserva não há nada a devolver, e o lote parado não reserva mais.
+   */
+  const pararEAguardar = useCallback(async () => {
+    parar();
+    await buscasEmAndamento.current;
+  }, [parar]);
 
   const aprovarCandidato = useCallback(
     async (candidato: CandidatoPersistido) => {
@@ -732,7 +748,14 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     [escopo, invalidar, iniciar, ativa, resumoQuery.data?.semResultado],
   );
 
+  const consultas = [escopoQuery, resumoQuery, revisaoQuery, candidatosQuery];
+
   return {
+    erro: consultas.some((consulta) => consulta.isError),
+    tentarDadosNovamente: () =>
+      consultas.forEach((consulta) => {
+        if (consulta.isError) void consulta.refetch();
+      }),
     carregando:
       escopoQuery.isLoading ||
       resumoQuery.isLoading ||
@@ -743,6 +766,7 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     escopoExecucao,
     parando,
     parar,
+    pararEAguardar,
     processados,
     encontrados,
     semResultadoExecucao,

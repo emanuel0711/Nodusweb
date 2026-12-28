@@ -7,6 +7,7 @@ import {
   gravarEstadoRascunhoConta,
   lerEstadoRascunhoConta,
   lerRascunhoDaConta,
+  temMudancaDaPessoa,
   type EstadoRascunhoConta,
   textoCanonico,
   type RascunhoConta,
@@ -53,6 +54,8 @@ export function useRascunhoConta({
   const pronto = useRef(false);
   const mudouAntesDePronto = useRef(false);
   const emEnvio = useRef(false);
+  /** A tela saiu: uma resposta atrasada da conta não pode mais ser aplicada. */
+  const fechado = useRef(false);
   const versao = useRef(0);
   const temporizador = useRef<number | null>(null);
   const avisouTamanho = useRef(false);
@@ -98,7 +101,11 @@ export function useRascunhoConta({
         ultimoSincronizado.current = canonico(textoEnviado);
         salvarEstado({ revisao: resultado.revisao, pendente: versao.current !== versaoEnviada });
       } else if (resultado.status === "conflito") {
-        abrirConflito({ conta: await lerRascunhoDaConta(escopo) });
+        // Com a tela fechada, a mudança segue pendente e a próxima abertura pergunta.
+        if (fechado.current) return;
+        const conta = await lerRascunhoDaConta(escopo);
+        if (fechado.current) return;
+        abrirConflito({ conta });
       } else if (!avisouTamanho.current) {
         avisouTamanho.current = true;
         toast.warning("O rascunho ficou grande demais para salvar na conta.", {
@@ -112,6 +119,8 @@ export function useRascunhoConta({
     } finally {
       emEnvio.current = false;
     }
+    // Depois de fechar, só segue se a gravação de saída chegou durante este envio.
+    if (fechado.current && versao.current === versaoEnviada) return;
     if (estado.current.pendente && !conflitoAtual.current)
       agendar(
         espera ?? (versao.current !== versaoEnviada ? ESPERA_ENVIO_MS : ESPERA_APOS_FALHA_MS),
@@ -125,6 +134,10 @@ export function useRascunhoConta({
     versao.current += 1;
     if (!pronto.current) {
       mudouAntesDePronto.current = true;
+      // Guardado já: se a tela fechar antes da resposta, a próxima abertura
+      // não troca esta mudança pela versão da conta sem perguntar.
+      if (!estado.current.pendente && temMudancaDaPessoa(textoInicial, novo))
+        salvarEstado({ ...estado.current, pendente: true });
       return;
     }
     if (!estado.current.pendente) salvarEstado({ ...estado.current, pendente: true });
@@ -133,6 +146,9 @@ export function useRascunhoConta({
 
   async function conferirConta(naMontagem: boolean) {
     const conta = await lerRascunhoDaConta(escopo);
+    // Adotar aqui marcaria a versão da conta como carregada sem mostrá-la, e a
+    // próxima edição a sobrescreveria.
+    if (fechado.current) return;
     const decisao = decidirRascunho({
       temLocal: texto.current !== null,
       estado: estado.current,
@@ -150,10 +166,10 @@ export function useRascunhoConta({
   }
 
   useEffect(() => {
-    let vivo = true;
+    fechado.current = false;
     void conferirConta(true).catch(() => {
       // Sem conexão na abertura: segue com a cópia local e tenta enviar depois.
-      if (!vivo) return;
+      if (fechado.current) return;
       pronto.current = true;
       if (estado.current.pendente || mudouAntesDePronto.current) agendar(ESPERA_APOS_FALHA_MS);
     });
@@ -166,7 +182,7 @@ export function useRascunhoConta({
     };
     document.addEventListener("visibilitychange", aoVoltar);
     return () => {
-      vivo = false;
+      fechado.current = true;
       document.removeEventListener("visibilitychange", aoVoltar);
       if (temporizador.current !== null) window.clearTimeout(temporizador.current);
     };
