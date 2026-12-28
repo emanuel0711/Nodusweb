@@ -5,7 +5,10 @@ import { registerHooks } from "node:module";
 // Executa validator/handler e middleware reais; substitui transporte TanStack e verificação JWT.
 // Não é um teste HTTP nem substitui a validação do provedor em produção.
 const start = `
-export function createMiddleware() { return { server: fn => ({ run: fn }) }; }
+export function createMiddleware() {
+  const partes = { client: () => partes, server: fn => ({ run: fn }) };
+  return partes;
+}
 export function createServerFn() {
   let validar = x => x; let guards = [];
   const builder = {
@@ -49,13 +52,23 @@ function request(token?: string) {
     }),
   });
 }
+/** Espera que a busca seja recusada com a Response do middleware. */
+async function assertRecusa(busca: Promise<unknown>, status: number, corpo: string) {
+  const motivo: unknown = await busca.then(
+    () => assert.fail("a busca deveria ter sido recusada"),
+    (erro: unknown) => erro,
+  );
+  assert.ok(motivo instanceof Response, String(motivo));
+  assert.equal(motivo.status, status);
+  assert.equal(await motivo.text(), corpo);
+}
 test("busca de imagem recusa usuário sem autenticação", async () => {
   request();
-  await assert.rejects(buscarCandidatosWeb({ data: { descricao: "##" } }), /Unauthorized/);
+  await assertRecusa(buscarCandidatosWeb({ data: { descricao: "##" } }), 401, "Unauthorized");
 });
 test("busca de imagem recusa sessão expirada", async () => {
   request("expired.test.token");
-  await assert.rejects(buscarCandidatosWeb({ data: { descricao: "##" } }), /Unauthorized/);
+  await assertRecusa(buscarCandidatosWeb({ data: { descricao: "##" } }), 401, "Unauthorized");
 });
 test("busca de imagem aceita identidade validada", async () => {
   request("valid.test.token");
@@ -75,18 +88,19 @@ for (const [nome, buscar] of Object.entries({
 })) {
   test(nome + " recusa ausência de autenticação", async () => {
     request();
-    await assert.rejects(buscar({ data: { descricao: "##" } }), /Unauthorized/);
+    await assertRecusa(buscar({ data: { descricao: "##" } }), 401, "Unauthorized");
   });
   test(nome + " recusa sessão expirada", async () => {
     request("expired.test.token");
-    await assert.rejects(buscar({ data: { descricao: "##" } }), /Unauthorized/);
+    await assertRecusa(buscar({ data: { descricao: "##" } }), 401, "Unauthorized");
   });
 }
 
 test("falha de rede não é apresentada como token inválido e não libera handler", async () => {
   request("network.test.token");
-  await assert.rejects(
+  await assertRecusa(
     buscarCandidatosWeb({ data: { descricao: "##" } }),
-    /Não foi possível validar sua sessão/,
+    503,
+    "Não foi possível validar sua sessão. Tente novamente em instantes.",
   );
 });

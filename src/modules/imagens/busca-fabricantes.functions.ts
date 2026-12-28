@@ -20,7 +20,8 @@ const entrada = z.object({
 });
 
 const TIMEOUT_MS = 7_000;
-const MAX_BYTES = 6 * 1024 * 1024;
+const MAX_BYTES_IMAGEM = 6 * 1024 * 1024;
+const MAX_BYTES_HTML = 1024 * 1024;
 const MAX_BRUTOS = 12;
 const MAX_VALIDOS = 5;
 const CONCORRENCIA_ANALISE = 3;
@@ -151,7 +152,7 @@ async function fetchComTimeout(
 ): Promise<Response | null> {
   const { resposta, transitoria } = await requisitarExterno(url, {
     timeoutMs: TIMEOUT_MS,
-    maxBytes: MAX_BYTES,
+    maxBytes: MAX_BYTES_HTML,
     init: { ...init, signal: getRequest().signal },
     medidor,
     fonte,
@@ -182,17 +183,21 @@ function resolverUrl(valor: string, baseUrl: string): string | null {
     return null;
   }
 }
-function extrairImagensHtml(
+export function extrairImagensHtml(
   html: string,
   paginaUrl: string,
   termo: string,
   source: string,
 ): CandidatoFabricante[] {
   const candidatos = new Map<string, CandidatoFabricante>();
-  const regex = /<img\b[^>]*>/gi;
-  for (const match of html.matchAll(regex)) {
-    const tag = match[0];
-    const indice = match.index ?? 0;
+  // Só a abertura fica na regex: procurar o ">" nela seria quadrático em páginas malformadas.
+  const abertura = /<img\b/gi;
+  for (let match = abertura.exec(html); match; match = abertura.exec(html)) {
+    const indice = match.index;
+    const fim = html.indexOf(">", indice);
+    if (fim < 0) break;
+    const tag = html.slice(indice, fim + 1);
+    abertura.lastIndex = fim + 1;
     const src =
       atributo(tag, "src") ||
       atributo(tag, "data-src") ||
@@ -201,8 +206,9 @@ function extrairImagensHtml(
     const url = resolverUrl(src, paginaUrl);
     if (!url || candidatos.has(url)) continue;
     const alt = atributo(tag, "alt") || atributo(tag, "title");
+    // A tag não entra inteira: as regex de limparHtml só são seguras em trechos curtos.
     const contexto = limparHtml(
-      html.slice(Math.max(0, indice - 260), Math.min(html.length, indice + tag.length + 260)),
+      `${html.slice(Math.max(0, indice - 260), indice)}<img>${html.slice(fim + 1, fim + 261)}`,
     );
     const titulo = compactar(`${alt} ${contexto}`);
     if (cobertura(termo, titulo) < 0.5) continue;
@@ -211,23 +217,31 @@ function extrairImagensHtml(
   }
   return [...candidatos.values()];
 }
-function extrairJsonLd(
+export function extrairJsonLd(
   html: string,
   paginaUrl: string,
   termo: string,
   source: string,
 ): CandidatoFabricante[] {
   const candidatos: CandidatoFabricante[] = [];
-  for (const match of html.matchAll(
-    /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-  )) {
-    const bruto = match[1]?.trim();
+  const abertura = /<script/gi;
+  const fechamento = /<\/script>/gi;
+  for (let match = abertura.exec(html); match; match = abertura.exec(html)) {
+    const fimTag = html.indexOf(">", match.index);
+    if (fimTag < 0) break;
+    abertura.lastIndex = fimTag + 1;
+    if (!/type=["']application\/ld\+json["']/i.test(html.slice(match.index, fimTag))) continue;
+    fechamento.lastIndex = fimTag + 1;
+    const fim = fechamento.exec(html);
+    if (!fim) break;
+    abertura.lastIndex = fechamento.lastIndex;
+    const bruto = html.slice(fimTag + 1, fim.index).trim();
     if (!bruto) continue;
     try {
       const dados = JSON.parse(bruto) as unknown;
       const fila: unknown[] = [dados];
-      while (fila.length) {
-        const atual = fila.shift();
+      // Itera sem shift(), que move a fila inteira a cada passo; itens incluídos também são visitados.
+      for (const atual of fila) {
         if (Array.isArray(atual)) {
           fila.push(...atual);
           continue;
@@ -308,7 +322,7 @@ async function analisarComConcorrencia(
       const candidato = candidatos[indice++]!;
       const resultado = await analisarImagem(candidato.url, {
         timeoutMs: TIMEOUT_MS,
-        maxBytes: MAX_BYTES,
+        maxBytes: MAX_BYTES_IMAGEM,
         signal: getRequest().signal,
         medidor,
         fonte: candidato.source,

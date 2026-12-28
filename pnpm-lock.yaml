@@ -47,6 +47,9 @@ importers:
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.8)
+      nitro:
+        specifier: 3.0.260603-beta
+        version: 3.0.260603-beta(jiti@2.7.0)(vite@8.4.2(@types/node@22.20.1)(jiti@2.7.0))
       react:
         specifier: ^19.2.0
         version: 19.2.8
@@ -114,9 +117,6 @@ importers:
       globals:
         specifier: ^15.15.0
         version: 15.15.0
-      nitro:
-        specifier: 3.0.260603-beta
-        version: 3.0.260603-beta(jiti@2.7.0)(vite@8.4.2(@types/node@22.20.1)(jiti@2.7.0))
       prettier:
         specifier: ^3.7.3
         version: 3.9.6
