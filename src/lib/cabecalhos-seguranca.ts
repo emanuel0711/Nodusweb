@@ -9,13 +9,12 @@
  * - `Referrer-Policy`: não vaza caminho e query string (que podem conter
  *   `?aceite=` ou `?reset=1`) para sites externos.
  * - `Permissions-Policy`: o app não usa câmera, microfone nem localização.
+ * - `Content-Security-Policy-Report-Only` (`montarCspRelatorio`): só relata no
+ *   console do navegador o que uma CSP restritiva bloquearia; nada é bloqueado.
  *
- * Uma CSP completa (`script-src`, `img-src`) não é aplicada aqui: as imagens
- * vêm de domínios arbitrários e o Supabase usa hosts configuráveis, então uma
- * política restritiva precisa ser desenhada e testada no navegador à parte.
  * Cabeçalhos já definidos pela resposta são mantidos.
  */
-export const CABECALHOS_SEGURANCA: Readonly<Record<string, string>> = {
+const CABECALHOS_SEGURANCA: Readonly<Record<string, string>> = {
   "X-Frame-Options": "DENY",
   "Content-Security-Policy": "frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
@@ -23,11 +22,47 @@ export const CABECALHOS_SEGURANCA: Readonly<Record<string, string>> = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
+function origemHttp(endereco: string): string | null {
+  if (!URL.canParse(endereco)) return null;
+  const { protocol, origin } = new URL(endereco);
+  return protocol === "https:" || protocol === "http:" ? origin : null;
+}
+
+/**
+ * Política em modo de relatório. `frame-ancestors` fica só na CSP aplicada,
+ * porque os navegadores a ignoram aqui. O app não usa o realtime do Supabase;
+ * se passar a usar, `connect-src` também precisa da origem `wss:`.
+ */
+export function montarCspRelatorio(enderecoSupabase: string): string {
+  const origemSupabase = origemHttp(enderecoSupabase);
+  // Não derruba as respostas: sem a origem, os acessos ao Supabase aparecem como violação.
+  if (!origemSupabase)
+    console.error("[Segurança] VITE_SUPABASE_URL inválida: Supabase fora do connect-src da CSP");
+  return [
+    ["connect-src", "'self'", origemSupabase],
+    ["img-src", "'self'", "https:", "data:"],
+    ["object-src", "'none'"],
+    ["base-uri", "'self'"],
+  ]
+    .map((diretiva) => diretiva.filter(Boolean).join(" "))
+    .join("; ");
+}
+
+export function montarCabecalhosSeguranca(
+  enderecoSupabase: string,
+): Readonly<Record<string, string>> {
+  return {
+    ...CABECALHOS_SEGURANCA,
+    "Content-Security-Policy-Report-Only": montarCspRelatorio(enderecoSupabase),
+  };
+}
+
 /** Devolve uma resposta com os cabeçalhos de segurança, sem sobrescrever os existentes. */
-export function aplicarCabecalhosSeguranca(resposta: Response): Response {
-  const faltando = Object.entries(CABECALHOS_SEGURANCA).filter(
-    ([nome]) => !resposta.headers.has(nome),
-  );
+export function aplicarCabecalhosSeguranca(
+  resposta: Response,
+  cabecalhos: Readonly<Record<string, string>>,
+): Response {
+  const faltando = Object.entries(cabecalhos).filter(([nome]) => !resposta.headers.has(nome));
   if (!faltando.length) return resposta;
   try {
     for (const [nome, valor] of faltando) resposta.headers.set(nome, valor);

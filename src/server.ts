@@ -2,11 +2,14 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { aplicarCabecalhosSeguranca } from "./lib/cabecalhos-seguranca";
+import { aplicarCabecalhosSeguranca, montarCabecalhosSeguranca } from "./lib/cabecalhos-seguranca";
+import { urlSupabase } from "./integrations/supabase/url";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
+
+const cabecalhosSeguranca = montarCabecalhosSeguranca(urlSupabase());
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
@@ -50,7 +53,10 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return aplicarCabecalhosSeguranca(await normalizeCatastrophicSsrResponse(response));
+      return aplicarCabecalhosSeguranca(
+        await normalizeCatastrophicSsrResponse(response),
+        cabecalhosSeguranca,
+      );
     } catch (error) {
       console.error(error);
       return aplicarCabecalhosSeguranca(
@@ -58,6 +64,7 @@ export default {
           status: 500,
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
+        cabecalhosSeguranca,
       );
     }
   },

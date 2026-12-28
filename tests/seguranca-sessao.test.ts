@@ -52,6 +52,13 @@ registerHooks({
       ? { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true }
       : next(specifier, context);
   },
+  // `import.meta.env` é preenchido pelo Vite no build; aqui o teste define o valor.
+  load(url, context, next) {
+    const modulo = next(url, context);
+    return url.endsWith("/integrations/supabase/url.ts")
+      ? { ...modulo, source: String(modulo.source).replace("import.meta.env", "globalThis.__env") }
+      : modulo;
+  },
 });
 
 type Cliente = {
@@ -64,7 +71,11 @@ type Cliente = {
   claimsPedidas: string[];
   rpcs: string[];
 };
-const global = globalThis as unknown as { __clientes: Cliente[]; __requisicao?: Request };
+const global = globalThis as unknown as {
+  __clientes: Cliente[];
+  __requisicao?: Request;
+  __env?: Record<string, string>;
+};
 global.__clientes = [];
 process.env["SUPABASE_URL"] = "https://example.supabase.co";
 process.env["SUPABASE_PUBLISHABLE_KEY"] = "sb_publishable_teste";
@@ -78,8 +89,9 @@ const { requireSupabaseAuth } =
       runClient: (args: { next: () => Promise<unknown> }) => Promise<unknown>;
     };
   };
-const { aplicarCabecalhosSeguranca, CABECALHOS_SEGURANCA } =
+const { aplicarCabecalhosSeguranca, montarCabecalhosSeguranca, montarCspRelatorio } =
   await import("../src/lib/cabecalhos-seguranca");
+const CABECALHOS = montarCabecalhosSeguranca("https://example.supabase.co");
 
 async function executar(authorization?: string) {
   global.__clientes = [];
@@ -302,23 +314,69 @@ test("navegador: resultado normal e Response de sucesso passam sem alteração",
 });
 
 test("cabeçalhos: respostas recebem proteção contra clickjacking e sniffing", async () => {
-  const resposta = aplicarCabecalhosSeguranca(new Response("<html></html>"));
-  for (const [nome, valor] of Object.entries(CABECALHOS_SEGURANCA)) {
+  const resposta = aplicarCabecalhosSeguranca(new Response("<html></html>"), CABECALHOS);
+  for (const [nome, valor] of Object.entries(CABECALHOS)) {
     assert.equal(resposta.headers.get(nome), valor, nome);
   }
   assert.equal(resposta.headers.get("x-frame-options"), "DENY");
-  assert.match(resposta.headers.get("content-security-policy")!, /frame-ancestors 'none'/);
+  assert.equal(resposta.headers.get("content-security-policy"), "frame-ancestors 'none'");
+  assert.equal(
+    resposta.headers.get("content-security-policy-report-only"),
+    "connect-src 'self' https://example.supabase.co; img-src 'self' https: data:; object-src 'none'; base-uri 'self'",
+  );
 });
 
 test("cabeçalhos: não sobrescrevem valores definidos pela rota e funcionam com headers imutáveis", async () => {
   const propria = aplicarCabecalhosSeguranca(
-    new Response("x", { headers: { "Referrer-Policy": "no-referrer" } }),
+    new Response("x", {
+      headers: {
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy-Report-Only": "default-src 'self'",
+      },
+    }),
+    CABECALHOS,
   );
   assert.equal(propria.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(propria.headers.get("content-security-policy-report-only"), "default-src 'self'");
 
   const imutavel = Response.redirect("https://nodus.test/auth", 302);
-  const resultado = aplicarCabecalhosSeguranca(imutavel);
+  const resultado = aplicarCabecalhosSeguranca(imutavel, CABECALHOS);
   assert.equal(resultado.status, 302);
   assert.equal(resultado.headers.get("location"), "https://nodus.test/auth");
   assert.equal(resultado.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(
+    resultado.headers.get("content-security-policy-report-only"),
+    CABECALHOS["Content-Security-Policy-Report-Only"],
+  );
+});
+
+test("CSP de relatório: libera só a origem do Supabase configurado", () => {
+  const conexoes = (endereco: string) => montarCspRelatorio(endereco).split("; ")[0];
+  assert.equal(
+    conexoes("https://example.supabase.co/rest/v1/?a=1"),
+    "connect-src 'self' https://example.supabase.co",
+  );
+  assert.equal(conexoes("http://127.0.0.1:54321"), "connect-src 'self' http://127.0.0.1:54321");
+});
+
+test("CSP de relatório: endereço inválido do Supabase é registrado e não derruba a resposta", (t) => {
+  const erro = t.mock.method(console, "error", () => {});
+  for (const endereco of ["", "endereco-invalido", "javascript:alert(1)"]) {
+    assert.equal(
+      montarCspRelatorio(endereco),
+      "connect-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'self'",
+    );
+    assert.match(String(erro.mock.calls.at(-1)?.arguments[0]), /VITE_SUPABASE_URL inválida/);
+  }
+  assert.equal(erro.mock.callCount(), 3);
+});
+
+test("urlSupabase: usa o endereço do build e, sem ele, o do projeto", async () => {
+  const { urlSupabase } = await import("../src/integrations/supabase/url");
+  global.__env = { VITE_SUPABASE_URL: "https://outro.supabase.co" };
+  assert.equal(urlSupabase(), "https://outro.supabase.co");
+  for (const ausente of [{}, { VITE_SUPABASE_URL: "" }]) {
+    global.__env = ausente;
+    assert.equal(urlSupabase(), "https://amcfgvgyaqwkoxmoncwo.supabase.co");
+  }
 });

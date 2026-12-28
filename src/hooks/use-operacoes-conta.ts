@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRouteContext } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { criarClienteOperacao } from "@/integrations/supabase/cliente-operacao";
+import { urlSupabase } from "@/integrations/supabase/url";
 
 export function useOperacoesConta() {
   const { user } = useRouteContext({ from: "/_authenticated" });
@@ -33,7 +34,7 @@ export function useOperacoesConta() {
       throw new Error("Sessão expirada. Entre novamente.");
     }
     const cliente = criarClienteOperacao(
-      import.meta.env["VITE_SUPABASE_URL"] || "https://amcfgvgyaqwkoxmoncwo.supabase.co",
+      urlSupabase(),
       import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
       session.access_token,
       signal,
