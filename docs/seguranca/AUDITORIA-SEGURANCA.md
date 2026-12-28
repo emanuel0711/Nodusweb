@@ -101,8 +101,9 @@ resposta do servidor: `X-Frame-Options: DENY`,
 nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` e
 `Permissions-Policy`. Conferido no build de produção local.
 
-Uma CSP completa (`script-src`, `img-src`) não foi aplicada: as imagens vêm de
-domínios arbitrários e precisa de teste no navegador.
+Uma CSP mais ampla (`connect-src`, `img-src`, `object-src`, `base-uri`) vai em
+`Content-Security-Policy-Report-Only`: só relata violações no console do
+navegador, sem bloquear. `script-src` e `style-src` ainda não foram definidos.
 
 ### Baixa — RPCs executáveis por `anon` (corrigido)
 
