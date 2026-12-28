@@ -154,6 +154,13 @@ const SABORES = new Set([
   "eucalipto",
   "citronela",
 ]);
+/**
+ * Tipos de produto que também são sabor ("BISCOITO ... IOGURTE"), por isso
+ * ficam em `SABORES`. No começo da oferta são o tipo, não um sabor.
+ */
+const TIPOS_TAMBEM_SABOR = new Set(["iogurte", "requeijao"]);
+/** Grafias de pote no ERP. Só valem como iguais em sugestões desmarcadas. */
+const GRAFIAS_DE_POTE = ["pote", "pt"];
 const VARIEDADES_HORTIFRUTI = new Set(["isis", "italia"]);
 const ALIASES: Record<string, string> = {
   abs: "absorvente",
@@ -652,6 +659,15 @@ export function tokensFamilia(valor: string): string[] {
     ),
   ];
 }
+/**
+ * Oferta que começa por "IOGURTE" ou "REQUEIJAO" só aceita cadastro com essa
+ * palavra. Sem isto, o tipo era descartado como sabor e "IOGURTE FRIMESA 450G
+ * SABORES POTE" levava "BANHA FRIMESA 450G POTE".
+ */
+function tipoCompativel(nome: string, descricao: string): boolean {
+  const tipo = tokensFamilia(nome)[0];
+  return !tipo || !TIPOS_TAMBEM_SABOR.has(tipo) || tokensFamilia(descricao).includes(tipo);
+}
 const cacheTokensIdentidade = new Map<string, string[]>();
 function tokensIdentidade(valor: string, sabores: boolean): string[] {
   const chave = `${sabores ? "1" : "0"}\u0000${semExcecoes(valor)}`;
@@ -990,6 +1006,7 @@ function candidatosAproximados(
       (produto) =>
         codigoProduto(produto, porQuilo) &&
         !excluido(produto, excecoes) &&
+        tipoCompativel(nome, produto.description) &&
         variantesCompativeis(nome, produto.description) &&
         vinhoCompativel(nome, produto.description) &&
         medidasCompativeis(tamanhos, produto.description),
@@ -1067,6 +1084,7 @@ function candidatosComDescricaoMenosEspecifica(
       if (
         !codigoProduto(produto, porQuilo) ||
         excluido(produto, excecoes) ||
+        !tipoCompativel(nome, produto.description) ||
         !variantesCompativeis(nome, produto.description) ||
         !vinhoCompativel(nome, produto.description) ||
         !medidasCompativeis(tamanhos, produto.description)
@@ -1242,6 +1260,7 @@ function candidatosComVarianteEscritaDiferente(
  * Itens mostrados na escolha manual. Esta busca mantém marca/tipo, medida e
  * unidade, mas não exige a mesma variedade. Assim variantes como zero,
  * integral ou outro sabor ficam visíveis sem serem selecionadas por padrão.
+ * Pelo mesmo motivo, só aqui "POTE" e "PT" são a mesma embalagem.
  */
 function candidatosDaMesmaFamilia(
   nome: string,
@@ -1252,19 +1271,29 @@ function candidatosDaMesmaFamilia(
   const identidade = tokensFamilia(nome).filter((token) => !SABORES.has(token));
   const tamanhos = medidas(nome);
   if (!identidade.length) return [];
+  // Uma busca por grafia da embalagem; sem pote na oferta, só a própria.
+  const buscas = identidade.some((token) => GRAFIAS_DE_POTE.includes(token))
+    ? GRAFIAS_DE_POTE.map((grafia) =>
+        identidade.map((token) => (GRAFIAS_DE_POTE.includes(token) ? grafia : token)),
+      )
+    : [identidade];
   // O índice traz só os itens que têm todos os tokens (os mesmos de
   // `tokensFamilia`), em vez de varrer o catálogo inteiro.
-  return candidatosComTodosTokens(catalogo, identidade, false).filter((produto) => {
+  const encontrados = new Set(
+    buscas.flatMap((busca) => candidatosComTodosTokens(catalogo, busca, false)),
+  );
+  return [...encontrados].filter((produto) => {
     if (
       !codigoProduto(produto, porQuilo) ||
       excluido(produto, excecoes) ||
+      !tipoCompativel(nome, produto.description) ||
       !medidasCompativeis(tamanhos, produto.description)
     )
       return false;
     const identidadeProduto = tokensFamilia(produto.description).filter(
       (token) => !SABORES.has(token),
     );
-    return identidade.every((token) => identidadeProduto.includes(token));
+    return buscas.some((busca) => busca.every((token) => identidadeProduto.includes(token)));
   });
 }
 
@@ -1461,6 +1490,7 @@ export function selecionarCodigosOferta(
     if (
       !codigoProduto(item, porQuilo) ||
       excluido(item, excecoes) ||
+      !tipoCompativel(nome, item.description) ||
       !variantesCompativeis(nome, item.description) ||
       !vinhoCompativel(nome, item.description)
     )
