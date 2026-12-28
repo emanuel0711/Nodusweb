@@ -6,6 +6,7 @@ O módulo de imagens mantém quatro responsabilidades separadas:
 - `busca-fabricantes.functions.ts` e `busca-web-imagens.functions.ts`: site oficial do fabricante e catálogo VTEX do Zaffari.
 - `analise-imagem.ts`: download e análise técnica únicos para todas as fontes.
 - `requisicao-externa.ts`: limite de requisições simultâneas por site e nova tentativa em 429/503.
+- `conexao-segura.ts`: conexão HTTP que confere no DNS se o destino é público (SSRF).
 - `aprovacao-automatica.ts`: regra de aprovação sem revisão.
 - `score-imagem.ts`: cálculo de confiança, sem acesso à rede ou ao banco.
 - `buscar-imagem.functions.ts`: fachada usada pela interface para combinar busca e pontuação.

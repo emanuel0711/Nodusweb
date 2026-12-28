@@ -8,19 +8,21 @@
  * URL pode ser buscada pelo servidor.
  *
  * Regras:
- * - Só `http:` e `https:`.
+ * - Só `http:` e `https:`, nas portas padrão (80 e 443).
  * - Sem usuário/senha embutidos na URL (`https://user:pass@host`).
  * - Sem nomes locais (`localhost`, `*.localhost`, `*.local`, `*.internal`,
  *   nomes sem ponto como `metadata`).
  * - Sem IPs literais de loopback, rede privada, link-local, CGNAT, multicast,
- *   reservados ou "this network", em IPv4 ou IPv6 (inclui IPv4 mapeado em IPv6).
+ *   reservados ou "this network", em IPv4 ou IPv6 (inclui IPv4 mapeado ou
+ *   traduzido em IPv6 e 6to4).
  *
  * O parser WHATWG (`new URL`) já normaliza formas alternativas de IPv4
  * (`http://2130706433`, `http://0x7f.1`, `http://0177.0.0.1`) para a forma
  * pontuada, então elas também são recusadas.
  *
- * Limite conhecido: um nome público que resolve para IP privado (DNS rebinding)
- * não é detectado aqui, porque a verificação é feita sem consulta DNS.
+ * A verificação da URL é feita sem consulta DNS. Um nome público que resolve
+ * para IP interno (`127.0.0.1.nip.io`, DNS rebinding) é recusado na conexão por
+ * `src/modules/imagens/conexao-segura.ts`, com `enderecoIpPublico`.
  */
 
 /** Converte um IPv4 pontuado em número; `null` se não for IPv4 literal. */
@@ -97,13 +99,31 @@ function ipv6Bloqueado(grupos: number[]): boolean {
     // IPv4 mapeado (::ffff:a.b.c.d) ou compatível (::a.b.c.d)
     return ipv4Bloqueado(g6 * 65536 + g7);
   }
+  // ::ffff:0:0:0/96 (IPv4 traduzido, SIIT)
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) return true;
+  if (g0 === 0x2002) return true; // 2002::/16 (6to4, embute um IPv4)
   if ((g0 & 0xfe00) === 0xfc00) return true; // fc00::/7 (ULA, rede privada)
   if ((g0 & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
+  if ((g0 & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local, obsoleta)
   if ((g0 & 0xff00) === 0xff00) return true; // ff00::/8 (multicast)
   if (g0 === 0x2001 && g1 === 0x0db8) return true; // documentação
   if (g0 === 0x0064 && g1 === 0xff9b) return ipv4Bloqueado(g6 * 65536 + g7); // NAT64
   return false;
 }
+
+/**
+ * Retorna `true` se o IP (sem colchetes) for público. Formato desconhecido,
+ * como IPv6 com zona (`fe80::1%eth0`), é tratado como recusa.
+ */
+export function enderecoIpPublico(endereco: string): boolean {
+  const ipv4 = ipv4ParaNumero(endereco);
+  if (ipv4 !== null) return !ipv4Bloqueado(ipv4);
+  const ipv6 = expandirIpv6(endereco);
+  return ipv6 !== null && !ipv6Bloqueado(ipv6);
+}
+
+/** Portas aceitas; vazio é a porta padrão do protocolo. */
+const PORTAS_PERMITIDAS = new Set(["", "80", "443"]);
 
 /** Nomes que só existem dentro de uma rede local ou da própria máquina. */
 function nomeLocal(host: string): boolean {
@@ -123,18 +143,14 @@ export function urlExternaPermitida(valor: string): boolean {
     return false;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  if (!PORTAS_PERMITIDAS.has(url.port)) return false;
   if (url.username || url.password) return false;
 
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (!host) return false;
 
-  if (host.startsWith("[") && host.endsWith("]")) {
-    const grupos = expandirIpv6(host.slice(1, -1));
-    return grupos !== null && !ipv6Bloqueado(grupos);
-  }
-
-  const ipv4 = ipv4ParaNumero(host);
-  if (ipv4 !== null) return !ipv4Bloqueado(ipv4);
+  if (host.startsWith("[") && host.endsWith("]")) return enderecoIpPublico(host.slice(1, -1));
+  if (ipv4ParaNumero(host) !== null) return enderecoIpPublico(host);
 
   return !nomeLocal(host);
 }

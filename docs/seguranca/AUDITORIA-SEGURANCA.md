@@ -72,10 +72,9 @@ formas decimal, hexa, octal e IPv4 mapeado). `baixarRespostaLimitada` ganhou
 `opcoes.validarUrl`, que segue redirecionamentos manualmente e valida cada
 destino. O resultado aparece na observabilidade como `destino_bloqueado`.
 
-Limite que continua: um nome público que resolve para IP privado (DNS
-rebinding) não é detectado sem consultar o DNS. Na Vercel o risco é baixo
-(funções sem rede interna exposta), mas vale lembrar se o app mudar de
-hospedagem.
+Atualização de 28/12/2026: só as portas 80 e 443 são aceitas, e um nome
+público que resolve para IP interno (`127.0.0.1.nip.io`, DNS rebinding) é
+recusado na conexão por `src/modules/imagens/conexao-segura.ts`.
 
 ### Média — `xlsx` 0.18.5 com vulnerabilidades conhecidas
 
