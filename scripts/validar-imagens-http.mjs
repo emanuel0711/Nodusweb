@@ -6,7 +6,8 @@ for (const name of ["busca-imagens", "busca-fabricantes", "busca-web-imagens"]) 
   const module = await (await fetch(`${base}/src/modules/imagens/${name}.functions.ts`)).text();
   const id = module.match(/createClientRpc\("([^"]+)"\)/)?.[1];
   assert.ok(id, `RPC não encontrado: ${name}`);
-  for (const authorization of ["", "Bearer invalid"]) {
+  // O último tem formato de JWT, mas não contém JSON.
+  for (const authorization of ["", "Bearer invalid", "Bearer a.b.c"]) {
     const response = await fetch(`${base}/_serverFn/${id}`, {
       method: "POST",
       headers: {
@@ -17,10 +18,11 @@ for (const name of ["busca-imagens", "busca-fabricantes", "busca-web-imagens"]) 
       },
     });
     const body = await response.text();
-    assert.match(body, /Unauthorized/);
-    assert.doesNotMatch(body, /Missing Supabase/);
+    assert.equal(response.status, 401);
+    assert.equal(body, "Unauthorized");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     console.log(
-      `${name}: ${authorization ? "token malformado" : "anônimo"} rejeitado; HTTP ${response.status}, erro serializado pelo TanStack`,
+      `${name}: ${authorization ? "token malformado" : "anônimo"} rejeitado; HTTP ${response.status}`,
     );
   }
 }
