@@ -103,13 +103,16 @@ function pesoCompativel(descricao: string, alvo: string): boolean {
 
 /**
  * O produto tem marca conhecida pelo léxico do catálogo e o achado não a
- * traz. Conflito com outra marca conhecida já entra em `conflitos`.
+ * traz. Conflito com outra marca conhecida já entra em `conflitos`. Imagem do
+ * site oficial já vem da marca, mesmo sem o nome dela no título.
  */
 function marcaConhecidaAusente(
+  candidato: CandidatoImagemServidor,
   opcoes: OpcoesIdentidadeImagem,
   identidade: DiagnosticoIdentidadeImagem,
 ): boolean {
   return (
+    !candidato.source.startsWith("oficial_") &&
     opcoes.marcasConhecidas !== undefined &&
     (opcoes.marca?.length ?? 0) > 0 &&
     identidade.dimensoes.marca.estado === "UNKNOWN"
@@ -209,7 +212,7 @@ export function recalcularScoreImagem(
     if (identidade.conflitos.some((dimensao) => DIMENSOES_QUE_LIMITAM.includes(dimensao))) {
       total = Math.min(total, TETO_SEM_IDENTIDADE);
       detalhes.push({ rotulo: ROTULO_PROTECAO_MARCA_OU_MEDIDA, pontos: 0 });
-    } else if (marcaConhecidaAusente(opcoesIdentidade, identidade)) {
+    } else if (marcaConhecidaAusente(candidato, opcoesIdentidade, identidade)) {
       total = Math.min(total, TETO_SEM_IDENTIDADE);
       detalhes.push({ rotulo: ROTULO_PROTECAO_MARCA_AUSENTE, pontos: 0 });
     }

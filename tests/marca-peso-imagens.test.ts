@@ -20,12 +20,13 @@ function pontuar(
   titulo: string,
   opcoes: Parameters<typeof recalcularScoreImagem>[3] = COM_LEXICO,
   eanExato = false,
+  source = eanExato ? "cosmos" : "zaffari",
 ): CandidatoImagemServidor {
   return recalcularScoreImagem(
     {
       url: "https://zaffari.vteximg.com.br/arquivos/ids/329817/1108606-00.jpg",
       titulo,
-      source: eanExato ? "cosmos" : "zaffari",
+      source,
       score: 0,
       scoreDetails: [],
       width: 1980,
@@ -99,4 +100,13 @@ test("avisos ignoram score_details antigo ou malformado", () => {
   assert.deepEqual(avisosIdentidade([{ rotulo: "Identidade · conflito em marca", pontos: 0 }]), [
     "Marca diferente",
   ]);
+});
+
+test("site oficial sem a marca no título não perde pontos por marca ausente", () => {
+  const candidato = pontuar("Massa Sêmola Parafuso 750g", COM_LEXICO, false, "oficial_mosmann");
+  assert.ok(candidato.score > 49, `nota ${candidato.score}`);
+  assert.equal(rotulos(candidato).includes(ROTULO_PROTECAO_MARCA_AUSENTE), false);
+  // Peso diferente continua limitando, mesmo no site oficial.
+  const outroPeso = pontuar("Massa Sêmola Parafuso 500g", COM_LEXICO, false, "oficial_mosmann");
+  assert.equal(outroPeso.score, 49);
 });
