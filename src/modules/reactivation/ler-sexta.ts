@@ -23,8 +23,8 @@ import {
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
 import type { LinhaPlanilha } from "@/modules/planilhas/campos";
+import { carregarSobDemanda } from "@/modules/planilhas/carregar-sob-demanda";
 import { separarCabecalhosDeSecao, type PerfilLayout } from "@/modules/planilhas/ingestao";
-import { lerMatrizPlanilha } from "@/modules/planilhas/planilha";
 import {
   MOTIVO_LAYOUT_NAO_RECONHECIDO,
   MOTIVO_SEM_PRODUTOS,
@@ -152,6 +152,10 @@ export async function lerPlanilhaSexta(
     nomeArquivo: arquivo.name,
     motivo,
   });
+  // Fora do try: falha ao baixar o leitor não é defeito do arquivo, e quem chama avisa.
+  const { lerMatrizPlanilha } = await carregarSobDemanda(
+    () => import("@/modules/planilhas/planilha"),
+  );
   let leitura;
   try {
     leitura = await lerMatrizPlanilha(arquivo, { preservarColunaA: true });

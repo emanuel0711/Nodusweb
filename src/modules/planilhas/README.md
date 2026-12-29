@@ -4,6 +4,8 @@ Centraliza leitura e geração de CSV/XLSX.
 
 A tela não deve interpretar cabeçalhos ou montar colunas do Clube diretamente. Essas decisões ficam em `planilha.ts`.
 
+`planilha.ts` importa a biblioteca `xlsx`: as telas só o carregam quando um arquivo é lido ou gerado (`await import(...)`; na Reativação, por `carregarSobDemanda`, que traduz a falha de download para a tela).
+
 ## Planilhas de oferta com layout diferente (`ingestao/`)
 
 Ordem de decisão (`detectarLayoutOfertas`): layout padrão lido pelas regras de sempre (mesmo array, sem mudança) → layout lembrado → layout novo com confiança alta → diálogo de mapeamento.

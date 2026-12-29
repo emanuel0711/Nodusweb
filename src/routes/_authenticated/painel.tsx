@@ -43,7 +43,11 @@ function DashboardPage() {
           .from("offer_runs")
           .select("id", { count: "exact", head: true })
           .gte("created_at", weekStart()),
-        supabase.from("offer_runs").select("*").order("created_at", { ascending: false }).limit(5),
+        supabase
+          .from("offer_runs")
+          .select("id, file_name, created_at, matched_items, total_items")
+          .order("created_at", { ascending: false })
+          .limit(5),
       ]);
       return resumirPainel(products, withImage, runs, recent);
     },

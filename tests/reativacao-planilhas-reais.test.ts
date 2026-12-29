@@ -23,12 +23,12 @@ import {
   montarReativacao,
 } from "../src/modules/reactivation/montar-reativacao.ts";
 import {
-  gerarRelatorioReativacao,
   limiteDaCampanha,
   linhaExportavel,
   linhaParaExportar,
   motivoBloqueioReativacao,
 } from "../src/modules/reactivation/exportar-reativacao.ts";
+import { gerarRelatorioReativacao } from "../src/modules/reactivation/relatorio-reativacao.ts";
 import { xlsx } from "./ingestao-apoio.ts";
 import { itensDaSexta, lerFimDeSemanaGravado, loteDeCampanhas } from "./reativacao-apoio.ts";
 

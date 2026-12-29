@@ -17,6 +17,7 @@ import {
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
 import { lerRascunho, type Rascunho } from "@/modules/ofertas/use-ofertas";
+import { carregarSobDemanda } from "@/modules/planilhas/carregar-sob-demanda";
 import { lerPerfisLayout } from "@/modules/planilhas/ingestao";
 import { criarEscopoOfertas } from "@/shared/armazenamento-ofertas";
 import { baixarPlanilha } from "@/shared/baixar-planilha";
@@ -31,7 +32,6 @@ import {
 } from "./estado-reativacao";
 import {
   ROTULOS_STATUS,
-  gerarRelatorioReativacao,
   linhaExportavel,
   linhaParaExportar,
   motivoBloqueioReativacao,
@@ -62,6 +62,13 @@ import type {
 
 const NOME_ARQUIVO_CLUBE = "reativacao para o clube.xlsx";
 const NOME_RELATORIO = "relatorio da reativacao.xlsx";
+
+/** "Não foi possível <ação>: <motivo>", ou só a ação quando o erro não traz mensagem. */
+function mensagemDeFalha(acao: string, erro: unknown): string {
+  return erro instanceof Error && erro.message
+    ? `Não foi possível ${acao}: ${erro.message}`
+    : `Não foi possível ${acao}.`;
+}
 
 /** Itens da sexta conforme a fonte escolhida. */
 function itensDaFonte(fonte: FonteSexta | null, rascunho: Rascunho | null): ItemOfertaSexta[] {
@@ -143,13 +150,16 @@ export function useReativacao(usuarioId: string) {
       const perfis = lerPerfisLayout(escopo);
       const lidos: ArquivoCampanha[] = [];
       for (const arquivo of arquivos) lidos.push(await lerArquivoCampanha(arquivo, perfis));
+      if (!montado.current) return;
       setEstado((atual) => ({ ...atual, arquivos: juntarAoLote(atual.arquivos, lidos) }));
       const naoLidos = lidos.filter((arquivo) => arquivo.situacao === "nao_lido").length;
       if (naoLidos)
         toast.warning(`${naoLidos} arquivo(s) não lido(s). Veja o motivo na lista do lote.`);
       else toast.success(`${lidos.length} arquivo(s) lido(s).`);
+    } catch (erro) {
+      if (montado.current) toast.error(mensagemDeFalha("ler as planilhas", erro));
     } finally {
-      setLendoArquivos(false);
+      if (montado.current) setLendoArquivos(false);
     }
   }
 
@@ -176,12 +186,7 @@ export function useReativacao(usuarioId: string) {
       trocarFonte({ tipo: "arquivo", nomeArquivo: leitura.nomeArquivo, itens: leitura.itens });
       toast.success(`${leitura.itens.length} item(ns) lido(s) de ${leitura.nomeArquivo}.`);
     } catch (erro) {
-      if (montado.current)
-        toast.error(
-          erro instanceof Error && erro.message
-            ? `Não foi possível ler a planilha: ${erro.message}`
-            : "Não foi possível ler a planilha.",
-        );
+      if (montado.current) toast.error(mensagemDeFalha("ler a planilha", erro));
     } finally {
       if (montado.current) setLendoSexta(false);
     }
@@ -349,21 +354,37 @@ export function useReativacao(usuarioId: string) {
       });
       if (!seguir) return false;
     }
-    const { gerarPlanilhaDoClube } = await import("@/modules/planilhas/planilha");
-    baixarPlanilha(
-      gerarPlanilhaDoClube(exportaveis.map(linhaParaExportar), {
-        carrossel: estado.carrossel,
-        ativarEm: dataHoraParaClube(estado.ativarEm),
-        inativarEm: dataHoraParaClube(estado.inativarEm),
-      }),
-      NOME_ARQUIVO_CLUBE,
-    );
+    try {
+      const { gerarPlanilhaDoClube } = await carregarSobDemanda(
+        () => import("@/modules/planilhas/planilha"),
+      );
+      if (!montado.current) return false;
+      baixarPlanilha(
+        gerarPlanilhaDoClube(exportaveis.map(linhaParaExportar), {
+          carrossel: estado.carrossel,
+          ativarEm: dataHoraParaClube(estado.ativarEm),
+          inativarEm: dataHoraParaClube(estado.inativarEm),
+        }),
+        NOME_ARQUIVO_CLUBE,
+      );
+    } catch (erro) {
+      if (montado.current) toast.error(mensagemDeFalha("gerar o arquivo do Clube", erro));
+      return false;
+    }
     toast.success(`Arquivo do Clube gerado com ${exportaveis.length} item(ns).`);
     return true;
   }
 
-  function baixarRelatorio() {
-    baixarPlanilha(gerarRelatorioReativacao(linhas), NOME_RELATORIO);
+  async function baixarRelatorio(): Promise<void> {
+    try {
+      const { gerarRelatorioReativacao } = await carregarSobDemanda(
+        () => import("./relatorio-reativacao"),
+      );
+      if (!montado.current) return;
+      baixarPlanilha(gerarRelatorioReativacao(linhas), NOME_RELATORIO);
+    } catch (erro) {
+      if (montado.current) toast.error(mensagemDeFalha("gerar o relatório", erro));
+    }
   }
 
   return {

@@ -1,14 +1,13 @@
 /**
- * Saídas da aba Reativação: o arquivo do Clube (só linhas prontas) e o
- * relatório de conferência (todas as linhas, com status e motivo).
+ * Regras da exportação da aba Reativação: quais linhas vão para o arquivo do
+ * Clube (só as prontas), com que valores, e o que bloqueia a exportação.
  *
  * O arquivo do Clube sai pelo mesmo gerador da aba Ofertas
  * (`gerarPlanilhaDoClube`), com o nome, códigos, imagem e unidade do item da
  * sexta e o preço normal, preço Clube e limite da campanha: depois da sexta é
  * a campanha que continua valendo.
  */
-import * as XLSX from "xlsx";
-import { ofertaParaExportar, nomeExibido } from "@/modules/ofertas/processar-ofertas";
+import { ofertaParaExportar } from "@/modules/ofertas/processar-ofertas";
 import { aplicarRegras } from "@/modules/ofertas/regras-oferta";
 import type { OfertaParaExportar } from "@/modules/planilhas/planilha";
 import { erroPeriodoClube, partesDataHora } from "@/shared/data-hora";
@@ -91,49 +90,4 @@ export function resumoForaDaExportacao(
   for (const linha of linhas)
     if (!linhaExportavel(linha)) fora[linha.status] = (fora[linha.status] ?? 0) + 1;
   return fora;
-}
-
-const COLUNAS_RELATORIO = [
-  "Status",
-  "Item da sexta",
-  "Preço Clube sexta",
-  "Correspondência",
-  "Item da campanha",
-  "Arquivo da campanha",
-  "Preço normal campanha",
-  "Preço Clube campanha",
-  "Limite campanha",
-  "Tratado",
-  "Motivos",
-  "Avisos",
-] as const;
-
-/** Uma linha por item da sexta, com tudo o que decidiu o status. */
-function linhasDoRelatorio(
-  linhas: readonly LinhaReativacao[],
-): Record<(typeof COLUNAS_RELATORIO)[number], string | number>[] {
-  return linhas.map((linha) => ({
-    Status: ROTULOS_STATUS[linha.status],
-    "Item da sexta": nomeExibido(linha.item),
-    "Preço Clube sexta": linha.item.precoClube ?? "",
-    Correspondência: linha.correspondencia ?? "",
-    "Item da campanha": linha.registro?.descricao.trim() ?? "",
-    "Arquivo da campanha": linha.registro?.nomeArquivo ?? "",
-    "Preço normal campanha": linha.registro?.precoNormal ?? "",
-    "Preço Clube campanha": linha.registro?.precoClube ?? "",
-    "Limite campanha": linha.registro?.limiteBruto ?? "",
-    Tratado: linha.tratado ? "Sim" : "",
-    Motivos: linha.motivos.join(" | "),
-    Avisos: linha.avisos.join(" | "),
-  }));
-}
-
-export function gerarRelatorioReativacao(linhas: readonly LinhaReativacao[]): ArrayBuffer {
-  const aba = XLSX.utils.json_to_sheet(linhasDoRelatorio(linhas), {
-    header: [...COLUNAS_RELATORIO],
-  });
-  aba["!freeze"] = { xSplit: 0, ySplit: 1 };
-  const livro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(livro, aba, "Reativação");
-  return XLSX.write(livro, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
 }
