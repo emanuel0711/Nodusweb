@@ -22,7 +22,7 @@ import {
   CONCORRENCIA_FILA_IMAGENS,
   decidirResultadoBusca,
 } from "@/modules/imagens/aprovacao-automatica";
-import type { Json } from "@/integrations/supabase/types";
+import type { Json, TablesUpdate } from "@/integrations/supabase/types";
 import { linhaCandidato } from "@/modules/imagens/candidato-persistido";
 import { codigoParaBuscaImagem } from "@/shared/codigos";
 import {
@@ -86,11 +86,12 @@ export interface ProdutoImagem {
   additional_eans?: string[] | null;
   description: string;
   category: string | null;
-  image_url: string | null;
   image_status: ImageStatus;
   image_last_checked_at: string | null;
-  image_search_version: number;
 }
+
+/** Só o que o modal de revisão mostra e confere. */
+type ProdutoEmRevisao = Pick<ProdutoImagem, "id" | "ean" | "description" | "image_status">;
 
 export interface CandidatoPersistido {
   id: string;
@@ -101,19 +102,14 @@ export interface CandidatoPersistido {
   source: string;
   score: number;
   score_details: Json;
-  width: number | null;
-  height: number | null;
-  background_score: number | null;
-  status: "pending" | "approved" | "rejected";
-  created_at: string;
 }
 
 export interface GrupoRevisao {
-  produto: ProdutoImagem;
+  produto: ProdutoEmRevisao;
   candidatos: CandidatoPersistido[];
 }
 
-const SEM_PRODUTOS: ProdutoImagem[] = [];
+const SEM_PRODUTOS: ProdutoEmRevisao[] = [];
 const SEM_CANDIDATOS: CandidatoPersistido[] = [];
 
 type FiltroContagem = "com_imagem" | "sem_imagem" | "fila" | "revisao" | "sem_resultado";
@@ -157,15 +153,16 @@ async function carregarResumo(escopo: EscopoImagens): Promise<ResumoImagens> {
   return { comImagem, semImagem, naFila, revisao, semResultado };
 }
 
-const COLUNAS_IMAGEM =
-  "id, user_id, ean, additional_eans, description, category, image_url, image_status, image_last_checked_at, image_search_version";
+const COLUNAS_FILA =
+  "id, user_id, ean, additional_eans, description, category, image_status, image_last_checked_at";
+const COLUNAS_REVISAO = "id, ean, description, image_status";
 
 async function carregarFila(escopo: EscopoImagens): Promise<ProdutoImagem[]> {
   const limite = new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString();
   const query = noEscopo(
     supabase
       .from("products")
-      .select(COLUNAS_IMAGEM)
+      .select(COLUNAS_FILA)
       .is("image_url", null)
       .in("image_status", ["pending", "processing"])
       .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`)
@@ -178,11 +175,11 @@ async function carregarFila(escopo: EscopoImagens): Promise<ProdutoImagem[]> {
   return (data ?? []) as ProdutoImagem[];
 }
 
-async function carregarProdutosParaRevisao(escopo: EscopoImagens): Promise<ProdutoImagem[]> {
+async function carregarProdutosParaRevisao(escopo: EscopoImagens): Promise<ProdutoEmRevisao[]> {
   const query = noEscopo(
     supabase
       .from("products")
-      .select(COLUNAS_IMAGEM)
+      .select(COLUNAS_REVISAO)
       .is("image_url", null)
       .eq("image_status", "pending_approval")
       .order("description")
@@ -191,7 +188,7 @@ async function carregarProdutosParaRevisao(escopo: EscopoImagens): Promise<Produ
   );
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as ProdutoImagem[];
+  return (data ?? []) as ProdutoEmRevisao[];
 }
 
 async function carregarCandidatos(productIds: string[]): Promise<CandidatoPersistido[]> {
@@ -203,9 +200,7 @@ async function carregarCandidatos(productIds: string[]): Promise<CandidatoPersis
     lotes.map(async (ids) => {
       const { data, error } = await supabase
         .from("image_candidates")
-        .select(
-          "id, product_id, url, title, source, score, score_details, width, height, background_score, status, created_at",
-        )
+        .select("id, product_id, url, title, source, score, score_details")
         .eq("status", "pending")
         .in("product_id", ids)
         .order("score", { ascending: false })
@@ -246,11 +241,9 @@ async function carregarUrlsRejeitadas(
 
 async function atualizarProduto(
   id: string,
-  dados: Partial<
-    Pick<
-      ProdutoImagem,
-      "image_url" | "image_status" | "image_last_checked_at" | "image_search_version"
-    >
+  dados: Pick<
+    TablesUpdate<"products">,
+    "image_url" | "image_status" | "image_last_checked_at" | "image_search_version"
   >,
   cliente: ClienteOperacao | typeof supabase = supabase,
   inicioBusca?: string,

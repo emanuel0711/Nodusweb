@@ -279,6 +279,14 @@ export type Database = {
         };
         Returns: string;
       };
+      conflitos_catalogo: {
+        Args: never;
+        Returns: Database["public"]["Tables"]["products"]["Row"][];
+      };
+      resumo_categorias_catalogo: {
+        Args: never;
+        Returns: { categoria: string | null; total: number; assinatura: string }[];
+      };
       nodus_usuario_autorizado: { Args: never; Returns: boolean };
       import_catalog: {
         Args: {

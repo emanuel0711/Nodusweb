@@ -6,18 +6,19 @@ Tudo é determinístico, sem IA e sem banco: as planilhas ficam no navegador (`n
 
 ## Arquivos
 
-| Arquivo                  | Papel                                                                                                                       |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `tipos.ts`               | Tipos e os cinco status                                                                                                     |
-| `ler-sexta.ts`           | Lê a planilha de sexta enviada aqui e a cruza com o catálogo pelo mesmo caminho da importação de Ofertas                    |
-| `ler-campanhas.ts`       | Lê cada arquivo pelo caminho da aba Ofertas (`lerMatrizPlanilha`, detecção de layout, títulos de seção, `lerCamposDaLinha`) |
-| `assinatura-produto.ts`  | Palavras, tamanhos e variantes da descrição, com as funções do cruzamento com o catálogo                                    |
-| `cruzar-campanhas.ts`    | Acha o registro da campanha ou explica por que não achou                                                                    |
-| `resolver-preco.ts`      | Confere o preço Clube da campanha                                                                                           |
-| `montar-reativacao.ts`   | Status de cada linha e decisões manuais                                                                                     |
-| `exportar-reativacao.ts` | Arquivo do Clube (só prontos) e relatório                                                                                   |
-| `estado-reativacao.ts`   | O que fica salvo no navegador                                                                                               |
-| `use-reativacao.ts`      | Estado da tela                                                                                                              |
+| Arquivo                   | Papel                                                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `tipos.ts`                | Tipos e os cinco status                                                                                                     |
+| `ler-sexta.ts`            | Lê a planilha de sexta enviada aqui e a cruza com o catálogo pelo mesmo caminho da importação de Ofertas                    |
+| `ler-campanhas.ts`        | Lê cada arquivo pelo caminho da aba Ofertas (`lerMatrizPlanilha`, detecção de layout, títulos de seção, `lerCamposDaLinha`) |
+| `assinatura-produto.ts`   | Palavras, tamanhos e variantes da descrição, com as funções do cruzamento com o catálogo                                    |
+| `cruzar-campanhas.ts`     | Acha o registro da campanha ou explica por que não achou                                                                    |
+| `resolver-preco.ts`       | Confere o preço Clube da campanha                                                                                           |
+| `montar-reativacao.ts`    | Status de cada linha e decisões manuais                                                                                     |
+| `exportar-reativacao.ts`  | O que vai para o arquivo do Clube (só prontos) e o que bloqueia a exportação                                                |
+| `relatorio-reativacao.ts` | Relatório de conferência; importa o `xlsx`, carregado só ao baixar                                                          |
+| `estado-reativacao.ts`    | O que fica salvo no navegador                                                                                               |
+| `use-reativacao.ts`       | Estado da tela                                                                                                              |
 
 ## Regras
 

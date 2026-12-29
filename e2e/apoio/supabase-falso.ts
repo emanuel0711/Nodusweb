@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 
 /**
@@ -22,6 +23,8 @@ export interface ProdutoFalso {
   image_url?: string | null;
   image_status?: string;
   stock_quantity?: number | null;
+  stock_updated_at?: string | null;
+  updated_at?: string;
 }
 
 /** Tabelas da conta guardadas pelo Supabase falso (compartilháveis entre navegadores). */
@@ -55,6 +58,93 @@ export interface SupabaseFalso {
   }>;
   /** Query string de cada leitura de products (GET e HEAD), na ordem. */
   consultasProdutos: string[];
+  /** Pedidos às funções de leitura do catálogo, um por página, na ordem. */
+  chamadasFuncoesCatalogo: Array<{ funcao: FuncaoCatalogo; inicio: number }>;
+  /** Linhas de products em memória: mudar aqui simula uma alteração feita em outro computador. */
+  catalogo: ProdutoFalso[];
+}
+
+export type FuncaoCatalogo = "resumo_categorias_catalogo" | "conflitos_catalogo";
+
+/** Linhas que o PostgREST devolve no máximo por pedido. */
+const MAXIMO_LINHAS = 1000;
+
+/** Colunas que o app carrega: a assinatura da categoria muda com qualquer uma delas. */
+const COLUNAS_DA_ASSINATURA = [
+  "id",
+  "updated_at",
+  "internal_code",
+  "promotion_code",
+  "ean",
+  "additional_eans",
+  "description",
+  "unit",
+  "unit_price",
+  "category",
+  "image_url",
+  "cost",
+  "stock_quantity",
+  "stock_updated_at",
+] as const satisfies ReadonlyArray<keyof ProdutoFalso>;
+
+function agruparPor<T>(linhas: T[], chaveDe: (linha: T) => string): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const linha of linhas) {
+    const chave = chaveDe(linha);
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.push(linha);
+    else grupos.set(chave, [linha]);
+  }
+  return [...grupos.values()];
+}
+
+const comparar = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** `resumo_categorias_catalogo()`: total e assinatura por categoria, sem categoria no fim. */
+function resumirCategorias(catalogo: ProdutoFalso[]) {
+  return agruparPor(catalogo, ({ category }) => JSON.stringify(category))
+    .map((produtos) => {
+      const linhas = produtos.map((produto) =>
+        JSON.stringify(COLUNAS_DA_ASSINATURA.map((coluna) => produto[coluna] ?? null)),
+      );
+      return {
+        categoria: produtos[0]!.category,
+        total: produtos.length,
+        assinatura: createHash("md5").update(linhas.sort().join("\n")).digest("hex"),
+      };
+    })
+    .sort((a, b) =>
+      a.categoria === null ? 1 : b.categoria === null ? -1 : comparar(a.categoria, b.categoria),
+    );
+}
+
+/**
+ * `conflitos_catalogo()`: ignora espaços e pontuação de propósito. O contrato
+ * deixa o banco agrupar mais do que a tela, que refaz o agrupamento exato.
+ */
+function listarConflitos(catalogo: ProdutoFalso[]): ProdutoFalso[] {
+  const descricaoAmpla = (texto: string) =>
+    texto
+      .normalize("NFD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  return agruparPor(catalogo, ({ category, description }) =>
+    JSON.stringify([category, descricaoAmpla(description)]),
+  )
+    .filter((produtos) => {
+      const dados = produtos.map((produto) =>
+        JSON.stringify([
+          produto.internal_code,
+          produto.unit,
+          produto.unit_price,
+          produto.cost,
+          produto.stock_quantity ?? null,
+        ]),
+      );
+      return new Set(dados).size > 1;
+    })
+    .flat()
+    .sort((a, b) => comparar(a.description, b.description) || comparar(a.id, b.id));
 }
 
 const usuario = {
@@ -104,8 +194,11 @@ export async function prepararSupabaseFalso(
     candidatosImagem: [],
     escritasImagem: [],
     consultasProdutos: [],
+    chamadasFuncoesCatalogo: [],
+    catalogo: [],
   };
-  const catalogo = produtos.map((produto) => ({
+  const catalogo = estado.catalogo;
+  const completos = produtos.map((produto) => ({
     promotion_code: null,
     additional_eans: [],
     image_url: null,
@@ -116,6 +209,7 @@ export async function prepararSupabaseFalso(
     updated_at: "2026-12-01T00:00:00Z",
     ...produto,
   }));
+  for (const produto of completos) catalogo.push(produto);
 
   // Sessão já salva, como depois de um login.
   await page.addInitScript(([chave, valor]) => window.localStorage.setItem(chave, valor), [
@@ -144,6 +238,14 @@ export async function prepararSupabaseFalso(
     if (caminho === "/rest/v1/rpc/save_offer_match_memory") {
       estado.escolhasDeCodigos.push(pedido.postDataJSON() as Record<string, unknown>);
       return json(route, new Date().toISOString());
+    }
+    const funcao = caminho.replace("/rest/v1/rpc/", "");
+    if (funcao === "resumo_categorias_catalogo" || funcao === "conflitos_catalogo") {
+      const linhas: object[] =
+        funcao === "conflitos_catalogo" ? listarConflitos(catalogo) : resumirCategorias(catalogo);
+      const { pagina, inicio, intervalo } = recortarPagina(linhas, url, MAXIMO_LINHAS);
+      estado.chamadasFuncoesCatalogo.push({ funcao, inicio });
+      return json(route, pagina, 200, { "content-range": intervalo });
     }
     if (caminho === "/rest/v1/products" && metodo === "GET" && filtroIgual(url, "id")) {
       const linhas = catalogo.filter((produto) => produto.id === filtroIgual(url, "id"));
@@ -179,14 +281,8 @@ export async function prepararSupabaseFalso(
     }
     if (caminho === "/rest/v1/products" && (metodo === "GET" || metodo === "HEAD")) {
       estado.consultasProdutos.push(url.search);
-      const filtrados = catalogo.filter((produto) => atendeFiltros(produto, url));
-      const inicio = Number(url.searchParams.get("offset") ?? 0);
-      const limite = Number(url.searchParams.get("limit") ?? filtrados.length);
-      const pagina = filtrados.slice(inicio, inicio + limite);
-      const fim = inicio + Math.max(pagina.length - 1, 0);
-      const intervalo = filtrados.length
-        ? `${inicio}-${fim}/${filtrados.length}`
-        : `*/${filtrados.length}`;
+      const filtrados = catalogo.filter((produto) => atendeFiltros({ ...produto }, url));
+      const { pagina, intervalo } = recortarPagina(filtrados, url);
       if (metodo === "HEAD")
         return route.fulfill({
           status: 200,
@@ -212,6 +308,16 @@ export async function prepararSupabaseFalso(
   });
 
   return estado;
+}
+
+/** Página pedida por `offset`/`limit` e o `content-range` com o total, como no PostgREST. */
+function recortarPagina<T>(linhas: T[], url: URL, maximo = Infinity) {
+  const inicio = Number(url.searchParams.get("offset") ?? 0);
+  const limite = Math.min(Number(url.searchParams.get("limit") ?? linhas.length), maximo);
+  const pagina = linhas.slice(inicio, inicio + limite);
+  const fim = inicio + Math.max(pagina.length - 1, 0);
+  const intervalo = linhas.length ? `${inicio}-${fim}/${linhas.length}` : "*/0";
+  return { pagina, inicio, intervalo };
 }
 
 function filtrosDe(url: URL): Record<string, string> {
@@ -408,13 +514,8 @@ async function rotaMemorias(route: Route, url: URL, banco: BancoFalso) {
       const [kind, ...resto] = id.split("|");
       return { kind, offer_key: resto.join("|"), value };
     });
-    const inicio = Number(url.searchParams.get("offset") ?? 0);
-    const limite = Number(url.searchParams.get("limit") ?? linhas.length);
-    const pagina = linhas.slice(inicio, inicio + limite);
-    const fim = inicio + Math.max(pagina.length - 1, 0);
-    return json(route, pagina, 200, {
-      "content-range": linhas.length ? `${inicio}-${fim}/${linhas.length}` : "*/0",
-    });
+    const { pagina, intervalo } = recortarPagina(linhas, url);
+    return json(route, pagina, 200, { "content-range": intervalo });
   }
   if (metodo === "POST") {
     const corpo = pedido.postDataJSON() as Record<string, unknown>[];

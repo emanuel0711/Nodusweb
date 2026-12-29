@@ -21,9 +21,12 @@ export interface RespostaPagina<T> {
   total: number | null;
 }
 
+/** Linhas pedidas por página. */
+export const TAMANHO_PAGINA = 1000;
+
 export async function carregarEmPaginas<T>(
   buscar: (pedido: PedidoPagina) => Promise<RespostaPagina<T>>,
-  { tamanho = 1000, paralelas = 4 }: { tamanho?: number; paralelas?: number } = {},
+  { tamanho = TAMANHO_PAGINA, paralelas = 4 }: { tamanho?: number; paralelas?: number } = {},
 ): Promise<T[]> {
   const primeira = await buscar({ inicio: 0, fim: tamanho - 1, contar: true });
   const passo = primeira.dados.length;

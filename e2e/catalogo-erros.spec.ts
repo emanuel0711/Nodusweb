@@ -109,23 +109,18 @@ function responderErro(route: Route) {
 }
 
 test.describe("erro ao consultar o catálogo", () => {
-  /** Responde 500 às leituras escolhidas até `recuperar()`. */
-  async function falharLeituras(page: Page, quais: (route: Route, url: URL) => boolean) {
+  /** Responde 500 aos pedidos da rota com esse método até `recuperar()`. */
+  async function falharLeituras(page: Page, rota: string, metodo: "HEAD" | "GET") {
     let falhando = true;
-    await page.route("**/rest/v1/products**", (route) =>
-      falhando && quais(route, new URL(route.request().url()))
-        ? responderErro(route)
-        : route.fallback(),
+    await page.route(`**/rest/v1/${rota}**`, (route) =>
+      falhando && route.request().method() === metodo ? responderErro(route) : route.fallback(),
     );
     return { recuperar: () => (falhando = false) };
   }
   const alerta = (page: Page, texto: string) => page.getByRole("alert").filter({ hasText: texto });
 
   test("resumo de imagens: avisa e recupera, sem dizer que tudo tem imagem", async ({ page }) => {
-    const { recuperar } = await falharLeituras(
-      page,
-      (route) => route.request().method() === "HEAD",
-    );
+    const { recuperar } = await falharLeituras(page, "products", "HEAD");
     await abrirCatalogo(page);
     const aviso = alerta(page, "Não foi possível carregar os dados das imagens.");
     await expect(aviso).toBeVisible();
@@ -140,11 +135,7 @@ test.describe("erro ao consultar o catálogo", () => {
   });
 
   test("arquivos importados: avisa e recupera, sem dizer que não há arquivo", async ({ page }) => {
-    const { recuperar } = await falharLeituras(
-      page,
-      (route, url) =>
-        route.request().method() === "GET" && url.searchParams.get("select") === "category",
-    );
+    const { recuperar } = await falharLeituras(page, "rpc/resumo_categorias_catalogo", "GET");
     await abrirCatalogo(page);
     const aviso = alerta(page, "Não foi possível carregar os arquivos importados.");
     await expect(aviso).toBeVisible();
@@ -158,11 +149,7 @@ test.describe("erro ao consultar o catálogo", () => {
 
   test("conflitos: avisa e recupera, sem dizer que não há conflito", async ({ page }) => {
     await abrirCatalogo(page);
-    // A partir daqui, a leitura do catálogo inteiro (a da aba) falha.
-    const { recuperar } = await falharLeituras(
-      page,
-      (route, url) => route.request().method() === "GET" && url.searchParams.get("limit") !== "20",
-    );
+    const { recuperar } = await falharLeituras(page, "rpc/conflitos_catalogo", "GET");
     await page.getByRole("button", { name: /^Conflitos/ }).click();
     const aviso = alerta(page, "Não foi possível carregar os conflitos.");
     await expect(aviso).toBeVisible();

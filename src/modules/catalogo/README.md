@@ -15,6 +15,10 @@ A busca roda no Postgres, antes da paginação, então vale para o catálogo int
 
 Não usamos `unaccent()` para não depender de extensão nem de coluna nova no banco.
 
+## Atualização do catálogo carregado
+
+`carregarTodosProdutos` guarda uma cópia para as telas. Depois de 60 segundos, ou de uma gravação, ela é conferida com `resumo_categorias_catalogo` (um pedido): só as categorias com assinatura diferente são baixadas de novo, e tudo é baixado quando mais da metade mudou. O resumo é sempre pedido antes dos produtos, para uma gravação durante a carga ser notada na conferência seguinte. Os nomes dos arquivos e a aba Conflitos também usam funções do banco: medições, aplicação e reversão em `docs/validacoes/PLANOS-CATALOGO.md`.
+
 ## Códigos do ERP (coluna B e Código 2)
 
 - Produto por unidade: a coluna B (`Código`) é o código principal (`ean`), com qualquer quantidade de dígitos (PLU, EAN-8, UPC-12, EAN-13, DUN-14). Uma coluna `EAN` explícita de outro layout continua tendo prioridade.

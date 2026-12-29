@@ -12,7 +12,7 @@
  * vez na aba Ofertas com "Lembrar", ele passa a ser lido aqui também.
  */
 import { lerCamposDaLinha, camposLidosPeloLeitorAtual } from "@/modules/ofertas/processar-ofertas";
-import { lerMatrizPlanilha } from "@/modules/planilhas/planilha";
+import { carregarSobDemanda } from "@/modules/planilhas/carregar-sob-demanda";
 import {
   aplicarMapeamento,
   detectarLayoutOfertas,
@@ -78,6 +78,10 @@ export async function lerArquivoCampanha(
     registros: [],
     linhasIgnoradas: 0,
   });
+  // Fora do try: falha ao baixar o leitor não é defeito do arquivo, e quem chama avisa.
+  const { lerMatrizPlanilha } = await carregarSobDemanda(
+    () => import("@/modules/planilhas/planilha"),
+  );
   let leitura: LeituraParaIngestao;
   try {
     leitura = await lerMatrizPlanilha(arquivo, { preservarColunaA: true });

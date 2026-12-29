@@ -5,8 +5,11 @@ import { carregarEmPaginas } from "@/shared/paginacao";
 import { normalizarTexto, lerNumero, lerPreco } from "@/shared/texto";
 import { urlImagemSegura } from "@/shared/url-imagem";
 import { ehPorQuilo } from "@/modules/ofertas/regras-oferta";
+import { atualizarCatalogo, type CopiaCatalogo } from "./atualizacao-catalogo";
+import { carregarResumoCategorias } from "./resumo-categorias";
 import { limparEan, limparCodigo, lerCodigoProduto, lerCodigosProduto } from "@/shared/codigos";
 export { limparEan, limparCodigo } from "@/shared/codigos";
+export { trocarCategoria } from "./atualizacao-catalogo";
 import { valorDaColuna, valorDoCampo, type LinhaPlanilha } from "@/modules/planilhas/campos";
 
 export interface Produto {
@@ -247,14 +250,24 @@ export function expandirCodigosDoProduto(produto: Produto): Produto[] {
 
 const DURACAO_CACHE_CATALOGO_MS = 60_000;
 let usuarioDoCache: string | null = null;
+/** Trocar ou limpar a conta descarta a cópia e a carga em andamento da anterior. */
 export function definirUsuarioDoCatalogo(usuarioId: string | null): boolean {
   if (usuarioDoCache === usuarioId) return false;
   usuarioDoCache = usuarioId;
-  invalidarCacheCatalogo();
+  cacheCatalogo.limpar();
   return true;
 }
-const cacheCatalogo = criarCacheAssincrono(buscarTodosProdutos, DURACAO_CACHE_CATALOGO_MS);
+const cacheCatalogo = criarCacheAssincrono<CopiaCatalogo>(
+  (base) =>
+    atualizarCatalogo(base, {
+      carregarResumo: carregarResumoCategorias,
+      carregarTudo: () => buscarProdutos(),
+      carregarCategoria: carregarProdutosDaCategoria,
+    }),
+  DURACAO_CACHE_CATALOGO_MS,
+);
 
+/** Depois de uma gravação: a cópia precisa ser conferida antes do próximo uso. */
 export function invalidarCacheCatalogo() {
   cacheCatalogo.invalidar();
 }
@@ -266,7 +279,7 @@ type ErroSupabase = { message?: string; code?: string };
  * e estoque são opcionais em bancos antigos: o primeiro pedido descobre quais
  * existem e as páginas seguintes usam a mesma escolha.
  */
-async function buscarProdutos(categoria?: string): Promise<Produto[]> {
+async function buscarProdutos(categoria?: string | null): Promise<Produto[]> {
   let usarCusto = true;
   let usarEstoque = true;
   const colunas = () =>
@@ -276,7 +289,8 @@ async function buscarProdutos(categoria?: string): Promise<Produto[]> {
     let consulta = supabase
       .from("products")
       .select(colunas() as string, contar ? { count: "exact" } : undefined);
-    if (categoria !== undefined) consulta = consulta.eq("category", categoria);
+    if (categoria === null) consulta = consulta.is("category", null);
+    else if (categoria !== undefined) consulta = consulta.eq("category", categoria);
     return (await consulta.order("id", { ascending: true }).range(inicio, fim)) as {
       data: unknown;
       error: ErroSupabase | null;
@@ -313,37 +327,19 @@ async function buscarProdutos(categoria?: string): Promise<Produto[]> {
   });
 }
 
-function buscarTodosProdutos(): Promise<Produto[]> {
-  return buscarProdutos();
-}
-
-/** Recarrega só uma categoria, já expandida como no catálogo inteiro. */
-export function carregarProdutosDaCategoria(categoria: string): Promise<Produto[]> {
+/** Recarrega só uma categoria (`null`: sem categoria), já expandida como no catálogo inteiro. */
+export function carregarProdutosDaCategoria(categoria: string | null): Promise<Produto[]> {
   return buscarProdutos(categoria);
 }
 
 /**
- * Troca no catálogo carregado os produtos de uma categoria pela versão
- * recarregada do servidor, sem baixar as outras categorias de novo.
- */
-export function trocarCategoria(
-  existentes: Produto[],
-  categoria: string,
-  novos: Produto[],
-): Produto[] {
-  const ids = new Set(novos.map((produto) => produto.id));
-  return existentes
-    .filter((produto) => produto.category !== categoria && !ids.has(produto.id))
-    .concat(novos);
-}
-
-/**
- * Reutiliza a mesma carga entre telas e chamadas simultâneas. Uma importação
- * invalida o cache; fora dela, o catálogo é renovado após um minuto para que
- * alterações feitas em outro computador apareçam sem manter dados antigos.
+ * Reutiliza a mesma carga entre telas e chamadas simultâneas. Passado um
+ * minuto, ou depois de uma gravação, confere o resumo por categoria e baixa só
+ * o que mudou, inclusive em outro computador. Sem mudança, devolve a mesma
+ * lista: quem recebe não pode alterá-la.
  */
 export async function carregarTodosProdutos(): Promise<Produto[]> {
-  return cacheCatalogo.carregar();
+  return (await cacheCatalogo.carregar()).produtos;
 }
 
 export interface ProdutoImportado {

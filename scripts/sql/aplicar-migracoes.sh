@@ -27,3 +27,6 @@ echo "Schema igual ao esperado."
 
 # Acesso às tabelas do rascunho e das memórias na conta (RLS).
 tr -d '\r' < "$raiz/scripts/sql/testar-rls-rascunho.sql" | psql -q -v ON_ERROR_STOP=1 -f -
+
+# Resumo por categoria e conflitos do catálogo.
+tr -d '\r' < "$raiz/scripts/sql/testar-funcoes-catalogo.sql" | psql -q -v ON_ERROR_STOP=1 -f -

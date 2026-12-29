@@ -4,7 +4,7 @@
  * revisada. Carrossel e período abrem num painel que só aparece quando pedido,
  * para a barra continuar enxuta.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Download, FileSpreadsheet } from "lucide-react";
 import { CampoDataHora } from "@/components/CampoDataHora";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import type { TelaReativacao } from "@/modules/reactivation/use-reativacao";
 import { erroPeriodoClube } from "@/shared/data-hora";
 
 export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
-  const [exportando, setExportando] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const geracaoEmCurso = useRef(false);
   // O painel começa aberto enquanto falta carrossel ou período: é o que a
   // exportação vai pedir primeiro.
   const [painelAberto, setPainelAberto] = useState(
@@ -24,6 +25,19 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
   const opcoes =
     tela.carrossel && !rotulos.includes(tela.carrossel) ? [...rotulos, tela.carrossel] : rotulos;
   const prontos = tela.contagem.pronto;
+
+  /** Um arquivo por vez: o gerador é baixado na hora, e outro clique na espera sairia em dobro. */
+  async function gerarArquivo(gerar: () => Promise<unknown>) {
+    if (geracaoEmCurso.current) return;
+    geracaoEmCurso.current = true;
+    setGerando(true);
+    try {
+      await gerar();
+    } finally {
+      geracaoEmCurso.current = false;
+      setGerando(false);
+    }
+  }
 
   return (
     // Com o calendário aberto, a barra passa à frente da navegação móvel (z-index 100),
@@ -91,20 +105,18 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
             Carrossel e período
             <ChevronDown className={painelAberto ? "rotate-180" : ""} />
           </Button>
-          <Button size="sm" variant="outline" onClick={tela.baixarRelatorio}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={gerando}
+            onClick={() => void gerarArquivo(tela.baixarRelatorio)}
+          >
             <FileSpreadsheet /> Relatório
           </Button>
           <Button
             size="sm"
-            disabled={Boolean(tela.bloqueioExportacao) || exportando}
-            onClick={async () => {
-              setExportando(true);
-              try {
-                await tela.exportar();
-              } finally {
-                setExportando(false);
-              }
-            }}
+            disabled={Boolean(tela.bloqueioExportacao) || gerando}
+            onClick={() => void gerarArquivo(tela.exportar)}
           >
             <Download /> Exportar para o Clube
           </Button>

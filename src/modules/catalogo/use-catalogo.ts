@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { categoriaPeloNomeDoArquivo } from "@/modules/planilhas/campos";
-import { lerPreco, normalizarTexto } from "@/shared/texto";
+import { lerPreco } from "@/shared/texto";
 import {
   COLUNAS_PRODUTO,
   COLUNAS_PRODUTO_BASE,
@@ -27,7 +27,8 @@ import {
   TODAS,
   type Produto,
 } from "@/modules/catalogo/catalogo";
-import { carregarEmPaginas } from "@/shared/paginacao";
+import { carregarConflitosCatalogo } from "@/modules/catalogo/conflitos-catalogo";
+import { carregarResumoCategorias } from "@/modules/catalogo/resumo-categorias";
 import { urlImagemSegura } from "@/shared/url-imagem";
 import { confirmar } from "@/components/confirmar";
 import {
@@ -60,6 +61,7 @@ function descreverErro(erro: unknown): { mensagem: string; detalhes: string } {
 
 const POR_PAGINA = 20;
 export { SEM_CATEGORIA, TODAS } from "@/modules/catalogo/catalogo";
+export type { ConflitoCatalogo } from "@/modules/catalogo/conflitos-catalogo";
 export type FiltroImagemCatalogo = "todos" | "com" | "sem";
 const FORMULARIO_VAZIO = {
   description: "",
@@ -75,58 +77,11 @@ const FORMULARIO_VAZIO = {
 };
 export type FormularioProduto = typeof FORMULARIO_VAZIO;
 
-export interface ConflitoCatalogo {
-  chave: string;
-  description: string;
-  category: string | null;
-  produtos: Produto[];
-}
-
 export function useConflitosCatalogo(ativo: boolean) {
   return useQuery({
     queryKey: ["catalog-conflicts"],
     enabled: ativo,
-    queryFn: async (): Promise<ConflitoCatalogo[]> => {
-      const todos = await carregarEmPaginas<Produto>(async ({ inicio, fim, contar }) => {
-        const { data, error, count } = await supabase
-          .from("products")
-          .select(COLUNAS_PRODUTO, contar ? { count: "exact" } : undefined)
-          .order("description")
-          .order("id")
-          .range(inicio, fim);
-        if (error) throw error;
-        return { dados: (data ?? []) as unknown as Produto[], total: count };
-      });
-      const grupos = new Map<string, Produto[]>();
-      for (const produto of todos) {
-        const chave = `${produto.category ?? ""}\u0000${normalizarTexto(produto.description)}`;
-        const grupo = grupos.get(chave);
-        if (grupo) grupo.push(produto);
-        else grupos.set(chave, [produto]);
-      }
-      return [...grupos.entries()]
-        .filter(([, produtos]) => {
-          if (produtos.length < 2) return false;
-          const dados = new Set(
-            produtos.map((produto) =>
-              JSON.stringify([
-                produto.internal_code,
-                produto.unit,
-                produto.unit_price,
-                produto.cost,
-                produto.stock_quantity,
-              ]),
-            ),
-          );
-          return dados.size > 1;
-        })
-        .map(([chave, produtos]) => ({
-          chave,
-          description: produtos[0]!.description,
-          category: produtos[0]!.category,
-          produtos,
-        }));
-    },
+    queryFn: carregarConflitosCatalogo,
   });
 }
 
@@ -186,22 +141,12 @@ async function buscarPaginaCatalogo(
   };
 }
 
-async function carregarCategorias(): Promise<string[]> {
+export async function carregarCategorias(): Promise<string[]> {
   const nomes = new Set<string>();
   let semCategoria = false;
-  // Sem ordem fixa, o servidor pode repetir ou pular linhas entre páginas.
-  const linhas = await carregarEmPaginas(async ({ inicio, fim, contar }) => {
-    const { data, error, count } = await supabase
-      .from("products")
-      .select("category", contar ? { count: "exact" } : undefined)
-      .order("id")
-      .range(inicio, fim);
-    if (error) throw error;
-    return { dados: data ?? [], total: count };
-  });
-  linhas.forEach((produto) =>
-    produto.category ? nomes.add(produto.category) : (semCategoria = true),
-  );
+  for (const { categoria } of await carregarResumoCategorias())
+    if (categoria) nomes.add(categoria);
+    else semCategoria = true;
   const lista = [...nomes].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return semCategoria ? [SEM_CATEGORIA, ...lista] : lista;
 }
@@ -439,7 +384,7 @@ export function useCatalogo() {
       conta = { signal, usuarioId };
 
       let codigosSecundarios = 0;
-      // O catálogo inteiro é baixado uma vez, junto com a leitura dos
+      // O catálogo é conferido (ou baixado) uma vez, junto com a leitura dos
       // arquivos. Depois de cada carga, só a categoria importada é recarregada.
       const catalogoInicial = carregarTodosProdutos();
       catalogoInicial.catch(() => undefined);
