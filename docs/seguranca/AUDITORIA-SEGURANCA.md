@@ -101,9 +101,27 @@ resposta do servidor: `X-Frame-Options: DENY`,
 nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` e
 `Permissions-Policy`. Conferido no build de produção local.
 
-Uma CSP mais ampla (`connect-src`, `img-src`, `object-src`, `base-uri`) vai em
-`Content-Security-Policy-Report-Only`: só relata violações no console do
-navegador, sem bloquear. `script-src` e `style-src` ainda não foram definidos.
+Uma CSP completa vai em `Content-Security-Policy-Report-Only`: só relata
+violações, sem bloquear. Diretivas:
+
+- `default-src`, `font-src`, `form-action` e `base-uri 'self'`; `object-src` e
+  `frame-src 'none'`: o app não usa outras origens, plugins nem iframes.
+- `script-src 'self'` com nonce novo a cada requisição, sem `'unsafe-inline'`
+  nem `'unsafe-eval'`: script injetado na página é relatado.
+- `style-src 'self' 'unsafe-inline'`: Sonner, react-remove-scroll e os atributos
+  `style` do React não usam nonce.
+- `connect-src 'self'` e a origem do Supabase configurado.
+- `img-src 'self' https: data:`: as imagens do catálogo vêm de muitos sites;
+  `http:` é relatado.
+
+Nas prévias da Vercel (`VERCEL_ENV=preview`) entram também as origens da barra
+de ferramentas que ela injeta (`vercel.live` e associadas); em produção, nunca.
+
+As violações aparecem só no console do navegador de quem usa o app; não há
+endpoint de coleta. Falta, antes de aplicar a política: usar as telas principais
+em produção sem violações no console (login, catálogo, importação, imagens e
+exportação) e então mover as diretivas para `Content-Security-Policy`, mantendo
+`frame-ancestors 'none'`.
 
 ### Baixa — RPCs executáveis por `anon` (corrigido)
 
@@ -199,6 +217,7 @@ caracteres). A entrada é a mensagem do Supabase Auth, não do usuário, então 
 | `tests/seguranca-ssrf.test.ts`    | IPs internos, formas alternativas de IPv4/IPv6, esquemas, credenciais, redirecionamento para destino interno, laço de redirecionamentos                                                   |
 | `tests/seguranca-entrada.test.ts` | Payloads XSS/SQL/fórmula em nomes de produto e oferta, filtro do PostgREST, `__proto__` em planilha, exportação do Clube, varredura de sinks de XSS                                       |
 | `tests/seguranca-sessao.test.ts`  | Bearer ausente/errado, token vazio/forjado/`alg: none`, claims sem `sub`, indisponibilidade do Auth, isolamento do cliente por requisição, conta fora da lista de acesso, cabeçalhos HTTP |
+| `tests/csp-relatorio.test.ts`     | CSP de relatório: política exata em produção e na prévia, nonce por requisição, CSP aplicada inalterada, endereço inválido do Supabase                                                    |
 | `tests/seguranca-rls.test.ts`     | Leitura estática das migrações: RLS em toda tabela, políticas por `auth.uid()`, nada para `anon`, sem `SECURITY DEFINER`, `search_path` fixo, RPCs sem id de usuário                      |
 | `tests/seguranca-senha.test.ts`   | Regras do PR #5: mínimo, tipos inesperados, e-mail com CRLF/payload, strings enormes, mensagens fixas para senha vazada/fraca. Inclui o limite em bytes e senhas só de espaços            |
 

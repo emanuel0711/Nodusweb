@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { EscopoOfertas } from "@/shared/armazenamento-ofertas";
+import { desligarEvalDoZod } from "@/shared/zod-sem-eval";
 import { CAMPOS_OFERTA, type ColunasMapeadas, type PerfilLayout } from "./tipos";
+
+desligarEvalDoZod();
 
 /** Layouts lembrados por usuário, só neste navegador (sem tabela nova no Supabase). */
 export const CHAVE_PERFIS_LAYOUT = "nodus:layouts-planilha";

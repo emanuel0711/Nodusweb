@@ -89,9 +89,9 @@ const { requireSupabaseAuth } =
       runClient: (args: { next: () => Promise<unknown> }) => Promise<unknown>;
     };
   };
-const { aplicarCabecalhosSeguranca, montarCabecalhosSeguranca, montarCspRelatorio } =
+const { aplicarCabecalhosSeguranca, prepararCabecalhosSeguranca } =
   await import("../src/lib/cabecalhos-seguranca");
-const CABECALHOS = montarCabecalhosSeguranca("https://example.supabase.co");
+const CABECALHOS = prepararCabecalhosSeguranca("https://example.supabase.co", false)("bm9uY2U=");
 
 async function executar(authorization?: string) {
   global.__clientes = [];
@@ -320,10 +320,6 @@ test("cabeçalhos: respostas recebem proteção contra clickjacking e sniffing",
   }
   assert.equal(resposta.headers.get("x-frame-options"), "DENY");
   assert.equal(resposta.headers.get("content-security-policy"), "frame-ancestors 'none'");
-  assert.equal(
-    resposta.headers.get("content-security-policy-report-only"),
-    "connect-src 'self' https://example.supabase.co; img-src 'self' https: data:; object-src 'none'; base-uri 'self'",
-  );
 });
 
 test("cabeçalhos: não sobrescrevem valores definidos pela rota e funcionam com headers imutáveis", async () => {
@@ -348,27 +344,6 @@ test("cabeçalhos: não sobrescrevem valores definidos pela rota e funcionam com
     resultado.headers.get("content-security-policy-report-only"),
     CABECALHOS["Content-Security-Policy-Report-Only"],
   );
-});
-
-test("CSP de relatório: libera só a origem do Supabase configurado", () => {
-  const conexoes = (endereco: string) => montarCspRelatorio(endereco).split("; ")[0];
-  assert.equal(
-    conexoes("https://example.supabase.co/rest/v1/?a=1"),
-    "connect-src 'self' https://example.supabase.co",
-  );
-  assert.equal(conexoes("http://127.0.0.1:54321"), "connect-src 'self' http://127.0.0.1:54321");
-});
-
-test("CSP de relatório: endereço inválido do Supabase é registrado e não derruba a resposta", (t) => {
-  const erro = t.mock.method(console, "error", () => {});
-  for (const endereco of ["", "endereco-invalido", "javascript:alert(1)"]) {
-    assert.equal(
-      montarCspRelatorio(endereco),
-      "connect-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'self'",
-    );
-    assert.match(String(erro.mock.calls.at(-1)?.arguments[0]), /VITE_SUPABASE_URL inválida/);
-  }
-  assert.equal(erro.mock.callCount(), 3);
 });
 
 test("urlSupabase: usa o endereço do build e, sem ele, o do projeto", async () => {

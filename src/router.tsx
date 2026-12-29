@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { getGlobalStartContext } from "@tanstack/react-start";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
@@ -13,9 +14,14 @@ export const getRouter = () => {
     },
   });
 
+  // Nonce da CSP, criado por requisição em src/server.ts. No navegador não há contexto:
+  // a hidratação lê o mesmo valor da meta `csp-nonce`.
+  const contexto = getGlobalStartContext();
+
   const router = createRouter({
     routeTree,
     context: { queryClient },
+    ...(contexto ? { ssr: { nonce: contexto.nonceCsp } } : {}),
     scrollRestoration: true,
     // Baixa o código da tela ao passar o mouse no link, antes do clique.
     defaultPreload: "intent",
