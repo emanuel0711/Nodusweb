@@ -57,7 +57,7 @@ import {
 } from "@/modules/ofertas/pendencias";
 import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-leitura";
 import { LoadingState } from "@/components/LoadingState";
-import { clubeSemDesconto, formatarPreco } from "@/modules/ofertas/precos";
+import { AVISOS_PRECO_CLUBE, formatarPreco, situacaoPrecoClube } from "@/modules/ofertas/precos";
 import { resumirProdutosEncontrados } from "@/modules/ofertas/variantes-vinculadas";
 import { DialogRevisaoOferta } from "@/components/ofertas/DialogRevisaoOferta";
 
@@ -559,6 +559,7 @@ function TabelaOfertas({
               </TableRow>
             )}
             {ofertasDaPagina.map((item, posicao) => {
+              const situacaoClube = situacaoPrecoClube(item);
               return (
                 <TableRow
                   key={item.id ?? `${item.nome}-${item.origemId ?? ""}-${posicao}`}
@@ -622,12 +623,8 @@ function TabelaOfertas({
                     </span>
                     {!semPrecoClube(item) && (
                       <span
-                        className={`ofertas-tabela__preco-clube ${clubeSemDesconto(item) ? "text-destructive" : ""}`}
-                        title={
-                          clubeSemDesconto(item)
-                            ? "Preço Clube igual ou maior que o normal: confira a planilha."
-                            : "Preço Clube"
-                        }
+                        className={`ofertas-tabela__preco-clube ${situacaoClube ? "ofertas-tabela__preco-clube--sem-desconto" : ""}`}
+                        title="Preço Clube"
                       >
                         {formatarPreco(item.precoClube)}
                       </span>
@@ -635,6 +632,14 @@ function TabelaOfertas({
                     {semPrecoClube(item) ? (
                       <span className="mt-1 block text-[11px] font-medium text-destructive">
                         Sem preço clube
+                      </span>
+                    ) : null}
+                    {situacaoClube ? (
+                      <span
+                        className="ofertas-tabela__clube-sem-desconto"
+                        title={`${AVISOS_PRECO_CLUBE[situacaoClube].completo}: confira a planilha.`}
+                      >
+                        {AVISOS_PRECO_CLUBE[situacaoClube].curto}
                       </span>
                     ) : null}
                     {custoAcimaDoClube(item) ? (

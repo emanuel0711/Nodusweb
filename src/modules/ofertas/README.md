@@ -101,7 +101,7 @@ Funções em `processar-ofertas.ts`: `itensComCustoAcimaDoClube`, `custoAcimaDoC
 
 ### Preço normal e preço Clube na tabela
 
-A coluna "Preço / Clube" mostra o preço normal em cima e o preço Clube embaixo, em negrito (`precos.ts`: `formatarPreco`, `clubeSemDesconto`). Preço Clube igual ou maior que o normal fica em vermelho, para conferir a planilha; isso só avisa, não bloqueia a exportação. Sem preço Clube vale o aviso "Sem preço clube". Testes: `tests/precos-oferta.test.ts`.
+A coluna "Preço / Clube" mostra o preço normal em cima e o preço Clube embaixo, em negrito (`precos.ts`: `formatarPreco`, `situacaoPrecoClube`). Preço Clube igual ou maior que o da oferta fica em vermelho com o selo "Clube = oferta" ou "Clube > oferta", e o modal mostra o mesmo aviso ao lado de "Preço clube". A comparação é feita em centavos inteiros; isso só avisa, não bloqueia a exportação. Sem preço Clube vale o aviso "Sem preço clube". Testes: `tests/precos-oferta.test.ts`.
 
 ### Filtros de revisão ("Revisar:")
 
@@ -115,7 +115,8 @@ Contagem dos botões, filtro da tabela e total "precisam de revisão" saem da me
 | Com dúvida           | Motivo de revisão ou nota abaixo da sensibilidade (pode coincidir com Sem código).             |
 | Sem preço clube      | Sem preço promocional (linha vermelha); bloqueia a exportação.                                 |
 | Custo acima do Clube | Custo acima do preço Clube sem conferência; bloqueia a exportação. Só aparece quando há algum. |
+| Clube sem desconto   | Preço Clube igual ou maior que o da oferta. Não bloqueia; só aparece quando há algum.          |
 
-"Revisado manualmente" libera imagem, código e dúvida, nunca os bloqueios de exportação. Não há filtro "Com pendência": o total fica no aviso "precisam de revisão".
+"Revisado manualmente" libera imagem, código, dúvida e Clube sem desconto, nunca os bloqueios de exportação. Não há filtro "Com pendência": o total fica no aviso "precisam de revisão".
 
 Execute `pnpm test` com Node.js 24 para os testes de seleção, importação CSV/XLSX e exportação. Veja [`docs/validacoes/VALIDACAO-EANS.md`](../../../docs/validacoes/VALIDACAO-EANS.md) para evidências e limitações.

@@ -216,6 +216,22 @@
   color: var(--foreground);
 }
 
+/* Preço Clube igual ou maior que o da oferta: valor em vermelho e selo que cabe na coluna de preço. */
+.ofertas-tabela__preco-clube--sem-desconto {
+  color: var(--destructive);
+}
+.ofertas-tabela__clube-sem-desconto {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--warn-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .ofertas-tabela__sem-limite {
   display: inline-block;
   max-width: 100%;

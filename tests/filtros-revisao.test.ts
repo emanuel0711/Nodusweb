@@ -42,6 +42,7 @@ const comDuvida = oferta({ motivoRevisao: "Mais de uma marca no catálogo" });
 const notaBaixa = oferta({ nota: 0.4 });
 const semImagem = oferta({ imagem: "" });
 const semPreco = oferta({ precoClube: null });
+const clubeIgual = oferta({ precoClube: 25 });
 const custoAcima = oferta({ custoPorCodigo: { "7890000000001": 30 } });
 
 test("item pronto não aparece em nenhum filtro de revisão", () => {
@@ -52,6 +53,7 @@ test("item pronto não aparece em nenhum filtro de revisão", () => {
     com_duvida: false,
     sem_preco_clube: false,
     custo_acima: false,
+    clube_sem_desconto: false,
     verificar_leitura: false,
   });
 });
@@ -64,6 +66,8 @@ test("cada filtro pega o seu motivo", () => {
     [notaBaixa, "com_duvida"],
     [semPreco, "sem_preco_clube"],
     [custoAcima, "custo_acima"],
+    [clubeIgual, "clube_sem_desconto"],
+    [oferta({ precoClube: 26 }), "clube_sem_desconto"],
   ];
   for (const [item, filtro] of casos) {
     assert.equal(correspondeFiltro(item, filtro, NOTA), true, filtro);
@@ -85,6 +89,7 @@ test("revisão manual libera imagem, código e dúvida, mas não os bloqueios de
   assert.equal(precisaRevisao({ ...semCodigo, ...revisado }, NOTA), false);
   assert.equal(precisaRevisao({ ...semImagem, ...revisado }, NOTA), false);
   assert.equal(precisaRevisao({ ...comDuvida, ...revisado }, NOTA), false);
+  assert.equal(precisaRevisao({ ...clubeIgual, ...revisado }, NOTA), false);
   assert.equal(precisaRevisao({ ...semPreco, ...revisado }, NOTA), true);
   assert.equal(precisaRevisao({ ...custoAcima, ...revisado }, NOTA), true);
   assert.equal(
@@ -121,6 +126,13 @@ test("contagens batem com o filtro da tabela; zerados aparecem, menos o custo", 
     ["com_duvida", 0],
     ["sem_preco_clube", 0],
   ]);
+  // "Clube sem desconto" só aparece com item nessa situação.
+  assert.deepEqual(
+    opcoesFiltro([pronta, clubeIgual], NOTA, "todas")
+      .filter((o) => o.valor === "clube_sem_desconto")
+      .map((o) => [o.rotulo, o.total]),
+    [["Clube sem desconto", 1]],
+  );
   // Em uso, o filtro de custo continua visível mesmo zerado, para dar para voltar.
   assert.equal(valores("custo_acima").at(-1)?.[0], "custo_acima");
 });

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { clubeSemDesconto, formatarPreco } from "../src/modules/ofertas/precos.ts";
+import { formatarPreco, situacaoPrecoClube } from "../src/modules/ofertas/precos.ts";
 
 test("formata em reais com vírgula, e traço quando não há preço", () => {
   assert.equal(formatarPreco(4.09).replace(/\s/g, " "), "R$ 4,09");
@@ -16,12 +16,34 @@ test("formata em reais com vírgula, e traço quando não há preço", () => {
   assert.equal(formatarPreco(Number.NaN), "—");
 });
 
-test("preço Clube igual ou acima do normal é divergente; sem um dos dois, não compara", () => {
-  assert.equal(clubeSemDesconto({ preco: 4.09, precoClube: 3.99 }), false);
-  assert.equal(clubeSemDesconto({ preco: 4.09, precoClube: 4.09 }), true);
-  assert.equal(clubeSemDesconto({ preco: 4.09, precoClube: 4.19 }), true);
-  assert.equal(clubeSemDesconto({ preco: null, precoClube: 3.99 }), false);
-  assert.equal(clubeSemDesconto({ preco: 4.09, precoClube: null }), false);
+test("preço Clube igual ou maior que o da oferta é apontado; menor, não", () => {
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 18.99 }), "igual");
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 19.99 }), "maior");
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 17.99 }), null);
+  // Um centavo já decide.
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 19 }), "maior");
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 18.98 }), null);
+});
+
+test("compara em centavos: resto binário não vira diferença de preço", () => {
+  assert.notEqual(0.1 + 0.2, 0.3);
+  assert.equal(situacaoPrecoClube({ preco: 0.3, precoClube: 0.1 + 0.2 }), "igual");
+  assert.equal(situacaoPrecoClube({ preco: 0.1 + 0.2, precoClube: 0.3 }), "igual");
+  assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: 18.990000001 }), "igual");
+});
+
+test("aceita preço em texto, com vírgula ou ponto", () => {
+  assert.equal(situacaoPrecoClube({ preco: "18,99", precoClube: "18.99" }), "igual");
+  assert.equal(situacaoPrecoClube({ preco: "R$ 18,99", precoClube: 19.99 }), "maior");
+  assert.equal(situacaoPrecoClube({ preco: "18,99", precoClube: "17,99" }), null);
+  assert.equal(situacaoPrecoClube({ preco: "1.234,56", precoClube: "1234,56" }), "igual");
+});
+
+test("sem um dos preços, ou com preço zerado ou ilegível, não compara", () => {
+  for (const vazio of [null, undefined, "", 0, "0,00", 0.004, -5, "a combinar", Number.NaN]) {
+    assert.equal(situacaoPrecoClube({ preco: vazio, precoClube: 18.99 }), null, String(vazio));
+    assert.equal(situacaoPrecoClube({ preco: 18.99, precoClube: vazio }), null, String(vazio));
+  }
 });
 
 test("tabela de ofertas mostra o preço Clube abaixo do normal, na mesma coluna", async () => {
@@ -31,7 +53,7 @@ test("tabela de ofertas mostra o preço Clube abaixo do normal, na mesma coluna"
   );
   assert.match(tela, /<TableHead className="ofertas-col--preco">Preço \/ Clube<\/TableHead>/);
   assert.match(tela, /formatarPreco\(item\.precoClube\)/);
-  assert.match(tela, /clubeSemDesconto\(item\)/);
+  assert.match(tela, /situacaoPrecoClube\(item\)/);
   // 9 colunas desde que "Confiança" saiu: nada de coluna nova que estoure a largura.
   assert.equal((tela.match(/<TableHead[ >]/g) ?? []).length, 9);
 });
