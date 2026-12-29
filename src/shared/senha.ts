@@ -14,6 +14,9 @@
  *   interface, não uma barreira de segurança.
  */
 import { z } from "zod";
+import { desligarEvalDoZod } from "./zod-sem-eval";
+
+desligarEvalDoZod();
 
 /**
  * Mínimo para senhas novas, igual ao do painel do Supabase (Authentication →

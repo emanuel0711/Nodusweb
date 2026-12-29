@@ -8,8 +8,11 @@
 import { z } from "zod";
 import type { Rascunho } from "@/modules/ofertas/use-ofertas";
 import type { EscopoOfertas } from "@/shared/armazenamento-ofertas";
+import { desligarEvalDoZod } from "@/shared/zod-sem-eval";
 import { DECISOES_VAZIAS } from "./montar-reativacao";
 import type { ArquivoCampanha, DecisoesReativacao, FonteSexta, ItemOfertaSexta } from "./tipos";
+
+desligarEvalDoZod();
 
 export const CHAVE_ESTADO_REATIVACAO = "nodus:reativacao";
 const VERSAO_ESTADO = 2;

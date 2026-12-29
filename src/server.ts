@@ -1,23 +1,32 @@
 import "./lib/error-capture";
 
+import type { ServerEntry } from "@tanstack/react-start/server-entry";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { aplicarCabecalhosSeguranca, montarCabecalhosSeguranca } from "./lib/cabecalhos-seguranca";
+import {
+  aplicarCabecalhosSeguranca,
+  gerarNonceCsp,
+  prepararCabecalhosSeguranca,
+} from "./lib/cabecalhos-seguranca";
 import { urlSupabase } from "./integrations/supabase/url";
 
-type ServerEntry = {
-  fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
-};
+// Contexto que cada requisição entrega ao TanStack; `src/router.tsx` lê o nonce.
+declare module "@tanstack/react-start" {
+  interface Register {
+    server: { requestContext: { nonceCsp: string } };
+  }
+}
 
-const cabecalhosSeguranca = montarCabecalhosSeguranca(urlSupabase());
+const montarCabecalhos = prepararCabecalhosSeguranca(
+  urlSupabase(),
+  process.env["VERCEL_ENV"] === "preview",
+);
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
-    );
+    serverEntryPromise = import("@tanstack/react-start/server-entry").then((m) => m.default);
   }
   return serverEntryPromise;
 }
@@ -49,13 +58,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
 }
 
 export default {
-  async fetch(request: Request, env: unknown, ctx: unknown) {
+  async fetch(request: Request) {
+    const nonceCsp = gerarNonceCsp();
+    const cabecalhos = montarCabecalhos(nonceCsp);
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(request, { context: { nonceCsp } });
       return aplicarCabecalhosSeguranca(
         await normalizeCatastrophicSsrResponse(response),
-        cabecalhosSeguranca,
+        cabecalhos,
       );
     } catch (error) {
       console.error(error);
@@ -64,7 +75,7 @@ export default {
           status: 500,
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
-        cabecalhosSeguranca,
+        cabecalhos,
       );
     }
   },

@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { desligarEvalDoZod } from "./zod-sem-eval";
+
+desligarEvalDoZod();
+
 const origem = z.object({
   nomeArquivo: z.string(),
   ofertas: z
