@@ -283,7 +283,7 @@ export function DialogRevisaoOferta({
           </div>
         </DialogHeader>
         {modalVisualizacao && selecaoExpandida ? (
-          <div className="rounded-md border p-3 text-sm">
+          <div data-mov="surgir" className="rounded-md border p-3 text-sm">
             <p className="mb-3 font-medium">Itens compatíveis encontrados</p>
             <div className="space-y-2">
               {candidatos.map(([codigo, descricao]) => {

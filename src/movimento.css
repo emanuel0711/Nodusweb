@@ -1,0 +1,46 @@
+/* Movimento do Nódus: poucos gestos, sempre em resposta a uma ação. */
+:root {
+  --mov-rapido: 120ms;
+  --mov-normal: 160ms;
+  --mov-curva: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Toque: o item de navegação cede ao ser pressionado, como o Button. A transição
+   de transform dos links já vem de styles.css, junto com a de cor. */
+[data-mov="toque"]:active {
+  transform: scale(0.97);
+}
+
+/* Surgir: conteúdo aberto por um clique. Só opacidade, porque alguns desses painéis
+   contêm elementos fixos, que um transform deslocaria. O repouso é visível: sem
+   animação, nada fica escondido. */
+[data-mov="surgir"] {
+  animation: mov-surgir var(--mov-normal) var(--mov-curva);
+}
+
+@keyframes mov-surgir {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Girar: a seta acompanha o botão que abre e fecha um painel. */
+[data-mov="girar"] {
+  transition: transform var(--mov-rapido) var(--mov-curva);
+}
+[aria-expanded="true"] > [data-mov="girar"] {
+  transform: rotate(180deg);
+}
+
+/* Movimento reduzido: tudo troca na hora. A seta ainda aponta para o lado certo. */
+@media (prefers-reduced-motion: reduce) {
+  [data-mov="toque"]:active {
+    transform: none;
+  }
+  [data-mov="surgir"] {
+    animation: none;
+  }
+  [data-mov="girar"] {
+    transition: none;
+  }
+}

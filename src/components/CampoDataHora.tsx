@@ -314,6 +314,7 @@ export function CampoDataHora({ rotulo, value, onChange, horaPadrao = "00:00", e
         <div
           ref={painel}
           id={idPainel}
+          data-mov="surgir"
           role="dialog"
           aria-label={`Calendário de ${rotulo.toLowerCase()}`}
           // Focável só por clique: barra de rolagem, margens e títulos do painel

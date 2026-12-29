@@ -146,6 +146,13 @@ function PaginaCatalogo() {
   ]);
   const [produtoVisualizado, setProdutoVisualizado] = useState<Produto | null>(null);
   const [aba, setAba] = useState<"catalogo" | "conflitos">("catalogo");
+  // Só a troca de seção faz o conteúdo surgir; ao abrir a página ele já está lá.
+  const [trocouAba, setTrocouAba] = useState(false);
+  function trocarAba(nova: typeof aba) {
+    if (nova === aba) return;
+    setAba(nova);
+    setTrocouAba(true);
+  }
   const conflitos = useConflitosCatalogo(aba === "conflitos");
 
   return (
@@ -154,22 +161,31 @@ function PaginaCatalogo() {
       subtitle="Base usada no cruzamento automático das ofertas."
     >
       <div className="catalog-segmented mt-4 w-fit" aria-label="Seção do catálogo">
-        <button type="button" data-active={aba === "catalogo"} onClick={() => setAba("catalogo")}>
+        <button
+          type="button"
+          data-active={aba === "catalogo"}
+          onClick={() => trocarAba("catalogo")}
+        >
           Produtos
         </button>
-        <button type="button" data-active={aba === "conflitos"} onClick={() => setAba("conflitos")}>
+        <button
+          type="button"
+          data-active={aba === "conflitos"}
+          onClick={() => trocarAba("conflitos")}
+        >
           Conflitos {conflitos.data?.length ? `(${conflitos.data.length})` : ""}
         </button>
       </div>
       <ImagensPendentes
         fila={fila}
         oculto={aba !== "catalogo"}
+        surgir={trocouAba}
         busca={catalogo.buscaAplicada}
         categoria={catalogo.categoria}
         buscaPendente={catalogo.busca !== catalogo.buscaAplicada}
       />
       {aba === "catalogo" ? (
-        <>
+        <div data-mov={trocouAba ? "surgir" : undefined}>
           <BarraCatalogo {...catalogo} />
           <TabelaCatalogo {...catalogo} onVisualizar={setProdutoVisualizado} />
           <Paginacao
@@ -178,21 +194,26 @@ function PaginaCatalogo() {
             paginas={catalogo.paginas}
             irPara={(pagina) => catalogo.setPagina(pagina - 1)}
           />
-        </>
-      ) : conflitos.isError ? (
-        <div className="surface mt-4 p-4">
-          <AvisoErro
-            mensagem="Não foi possível carregar os conflitos."
-            tentarNovamente={() => void conflitos.refetch()}
-          />
         </div>
-      ) : (
-        <TabelaConflitos
-          conflitos={conflitos.data ?? []}
-          carregando={conflitos.isLoading}
-          onVisualizar={setProdutoVisualizado}
-        />
-      )}
+      ) : null}
+      {aba === "conflitos" ? (
+        <div data-mov={trocouAba ? "surgir" : undefined}>
+          {conflitos.isError ? (
+            <div className="surface mt-4 p-4">
+              <AvisoErro
+                mensagem="Não foi possível carregar os conflitos."
+                tentarNovamente={() => void conflitos.refetch()}
+              />
+            </div>
+          ) : (
+            <TabelaConflitos
+              conflitos={conflitos.data ?? []}
+              carregando={conflitos.isLoading}
+              onVisualizar={setProdutoVisualizado}
+            />
+          )}
+        </div>
+      ) : null}
       <DialogProduto {...catalogo} />
       <DialogVisualizacao
         produto={produtoVisualizado}

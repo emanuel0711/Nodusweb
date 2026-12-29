@@ -52,6 +52,12 @@ for (const altura of [844, 600])
       () => document.documentElement.scrollHeight - window.innerHeight - window.scrollY,
     );
     expect(sobra).toBeGreaterThan(300);
+    // A barra de exportação para acima da navegação, sem encostar nela.
+    const exportacao = await page
+      .locator('section[aria-labelledby="exportar-titulo"]')
+      .boundingBox();
+    const navegacao = await barraMovel(page).boundingBox();
+    expect(exportacao!.y + exportacao!.height).toBeLessThan(navegacao!.y);
     expect(await recebeToque(relatorio)).toBe(true);
 
     // Preenchido, o botão exporta com um toque no centro, sem rolar a página.
@@ -97,8 +103,10 @@ test("no computador, a exportação continua junto ao rodapé da janela", async 
 });
 
 for (const tema of ["light", "dark"] as const)
-  test(`390px: barra opaca e rótulos legíveis (${tema})`, async ({ page }) => {
+  // Com mais contraste pedido, a barra troca o vidro (barra-movel-vidro.spec.ts) pelo fundo sólido.
+  test(`390px: barra opaca e rótulos legíveis com mais contraste (${tema})`, async ({ page }) => {
     await usarTema(page, tema);
+    await page.emulateMedia({ contrast: "more" });
     await page.setViewportSize({ width: 390, height: 844 });
     await prepararSupabaseFalso(page, { produtos: CATALOGO });
     await page.goto("/catalogo");

@@ -21,9 +21,9 @@ for (const largura of [390, 600, 820]) {
       );
     expect(new Set(topos).size).toBe(1);
 
-    // A barra fica colada no fim da janela e o último atalho do painel aparece acima dela.
+    // A barra flutua 8px acima do fim da janela e o último atalho do painel aparece acima dela.
     const caixa = await barra.boundingBox();
-    expect(caixa && Math.round(caixa.y + caixa.height)).toBe(844);
+    expect(caixa && Math.round(caixa.y + caixa.height)).toBe(844 - 8);
     const atalho = page.getByRole("link", { name: "Gerenciar catálogo" });
     await expect
       .poll(() =>
