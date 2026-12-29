@@ -58,3 +58,32 @@ test("falha permite tentar novamente e cache expirado recarrega", async () => {
   assert.equal(await cache.carregar(), 2);
   assert.equal(await cache.carregar(), 3);
 });
+
+test("quem busca recebe a cópia anterior; invalidar a mantém e limpar descarta", async () => {
+  const anteriores: Array<string | null> = [];
+  const cache = criarCacheAssincrono<string>(async (anterior) => {
+    anteriores.push(anterior);
+    return anterior ?? "cópia";
+  }, 60000);
+  await cache.carregar();
+  await cache.carregar();
+  cache.invalidar();
+  await cache.carregar();
+  cache.limpar();
+  await cache.carregar();
+  assert.deepEqual(anteriores, [null, "cópia", null]);
+});
+
+test("falha depois de invalidar mantém a cópia anterior só para comparar", async () => {
+  const anteriores: Array<string | null> = [];
+  const cache = criarCacheAssincrono<string>(async (anterior) => {
+    anteriores.push(anterior);
+    if (anteriores.length === 2) throw new Error("falha");
+    return `carga ${anteriores.length}`;
+  }, 60000);
+  await cache.carregar();
+  cache.invalidar();
+  await assert.rejects(cache.carregar(), /falha/);
+  assert.equal(await cache.carregar(), "carga 3");
+  assert.deepEqual(anteriores, [null, "carga 1", "carga 1"]);
+});
