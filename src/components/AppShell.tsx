@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "@/app-overrides.css";
+import "@/movimento.css";
 
 const NAV = [
   { to: "/painel", label: "Visão geral", icon: LayoutDashboard },
@@ -122,6 +123,7 @@ export function AppShell({
               key={to}
               to={to}
               className="app-sidebar__link"
+              data-mov="toque"
               data-subitem={"subitem" in item ? "true" : undefined}
               activeOptions={{ exact: true }}
               activeProps={{ "data-active": "true" }}
@@ -164,12 +166,13 @@ export function AppShell({
         </div>
       </aside>
 
-      <nav className="app-mobile-nav" aria-label="Navegação móvel">
+      <nav className="app-mobile-nav" data-vidro aria-label="Navegação móvel">
         {NAV.map(({ to, label, icon: Icon, ...item }) => (
           <Link
             key={to}
             to={to}
             className="app-sidebar__link"
+            data-mov="toque"
             activeOptions={{ exact: true }}
             activeProps={{ "data-active": "true" }}
           >

@@ -73,6 +73,8 @@
   --ring: var(--primary-text);
   --sidebar: rgb(255 255 255 / 72%);
   --sidebar-border: rgb(0 0 0 / 8%);
+  /* Com menos opacidade, o rótulo da barra do celular perde contraste sobre fotos. */
+  --vidro-barra: rgb(255 255 255 / 80%);
 }
 
 .dark {
@@ -100,6 +102,7 @@
   --ring: var(--primary-text);
   --sidebar: rgb(28 28 30 / 72%);
   --sidebar-border: oklch(1 0 0 / 10%);
+  --vidro-barra: rgb(44 44 46 / 80%);
 }
 
 @layer base {

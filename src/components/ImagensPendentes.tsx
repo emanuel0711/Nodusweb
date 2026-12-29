@@ -19,6 +19,8 @@ interface ImagensPendentesProps {
   fila: ReturnType<typeof useImagensPendentes>;
   /** Esconde o painel sem desmontar. */
   oculto?: boolean;
+  /** A seção já foi trocada por clique: o painel surge ao voltar, e não ao abrir a página. */
+  surgir?: boolean;
   /** Texto da busca já aplicado à tabela (depois da pausa de digitação). */
   busca?: string;
   categoria?: string;
@@ -46,6 +48,7 @@ function formatarOrigem(origem: string): string {
 export function ImagensPendentes({
   fila,
   oculto = false,
+  surgir = false,
   busca = "",
   categoria = "__all__",
   buscaPendente = false,
@@ -69,7 +72,11 @@ export function ImagensPendentes({
 
   return (
     <>
-      <section className="catalog-image-panel surface space-y-5 p-5" hidden={oculto}>
+      <section
+        className="catalog-image-panel surface space-y-5 p-5"
+        hidden={oculto}
+        data-mov={surgir ? "surgir" : undefined}
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Imagens do catálogo</h2>

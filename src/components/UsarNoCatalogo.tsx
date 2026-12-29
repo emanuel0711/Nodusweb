@@ -72,7 +72,9 @@ export function UsarNoCatalogo({ oferta }: UsarNoCatalogoProps) {
   if (desfazer) {
     return (
       <div className="grid gap-1 text-xs">
-        <p className="text-muted-foreground">Imagem gravada no catálogo.</p>
+        <p data-mov="surgir" className="text-muted-foreground">
+          Imagem gravada no catálogo.
+        </p>
         <Button
           type="button"
           size="sm"
@@ -98,13 +100,18 @@ export function UsarNoCatalogo({ oferta }: UsarNoCatalogoProps) {
         >
           <BookImage className="size-4" /> Usar no catálogo
         </Button>
-        {aviso ? <p className="text-xs text-muted-foreground">{aviso}</p> : null}
+        {aviso ? (
+          <p data-mov="surgir" className="text-xs text-muted-foreground">
+            {aviso}
+          </p>
+        ) : null}
       </div>
     );
   }
 
   return (
     <div
+      data-mov="surgir"
       className="grid gap-2 rounded-md border p-2 text-xs"
       role="group"
       aria-label="Usar no catálogo"

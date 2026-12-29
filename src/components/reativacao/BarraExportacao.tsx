@@ -21,6 +21,8 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
   const [painelAberto, setPainelAberto] = useState(
     () => !tela.carrossel || !tela.ativarEm || !tela.inativarEm,
   );
+  // Aberto já na chegada, o painel aparece parado; só o clique o faz surgir.
+  const [alternado, setAlternado] = useState(false);
   const rotulos = tela.carrosseis.map(rotuloCarrossel);
   const opcoes =
     tela.carrossel && !rotulos.includes(tela.carrossel) ? [...rotulos, tela.carrossel] : rotulos;
@@ -48,7 +50,10 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
     >
       {/* Em tela baixa só o painel rola: 12rem é a folga para a linha de botões e as margens. */}
       {painelAberto && (
-        <div className="grid max-h-[calc(100dvh-var(--altura-barra-movel)-12rem)] gap-4 overflow-y-auto border-b px-1 pb-4 pt-1 md:grid-cols-3">
+        <div
+          data-mov={alternado ? "surgir" : undefined}
+          className="grid max-h-[calc(100dvh-var(--altura-barra-movel)-12rem)] gap-4 overflow-y-auto border-b px-1 pb-4 pt-1 md:grid-cols-3"
+        >
           <div className="text-sm font-medium">
             <label htmlFor="carrossel-reativacao">Carrossel</label>
             <select
@@ -100,10 +105,13 @@ export function BarraExportacao({ tela }: { tela: TelaReativacao }) {
             size="sm"
             variant="ghost"
             aria-expanded={painelAberto}
-            onClick={() => setPainelAberto((aberto) => !aberto)}
+            onClick={() => {
+              setAlternado(true);
+              setPainelAberto((aberto) => !aberto);
+            }}
           >
             Carrossel e período
-            <ChevronDown className={painelAberto ? "rotate-180" : ""} />
+            <ChevronDown data-mov="girar" />
           </Button>
           <Button
             size="sm"
