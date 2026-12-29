@@ -99,7 +99,7 @@ test("só candidatos já rejeitados não geram revisão vazia", () => {
   );
 });
 
-test("resumo do lote conta cada decisão e diz onde houve 429/503", async () => {
+test("resumo do lote conta cada decisão e diz onde houve falha temporária", async () => {
   const { criarResumoLote, registrarNoResumo, textoResumoLote } =
     await import("../src/modules/imagens/resumo-lote");
   const resumo = criarResumoLote();
@@ -107,9 +107,11 @@ test("resumo do lote conta cada decisão e diz onde houve 429/503", async () => 
   registrarNoResumo(resumo, "revisar", ["zaffari"]);
   registrarNoResumo(resumo, "tentar_depois", ["cosmos", "zaffari"]);
   registrarNoResumo(resumo, "sem_resultado");
+  registrarNoResumo(resumo, "quarentena");
+  registrarNoResumo(resumo, "quarentena");
   assert.deepEqual(resumo.limitePorEtapa, { zaffari: 2, cosmos: 1 });
   assert.equal(
     textoResumoLote(resumo),
-    "1 aprovada(s), 1 para revisar, 1 sem resultado, 1 adiada(s) por limite de acesso. Limite (429/503): zaffari 2, cosmos 1.",
+    "1 aprovada(s), 1 para revisar, 1 sem resultado, 2 descartada(s) automaticamente, 1 adiada(s) por falha temporária. Falha temporária: zaffari 2, cosmos 1.",
   );
 });

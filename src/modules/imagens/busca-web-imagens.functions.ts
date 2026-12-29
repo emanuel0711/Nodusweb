@@ -1,6 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { analisarImagem } from "./analise-imagem";
-import { requisitarExterno } from "./requisicao-externa";
+import { requisitarExterno, type LimiteSite } from "./requisicao-externa";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -67,25 +67,11 @@ function limparDescricao(descricao: string): string {
     .trim();
 }
 
-type EstadoBusca = { falhaTransitoria: boolean };
-
-async function fetchComTimeout(
-  url: string,
-  estado: EstadoBusca,
-  init?: RequestInit,
-  medidor?: MedidorBuscaImagem,
-  fonte?: string,
-): Promise<Response | null> {
-  const { resposta, transitoria } = await requisitarExterno(url, {
-    timeoutMs: TIMEOUT_MS,
-    maxBytes: MAX_BYTES,
-    init: { ...init, signal: getRequest().signal },
-    medidor,
-    fonte,
-  });
-  if (transitoria) estado.falhaTransitoria = true;
-  return resposta;
-}
+type EstadoBusca = {
+  falhaTransitoria: boolean;
+  /** Preenchido no primeiro 429/503 persistente: a busca para de pedir ao site. */
+  limite: LimiteSite | null;
+};
 
 function palavras(texto: string): string[] {
   return normalizarTexto(texto)
@@ -101,57 +87,76 @@ function coberturaTitulo(termo: string, titulo: string): number {
   return acertos / termos.length;
 }
 
+/**
+ * Pergunta o termo ao catálogo nas duas formas da VTEX. Se uma acha produtos, a
+ * falha da outra não importa; se ela só devolve vazio, a falha da outra ainda
+ * conta como temporária. Devolve `null` quando nenhuma respondeu.
+ */
 async function consultarVtex(
   baseUrl: string,
   termo: string,
   fonte: string,
   estado: EstadoBusca,
   medidor?: MedidorBuscaImagem,
-): Promise<ProdutoVtex[]> {
+): Promise<ProdutoVtex[] | null> {
   const consultas = [
     `${baseUrl}/api/catalog_system/pub/products/search/${encodeURIComponent(termo)}`,
     `${baseUrl}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(termo)}`,
   ];
+  let respondeu = false;
+  let falhou = false;
 
   for (const url of consultas) {
-    const resposta = await fetchComTimeout(
-      url,
-      estado,
-      {
+    const { resposta, transitoria, limite } = await requisitarExterno(url, {
+      timeoutMs: TIMEOUT_MS,
+      maxBytes: MAX_BYTES,
+      init: {
         headers: {
           Accept: "application/json",
           "User-Agent": "Mozilla/5.0 (compatible; NodusCatalogBot/1.0)",
           Range: "resources=0-9",
         },
+        signal: getRequest().signal,
       },
       medidor,
       fonte,
-    );
-
+    });
+    if (transitoria) falhou = true;
+    if (limite) {
+      // As consultas seguintes não rodam: vazio aqui não é "sem resultado".
+      estado.limite = limite;
+      break;
+    }
     if (!resposta?.ok) continue;
 
     try {
       const dados = (await resposta.json()) as ProdutoVtex[];
-      if (Array.isArray(dados) && dados.length) return dados;
+      if (!Array.isArray(dados)) throw new Error("Resposta fora do formato do catálogo.");
+      respondeu = true;
+      if (dados.length) return dados;
     } catch {
-      // Tenta a próxima forma de consulta.
+      // 200 sem a lista (página de bloqueio, JSON cortado) não prova "sem resultado".
+      falhou = true;
     }
   }
 
-  return [];
+  if (falhou) estado.falhaTransitoria = true;
+  return respondeu ? [] : null;
 }
 
 async function buscarCatalogos(
   termo: string,
   estado: EstadoBusca,
   medidor?: MedidorBuscaImagem,
-): Promise<CandidatoCatalogo[]> {
+): Promise<{ candidatos: CandidatoCatalogo[]; respondeu: boolean }> {
+  let respondeu = false;
   const resultados = await Promise.all(
     FONTES.map(async ({ source, baseUrl }) => {
       const produtos = await consultarVtex(baseUrl, termo, source, estado, medidor);
+      if (produtos) respondeu = true;
       const candidatos: CandidatoCatalogo[] = [];
 
-      for (const produto of produtos) {
+      for (const produto of produtos ?? []) {
         const titulo = produto.productName ?? produto.productTitle ?? produto.linkText ?? "";
 
         // Catálogo de supermercado só entra se o nome real do produto tiver
@@ -190,7 +195,7 @@ async function buscarCatalogos(
   )) {
     medidor?.registrarCandidatos(fonte, quantidade);
   }
-  return candidatos;
+  return { candidatos, respondeu };
 }
 
 async function analisarComConcorrencia(
@@ -202,7 +207,7 @@ async function analisarComConcorrencia(
   let indice = 0;
 
   async function trabalhador() {
-    while (indice < candidatos.length && resultados.length < MAX_VALIDOS) {
+    while (!estado.limite && indice < candidatos.length && resultados.length < MAX_VALIDOS) {
       const candidato = candidatos[indice++]!;
       const resultado = await analisarImagem(candidato.url, {
         timeoutMs: TIMEOUT_MS,
@@ -213,6 +218,7 @@ async function analisarComConcorrencia(
       });
       if (!resultado.analise) {
         if (resultado.transitoria) estado.falhaTransitoria = true;
+        if (resultado.limite) estado.limite = resultado.limite;
         medidor?.registrarRejeicao(candidato.source, resultado.motivo);
         continue;
       }
@@ -260,16 +266,19 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
       return {
         candidatos: [] as CandidatoImagemServidor[],
         falhaTransitoria: false,
+        limite: null as LimiteSite | null,
         ...(observabilidade ? { observabilidade } : {}),
       };
     }
 
-    const estado: EstadoBusca = { falhaTransitoria: false };
+    const estado: EstadoBusca = { falhaTransitoria: false, limite: null };
     // A consulta curta (tipo + marca) só roda quando a completa não acha nada.
     let candidatosCatalogo: CandidatoCatalogo[] = [];
     for (const termo of termos) {
-      candidatosCatalogo = await buscarCatalogos(termo, estado, medidor);
-      if (candidatosCatalogo.length) break;
+      const catalogo = await buscarCatalogos(termo, estado, medidor);
+      candidatosCatalogo = catalogo.candidatos;
+      // Site limitando ou fora do ar: outra consulta agora só somaria espera.
+      if (candidatosCatalogo.length || estado.limite || !catalogo.respondeu) break;
     }
     const candidatos = await analisarComConcorrencia(candidatosCatalogo, estado, medidor);
 
@@ -282,6 +291,7 @@ export const buscarCandidatosWeb = createServerFn({ method: "POST" })
     return {
       candidatos,
       falhaTransitoria: estado.falhaTransitoria,
+      limite: estado.limite,
       ...(observabilidade ? { observabilidade } : {}),
     };
   });

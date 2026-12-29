@@ -1,5 +1,6 @@
 import { candidatoElegivelAprovacaoAutomatica } from "./identidade-imagem";
 import type { DiagnosticoIdentidadeImagem } from "./identidade-imagem";
+import { emQuarentena } from "./score-imagem";
 
 /**
  * Menor lado exigido para aprovar sozinho. Imagens entre 160 px e este valor
@@ -14,6 +15,8 @@ type CandidatoAprovavel = {
   width: number;
   height: number;
   identidade?: DiagnosticoIdentidadeImagem;
+  /** Rótulos da pontuação; dizem se o candidato está em quarentena. */
+  scoreDetails?: unknown;
 };
 
 /** Score, identidade (ou EAN exato) e resolução suficientes para aprovar sozinho. */
@@ -53,28 +56,37 @@ export type DecisaoBusca<T> =
   | { tipo: "aprovar"; candidato: T }
   | { tipo: "revisar" }
   | { tipo: "tentar_depois" }
+  | { tipo: "quarentena" }
   | { tipo: "sem_resultado" };
 
 /**
  * O que a fila faz com o resultado de uma busca:
  * - aprovar: há candidato aprovável e não rejeitado antes;
- * - tentar_depois: nada achado (ou só já rejeitado) e algum site respondeu 429/503;
- * - revisar: há candidatos ainda não rejeitados, nenhum aprovável sozinho;
- * - sem_resultado: nenhum candidato e nenhuma falha temporária.
+ * - revisar: sobra candidato não rejeitado e fora da quarentena, nenhum aprovável sozinho;
+ * - tentar_depois: nada para revisar e algum site teve falha temporária;
+ * - quarentena: só sobraram candidatos descartados automaticamente;
+ * - sem_resultado: nenhum candidato novo e nenhuma falha temporária.
+ *
+ * `urlsRestauradas`: a pessoa tirou da quarentena e ainda não decidiu. Continuam
+ * salvas, então o produto segue em revisão mesmo que a busca não as ache de novo.
  */
 export function decidirResultadoBusca<T extends CandidatoAprovavel>(
   candidatos: readonly T[],
   falhaTransitoria: boolean,
   pontuacaoMinima: number,
   urlsRejeitadas: ReadonlySet<string> = new Set(),
+  urlsRestauradas: ReadonlySet<string> = new Set(),
 ): DecisaoBusca<T> {
   const candidato = escolherAprovacaoAutomatica(candidatos, pontuacaoMinima, urlsRejeitadas);
   if (candidato) return { tipo: "aprovar", candidato };
   // Só candidatos já rejeitados não geram revisão: o produto ficaria em
   // "pending_approval" sem nada para revisar.
   const novos = candidatos.filter((item) => !urlsRejeitadas.has(item.url));
-  // Com algo para revisar, um 429/503 de outro pedido não joga fora o que foi
-  // achado: vai para revisão. Só sem nada achado o produto volta para a fila.
-  if (novos.length) return { tipo: "revisar" };
-  return falhaTransitoria ? { tipo: "tentar_depois" } : { tipo: "sem_resultado" };
+  const paraRevisar =
+    urlsRestauradas.size > 0 || novos.some((item) => !emQuarentena(item.scoreDetails));
+  // Com algo para revisar, a falha temporária de outro pedido não joga fora o
+  // que foi achado: vai para revisão. Só sem nada útil o produto volta para a fila.
+  if (paraRevisar) return { tipo: "revisar" };
+  if (falhaTransitoria) return { tipo: "tentar_depois" };
+  return novos.length ? { tipo: "quarentena" } : { tipo: "sem_resultado" };
 }

@@ -1,19 +1,20 @@
 import { buscarComDnsConferido } from "./conexao-segura";
-import { baixarRespostaLimitada } from "./download-limitado";
+import { baixarRespostaLimitada, type ResultadoDownloadLimitado } from "./download-limitado";
 import { urlExternaPermitida } from "@/shared/url-externa";
 import type { MedidorBuscaImagem } from "./observabilidade-imagens";
 
 /**
  * Requisições a sites externos da busca de imagens: no máximo
  * `MAX_POR_HOST` downloads simultâneos por site (nesta instância do servidor)
- * e nova tentativa com espera crescente quando o site responde 429 ou 503.
+ * e uma nova tentativa curta quando o site responde 429 ou 503. Esperas longas
+ * ficam com a fila (`ritmo-varejista.ts`), que pausa o lote inteiro.
  */
 
 export const MAX_POR_HOST = 2;
-const TENTATIVAS_PADRAO = 3;
+const TENTATIVAS_PADRAO = 2;
 const ESPERA_BASE_PADRAO_MS = 600;
 const ESPERA_MAXIMA_MS = 4_000;
-const STATUS_TRANSITORIOS = new Set([429, 503]);
+const STATUS_LIMITE = new Set([429, 503]);
 
 type FilaHost = { ativos: number; aguardando: Array<() => void> };
 const filas = new Map<string, FilaHost>();
@@ -56,21 +57,36 @@ export function ocupacaoHost(url: string): number {
   return filas.get(hostDe(url))?.ativos ?? 0;
 }
 
-export function statusTransitorio(status: number | null | undefined): boolean {
-  return status != null && STATUS_TRANSITORIOS.has(status);
+/** O site pediu para diminuir o ritmo: vale tentar de novo depois de esperar. */
+export function statusDeLimite(status: number | null | undefined): boolean {
+  return status != null && STATUS_LIMITE.has(status);
+}
+
+/**
+ * O site não respondeu à pergunta (recusa, limite ou erro dele). Não prova que
+ * a imagem não existe, ao contrário do 404.
+ */
+export function statusTemporario(status: number): boolean {
+  return status === 403 || status === 408 || status === 429 || status >= 500;
+}
+
+/** `Retry-After` em milissegundos: segundos ou data HTTP. `null` se ausente ou inválido. */
+export function lerRetryAfter(valor: string | null, agora = Date.now()): number | null {
+  const texto = valor?.trim();
+  if (!texto) return null;
+  if (/^\d+$/.test(texto)) return Number(texto) * 1000;
+  // Data HTTP começa pelo dia da semana. Sem isso, "-1" viraria uma data antiga.
+  const data = /^[a-z]{3}/i.test(texto) ? Date.parse(texto) : NaN;
+  return Number.isNaN(data) ? null : Math.max(0, data - agora);
 }
 
 /** Espera antes da tentativa `tentativa` (1 = primeira repetição). */
 export function esperaAntesDaTentativa(
   tentativa: number,
   esperaBaseMs: number,
-  retryAfter: string | null,
+  retryAfterMs: number | null,
 ): number {
-  const segundos = Number(retryAfter);
-  if (retryAfter && Number.isFinite(segundos) && segundos >= 0) {
-    return Math.min(ESPERA_MAXIMA_MS, Math.round(segundos * 1000));
-  }
-  return Math.min(ESPERA_MAXIMA_MS, esperaBaseMs * 2 ** (tentativa - 1));
+  return retryAfterMs ?? Math.min(ESPERA_MAXIMA_MS, esperaBaseMs * 2 ** (tentativa - 1));
 }
 
 function esperar(ms: number, signal?: AbortSignal | null): Promise<void> {
@@ -96,15 +112,22 @@ export type OpcoesRequisicaoExterna = {
   esperaBaseMs?: number;
 };
 
+/** Limite de acesso (429/503) que continuou depois das tentativas. */
+export type LimiteSite = {
+  /** Espera pedida pelo site; `null` quando ele não informou. */
+  esperaMs: number | null;
+};
+
 export type RespostaExterna = {
   resposta: Response | null;
-  /** O site continuou respondendo 429/503 depois de todas as tentativas. */
+  /** Falha temporária (rede, tempo, 403, 408, 429, 5xx): não quer dizer "sem resultado". */
   transitoria: boolean;
+  limite: LimiteSite | null;
 };
 
 /**
  * Download limitado (tempo, bytes, SSRF) com limite por host e nova tentativa
- * em 429/503. Cada tentativa libera a vaga do host enquanto espera.
+ * em 429/503. A vaga do host fica livre durante a espera.
  */
 export async function requisitarExterno(
   url: string,
@@ -114,28 +137,36 @@ export async function requisitarExterno(
   const esperaBaseMs = opcoes.esperaBaseMs ?? ESPERA_BASE_PADRAO_MS;
   const signal = opcoes.init?.signal;
 
-  for (let tentativa = 1; tentativa <= tentativas; tentativa += 1) {
-    const resposta = await comLimitePorHost(url, () =>
-      baixarRespostaLimitada(
+  for (let tentativa = 1; ; tentativa += 1) {
+    let estado = "erro" as ResultadoDownloadLimitado["estado"];
+    const resposta = await comLimitePorHost(url, () => {
+      const observar = opcoes.medidor?.observarDownload(url, opcoes.fonte);
+      return baixarRespostaLimitada(
         url,
         opcoes.timeoutMs,
         opcoes.maxBytes,
         opcoes.init,
-        opcoes.medidor?.observarDownload(url, opcoes.fonte),
+        (resultado) => {
+          estado = resultado.estado;
+          observar?.(resultado);
+        },
         // SSRF: recusa destinos internos, inclusive após redirecionamento ou pelo DNS.
         { validarUrl: urlExternaPermitida, buscar: buscarComDnsConferido },
-      ),
-    );
-    if (!resposta || !statusTransitorio(resposta.status)) {
-      return { resposta, transitoria: false };
+      );
+    });
+    if (!resposta) {
+      // Destino bloqueado, arquivo grande demais e cancelamento dariam no mesmo depois.
+      return { resposta, transitoria: estado === "timeout" || estado === "erro", limite: null };
     }
-    if (tentativa === tentativas || signal?.aborted) {
-      return { resposta, transitoria: true };
+    if (!statusDeLimite(resposta.status)) {
+      return { resposta, transitoria: statusTemporario(resposta.status), limite: null };
     }
-    await esperar(
-      esperaAntesDaTentativa(tentativa, esperaBaseMs, resposta.headers.get("retry-after")),
-      signal,
-    );
+    const esperaMs = lerRetryAfter(resposta.headers.get("retry-after"));
+    // Repetir antes do prazo pedido pelo site só prolonga o bloqueio.
+    const prazoLongo = esperaMs !== null && esperaMs > ESPERA_MAXIMA_MS;
+    if (tentativa >= tentativas || prazoLongo || signal?.aborted) {
+      return { resposta, transitoria: true, limite: { esperaMs } };
+    }
+    await esperar(esperaAntesDaTentativa(tentativa, esperaBaseMs, esperaMs), signal);
   }
-  return { resposta: null, transitoria: false };
 }

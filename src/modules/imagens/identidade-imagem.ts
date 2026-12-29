@@ -220,6 +220,12 @@ function extrairFamilia(textoNormalizado: string): string[] {
   return encontrada ? [encontrada.nome] : [];
 }
 
+/** O texto cita a família em qualquer posição ("Biscoito de Leite" cita leite e biscoito). */
+export function citaFamilia(texto: string, familia: string): boolean {
+  const aliases = FAMILIAS.find(({ nome }) => nome === familia)?.aliases ?? [];
+  return extrairMapa(normalizarTexto(texto), { [familia]: aliases }).length > 0;
+}
+
 function extrairMultipack(texto: string): string[] {
   const quantidades: string[] = [];
   for (const correspondencia of texto.matchAll(MULTIPACK)) {

@@ -75,6 +75,7 @@ test("busca de imagem aceita identidade validada", async () => {
   assert.deepEqual(await buscarCandidatosWeb({ data: { descricao: "##" } }), {
     candidatos: [],
     falhaTransitoria: false,
+    limite: null,
   });
 });
 test("busca de imagem valida entrada após autenticação", async () => {

@@ -99,7 +99,7 @@ test("etapa base: Cosmos com 429 persistente vira falha transitória", async () 
   });
   assert.equal(resultado.candidatos.length, 0);
   assert.equal(resultado.falhaTransitoria, true);
-  assert.equal(hosts.length, 3);
+  assert.equal(hosts.length, 2);
 });
 
 test("varejistas: só o Zaffari é consultado", async () => {
@@ -131,9 +131,14 @@ test("varejistas: só o Zaffari é consultado", async () => {
 
 test("varejistas: 503 persistente no catálogo vira falha transitória", async () => {
   simular(() => new Response("", { status: 503, headers: { "retry-after": "0" } }));
-  const resultado = await buscarCandidatosWeb({ data: { descricao: "ENERGETICO TNT 473ML" } });
+  const resultado = await buscarCandidatosWeb({
+    data: { descricao: "ENERGETICO TNT 473ML", consultas: ["energetico tnt", "energetico"] },
+  });
   assert.equal(resultado.candidatos.length, 0);
   assert.equal(resultado.falhaTransitoria, true);
+  assert.deepEqual(resultado.limite, { esperaMs: 0 });
+  // Uma repetição e para: nem a outra forma nem a consulta curta insistem.
+  assert.equal(hosts.length, 2);
 });
 
 test("análise única: 160 px ou mais vira candidato, menor é recusado, 404 não é transitório", async () => {
@@ -200,4 +205,76 @@ test("varejistas: consulta curta (tipo + marca) só roda quando a completa não 
     ["shampoo seda pretos luminosos", "shampoo pretos seda"],
   );
   assert.equal(resultado.candidatos[0]?.titulo, "Shampoo Seda Pretos Luminosos 325ml");
+});
+
+test("varejistas: uma forma vazia não esconde a falha temporária da outra", async () => {
+  for (const vazia of ["?ft=", "/search/"]) {
+    simular((url) => (url.includes(vazia) ? Response.json([]) : new Response("", { status: 500 })));
+    const resultado = await buscarCandidatosWeb({ data: { descricao: "ENERGETICO TNT 473ML" } });
+    assert.equal(resultado.falhaTransitoria, true, vazia);
+    assert.equal(resultado.limite, null);
+  }
+});
+
+test("varejistas: vazio seguido de limite é temporário, pois a consulta curta não rodou", async () => {
+  simular((url) =>
+    url.includes("?ft=")
+      ? new Response("", { status: 429, headers: { "retry-after": "30" } })
+      : Response.json([]),
+  );
+  const resultado = await buscarCandidatosWeb({
+    data: { descricao: "ENERGETICO TNT 473ML", consultas: ["energetico tnt", "energetico"] },
+  });
+  assert.equal(resultado.falhaTransitoria, true);
+  assert.deepEqual(resultado.limite, { esperaMs: 30_000 });
+  assert.equal(hosts.length, 2);
+});
+
+test("varejistas: sem resposta das duas formas, não gasta a consulta curta", async () => {
+  simular(() => new Response("", { status: 403 }));
+  const resultado = await buscarCandidatosWeb({
+    data: { descricao: "ENERGETICO TNT 473ML", consultas: ["energetico tnt", "energetico"] },
+  });
+  assert.equal(resultado.falhaTransitoria, true);
+  assert.equal(hosts.length, 2);
+});
+
+test("varejistas: página no lugar da lista não vira sem resultado", async () => {
+  simular(() => new Response("<html>verificação</html>"));
+  const resultado = await buscarCandidatosWeb({ data: { descricao: "ENERGETICO TNT 473ML" } });
+  assert.equal(resultado.falhaTransitoria, true);
+});
+
+test("varejistas: limite nas imagens interrompe os outros downloads", async () => {
+  simular((url) => {
+    if (url.includes("/api/catalog_system/"))
+      return Response.json([
+        {
+          productName: "Energético TNT Original 473ml",
+          items: [
+            {
+              images: Array.from({ length: 12 }, (_, i) => ({
+                imageUrl: `https://zaffari.vteximg.com.br/arquivos/ids/${i}/tnt.jpg`,
+              })),
+            },
+          ],
+        },
+      ]);
+    return new Response("", { status: 429, headers: { "retry-after": "20" } });
+  });
+  const resultado = await buscarCandidatosWeb({ data: { descricao: "ENERGETICO TNT 473ML" } });
+  assert.deepEqual(resultado.limite, { esperaMs: 20_000 });
+  assert.equal(resultado.falhaTransitoria, true);
+  const imagens = hosts.filter((host) => host.includes("vteximg")).length;
+  assert.ok(imagens <= 3, `${imagens} downloads`);
+});
+
+test("análise única: erro de rede e 403 são temporários", async () => {
+  const opcoes = { timeoutMs: 1000, maxBytes: 1024 };
+  simular(() => {
+    throw new TypeError("rede");
+  });
+  assert.equal((await analisarImagem("https://img.test/a.png", opcoes)).transitoria, true);
+  simular(() => new Response("", { status: 403 }));
+  assert.equal((await analisarImagem("https://img.test/a.png", opcoes)).transitoria, true);
 });
