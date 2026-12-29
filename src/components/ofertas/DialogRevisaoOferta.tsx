@@ -7,7 +7,7 @@
  * as regras de revisão (códigos alterados voltam para revisão, escolha
  * manual, confirmação) são as mesmas nas duas.
  */
-import { Check, ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { Info } from "@/components/Info";
 import { UsarNoCatalogo } from "@/components/UsarNoCatalogo";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ import {
 import { ROTULOS_AGRUPAMENTO } from "@/modules/ofertas/agrupamento-oferta";
 import { aplicarEscolhaManual, motivosVisiveis } from "@/modules/ofertas/decisoes-manuais";
 import { precisaRevisao } from "@/modules/ofertas/pendencias";
-import { formatarPreco } from "@/modules/ofertas/precos";
+import { AVISOS_PRECO_CLUBE, formatarPreco, situacaoPrecoClube } from "@/modules/ofertas/precos";
 import {
   acharOferta,
   custoAcimaDoClube,
@@ -133,6 +133,7 @@ export function DialogRevisaoOferta({
   const produtoEncontrado = nomesSelecionados.length
     ? resumirProdutosEncontrados(nomesSelecionados)
     : modalVisualizacao?.encontrado || "Não encontrado";
+  const situacaoClube = modalVisualizacao ? situacaoPrecoClube(modalVisualizacao) : null;
   const indicesProblematicas = ofertas
     .map((item, index) => (precisaRevisao(item, notaMinima) ? index : -1))
     .filter((index) => index >= 0);
@@ -399,7 +400,23 @@ export function DialogRevisaoOferta({
               />
               <Info label="Produto encontrado" value={produtoEncontrado} />
               <Info label="Preço" value={modalVisualizacao.preco ?? "—"} />
-              <Info label="Preço clube" value={modalVisualizacao.precoClube ?? "—"} />
+              <Info
+                label="Preço clube"
+                value={
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {modalVisualizacao.precoClube ?? "—"}
+                    {situacaoClube ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-warn px-2 py-0.5 text-xs text-warn-foreground"
+                        data-testid="aviso-preco-clube"
+                      >
+                        <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                        {AVISOS_PRECO_CLUBE[situacaoClube].completo}
+                      </span>
+                    ) : null}
+                  </span>
+                }
+              />
               <Info label="Limite lido da planilha" value={modalVisualizacao.limiteBruto || "—"} />
               <Info label="Limite para o Clube" value={modalVisualizacao.limite ?? "—"} />
               <Info label="Tipo de produto" value={modalVisualizacao.unidade} />

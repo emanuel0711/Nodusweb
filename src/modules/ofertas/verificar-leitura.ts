@@ -6,6 +6,7 @@
  * usuário conferir. Não bloqueia a exportação; "Revisado manualmente" tira o
  * aviso.
  */
+import { situacaoPrecoClube } from "./precos";
 import type { Oferta } from "./processar-ofertas";
 
 /** Clube abaixo desta fração do normal costuma ser coluna trocada (ex.: economia). */
@@ -25,7 +26,7 @@ export function motivosLeitura(item: ItemLeitura): string[] {
   const motivos: string[] = [];
   const { preco, precoClube } = item;
   if (precoClube != null && precoClube > 0 && preco != null && preco > 0) {
-    if (precoClube > preco) motivos.push("Clube maior que o preço normal.");
+    if (situacaoPrecoClube(item) === "maior") motivos.push("Clube maior que o preço normal.");
     else if (precoClube < FRACAO_MINIMA_CLUBE * preco)
       motivos.push("Clube abaixo de 30% do preço normal.");
   }
