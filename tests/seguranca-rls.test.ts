@@ -152,12 +152,24 @@ test("funções: todas fixam search_path", () => {
   }
 });
 
+/**
+ * Só leitura, com RLS e filtro pelo próprio usuário: sem sessão, auth.uid() é
+ * nulo e nenhuma linha volta. Funções que gravam precisam recusar com erro.
+ */
+const LEITURAS_DO_PROPRIO_USUARIO = new Set(["resumo_categorias_catalogo", "conflitos_catalogo"]);
+
 test("funções: RPCs não recebem o id do usuário e conferem auth.uid()", () => {
   for (const { nome, parametros, bloco } of funcoes) {
     if (nome === "update_updated_at_column" || nome === "catalog_product_match_key") continue;
     // Sem sessão, auth.uid() é nulo e a função responde false (nega o acesso).
     if (nome === "nodus_usuario_autorizado") {
       assert.match(bloco, /where a\.user_id = \(select auth\.uid\(\)\)/);
+      continue;
+    }
+    if (LEITURAS_DO_PROPRIO_USUARIO.has(nome)) {
+      assert.equal(parametros.trim(), "", `${nome} não deveria receber parâmetros`);
+      assert.match(bloco, /\bstable\s+security invoker\b/, `${nome} precisa ser só leitura`);
+      assert.match(bloco, /from public\.products p\s+where p\.user_id = \(select auth\.uid\(\)\)/);
       continue;
     }
     assert.doesNotMatch(parametros, /user_id|usuario|owner/, `${nome} aceita id de usuário`);
