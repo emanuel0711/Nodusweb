@@ -8,6 +8,7 @@
  * manual, confirmação) são as mesmas nas duas.
  */
 import { Check, ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
+import { Info } from "@/components/Info";
 import { UsarNoCatalogo } from "@/components/UsarNoCatalogo";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +26,7 @@ import {
 import { ROTULOS_AGRUPAMENTO } from "@/modules/ofertas/agrupamento-oferta";
 import { aplicarEscolhaManual, motivosVisiveis } from "@/modules/ofertas/decisoes-manuais";
 import { precisaRevisao } from "@/modules/ofertas/pendencias";
+import { formatarPreco } from "@/modules/ofertas/precos";
 import {
   acharOferta,
   custoAcimaDoClube,
@@ -57,10 +59,6 @@ export interface PropsDialogRevisaoOferta {
   conferirCustoDaOferta: (alvo: Oferta) => void;
   /** Texto abaixo do título. */
   descricao?: string;
-}
-
-function moeda(valor: number): string {
-  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 export function DialogRevisaoOferta({
@@ -524,13 +522,13 @@ function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: () => void
         {pendente ? "Custo acima do preço Clube" : "Custo acima do preço Clube (conferido)"}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Preço Clube: {moeda(oferta.precoClube)}. A oferta só pode ser exportada depois que o custo
-        for conferido.
+        Preço Clube: {formatarPreco(oferta.precoClube)}. A oferta só pode ser exportada depois que o
+        custo for conferido.
       </p>
       <ul className="mt-2 space-y-1 text-xs">
         {itens.map((item) => (
           <li key={item.codigo} className="break-words">
-            {item.nome} ({item.codigo}): custo {moeda(item.custo)}
+            {item.nome} ({item.codigo}): custo {formatarPreco(item.custo)}
           </li>
         ))}
       </ul>
@@ -540,15 +538,6 @@ function AvisoCusto({ oferta, conferir }: { oferta: Oferta; conferir: () => void
           Custo conferido, manter na oferta
         </Button>
       ) : null}
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <span className="text-muted-foreground">{label}</span>
-      <p className="font-medium">{value}</p>
     </div>
   );
 }

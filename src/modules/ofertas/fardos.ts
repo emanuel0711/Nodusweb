@@ -32,8 +32,6 @@ import type { Produto } from "@/modules/catalogo/catalogo";
 import { selecionarCodigosOferta, type SelecaoCodigos } from "./codigos-oferta";
 import { unidadesPorFardo } from "./regras-oferta";
 
-export { unidadesPorFardo };
-
 /** Como a oferta foi resolvida em relação a fardos. */
 export interface InfoFardo {
   /** "fechado": o SKU é o fardo inteiro. "avulso": o SKU é a unidade solta. */

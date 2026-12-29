@@ -47,7 +47,7 @@ export interface EscopoImagens extends SelecaoCatalogo {
   somenteCodigoExato: boolean;
 }
 
-export const SELECAO_COMPLETA: SelecaoCatalogo = { busca: "", categoria: TODAS };
+const SELECAO_COMPLETA: SelecaoCatalogo = { busca: "", categoria: TODAS };
 
 /** Restringe uma consulta de `products` ao escopo da fila. */
 function noEscopo<Q extends Parameters<typeof aplicarSelecaoCatalogo>[0]>(
@@ -58,7 +58,7 @@ function noEscopo<Q extends Parameters<typeof aplicarSelecaoCatalogo>[0]>(
 }
 
 /** Decide, como a tabela, se um código digitado na busca vale como código exato. */
-export async function resolverEscopo(selecao: SelecaoCatalogo): Promise<EscopoImagens> {
+async function resolverEscopo(selecao: SelecaoCatalogo): Promise<EscopoImagens> {
   if (!codigoExatoDaSelecao(selecao)) return { ...selecao, somenteCodigoExato: false };
   const { count, error } = await aplicarSelecaoCatalogo(
     supabase.from("products").select("id", { count: "exact", head: true }),
@@ -73,7 +73,7 @@ export async function resolverEscopo(selecao: SelecaoCatalogo): Promise<EscopoIm
  * O score continua sendo o piso de ranking. A aprovação automática também
  * exige compatibilidade de identidade ou confirmação por EAN exato.
  */
-export const PONTUACAO_MINIMA_APROVACAO = 50;
+const PONTUACAO_MINIMA_APROVACAO = 50;
 
 export type ImageStatus =
   "pending" | "processing" | "pending_approval" | "not_found" | "found" | "manual";
@@ -116,8 +116,7 @@ export interface GrupoRevisao {
 const SEM_PRODUTOS: ProdutoImagem[] = [];
 const SEM_CANDIDATOS: CandidatoPersistido[] = [];
 
-type FiltroContagem =
-  "com_imagem" | "sem_imagem" | "fila" | "processando" | "revisao" | "sem_resultado";
+type FiltroContagem = "com_imagem" | "sem_imagem" | "fila" | "revisao" | "sem_resultado";
 
 async function contarProdutos(escopo: EscopoImagens, filtro: FiltroContagem): Promise<number> {
   let query = noEscopo(
@@ -132,11 +131,7 @@ async function contarProdutos(escopo: EscopoImagens, filtro: FiltroContagem): Pr
     query = query
       .in("image_status", ["pending", "processing"])
       .or(`image_last_checked_at.is.null,image_last_checked_at.lt.${limite}`);
-  } else if (filtro === "processando")
-    query = query
-      .eq("image_status", "processing")
-      .gte("image_last_checked_at", new Date(Date.now() - RETENTATIVA_APOS_MS).toISOString());
-  else if (filtro === "revisao") query = query.eq("image_status", "pending_approval");
+  } else if (filtro === "revisao") query = query.eq("image_status", "pending_approval");
   else if (filtro === "sem_resultado") query = query.eq("image_status", "not_found");
   const { count, error } = await query;
   if (error) throw error;
@@ -147,21 +142,19 @@ interface ResumoImagens {
   comImagem: number;
   semImagem: number;
   naFila: number;
-  processando: number;
   revisao: number;
   semResultado: number;
 }
 
 async function carregarResumo(escopo: EscopoImagens): Promise<ResumoImagens> {
-  const [comImagem, semImagem, naFila, processando, revisao, semResultado] = await Promise.all([
+  const [comImagem, semImagem, naFila, revisao, semResultado] = await Promise.all([
     contarProdutos(escopo, "com_imagem"),
     contarProdutos(escopo, "sem_imagem"),
     contarProdutos(escopo, "fila"),
-    contarProdutos(escopo, "processando"),
     contarProdutos(escopo, "revisao"),
     contarProdutos(escopo, "sem_resultado"),
   ]);
-  return { comImagem, semImagem, naFila, processando, revisao, semResultado };
+  return { comImagem, semImagem, naFila, revisao, semResultado };
 }
 
 const COLUNAS_IMAGEM =
@@ -292,8 +285,6 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
   const { iniciar, ativa } = useOperacoesConta();
   const [rodando, setRodando] = useState(false);
   const [processados, setProcessados] = useState(0);
-  const [encontrados, setEncontrados] = useState(0);
-  const [semResultadoExecucao, setSemResultadoExecucao] = useState(0);
   const [escopoExecucao, setEscopoExecucao] = useState<EscopoImagens | null>(null);
 
   const { busca, categoria } = selecao;
@@ -374,8 +365,6 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     setRodando(true);
     setParando(false);
     setProcessados(0);
-    setEncontrados(0);
-    setSemResultadoExecucao(0);
     setEscopoExecucao(escopo);
     const parar = new AbortController();
     pararExecucao.current = parar;
@@ -485,7 +474,6 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
                 .eq("url", melhor.url);
 
               if (erroAprovacao) throw erroAprovacao;
-              setEncontrados((valor) => valor + 1);
             } else if (decisao.tipo === "revisar") {
               await persistirCandidatos(produto, achados, cliente);
               await atualizarProduto(
@@ -509,7 +497,6 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
                 cliente,
                 agora,
               );
-              setSemResultadoExecucao((valor) => valor + 1);
             }
           } catch (erro) {
             if (!ativa()) return;
@@ -768,13 +755,9 @@ export function useImagensPendentes(selecao: SelecaoCatalogo = SELECAO_COMPLETA)
     parar,
     pararEAguardar,
     processados,
-    encontrados,
-    semResultadoExecucao,
     limitePorExecucao: LIMITE_POR_EXECUCAO,
     totalSemImagem: resumo?.semImagem ?? 0,
     totalNaFila: resumo?.naFila ?? 0,
-    totalProcessando: resumo?.processando ?? 0,
-    jaProcessados: (resumo?.revisao ?? 0) + (resumo?.semResultado ?? 0),
     aguardandoAprovacao: resumo?.revisao ?? 0,
     totalSemResultado: resumo?.semResultado ?? 0,
     totalConcluidos: resumo?.comImagem ?? 0,

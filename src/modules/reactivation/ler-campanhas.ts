@@ -39,7 +39,7 @@ export function linhasDoLayout(
 }
 
 /** Transforma as linhas já resolvidas em registros (função pura, testável sem arquivo). */
-export function registrosDasLinhas(
+function registrosDasLinhas(
   nomeArquivo: string,
   linhasResolvidas: readonly LinhaPlanilha[],
 ): Pick<ArquivoCampanha, "registros" | "linhasIgnoradas"> {

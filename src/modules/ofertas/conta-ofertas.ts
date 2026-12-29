@@ -13,9 +13,9 @@ import type { Oferta } from "./processar-ofertas";
 
 // --- Rascunho ---------------------------------------------------------------
 
-export const CONTA_RASCUNHO_KEY = "nodus:rascunho-conta";
+const CONTA_RASCUNHO_KEY = "nodus:rascunho-conta";
 /** Teto do rascunho na conta (o banco recusa acima de 2 MB). */
-export const LIMITE_RASCUNHO_CONTA = 2_000_000;
+const LIMITE_RASCUNHO_CONTA = 2_000_000;
 
 /** O que este navegador sabe da cópia da conta. */
 export interface EstadoRascunhoConta {

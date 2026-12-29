@@ -79,7 +79,7 @@ export interface ControleExportacao {
 export const MENSAGEM_ERRO_EXPORTACAO =
   "Não foi possível gerar a planilha do Clube. Confira sua conexão e clique em Gerar planilha para tentar de novo.";
 
-export function mensagemErroExportacao(erro: unknown): string {
+function mensagemErroExportacao(erro: unknown): string {
   const detalhe = erro instanceof Error ? erro.message.trim() : "";
   return detalhe ? `${MENSAGEM_ERRO_EXPORTACAO} Detalhe: ${detalhe}` : MENSAGEM_ERRO_EXPORTACAO;
 }

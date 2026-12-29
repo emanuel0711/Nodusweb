@@ -78,7 +78,7 @@ function lerVariavelAmbiente(nome: string): string | undefined {
   return processo?.env?.[nome];
 }
 
-export function observabilidadeImagensAtiva(): boolean {
+function observabilidadeImagensAtiva(): boolean {
   return lerVariavelAmbiente("NODUS_IMAGE_OBSERVABILITY") === "true";
 }
 

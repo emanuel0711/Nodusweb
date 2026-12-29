@@ -52,7 +52,7 @@ const temTexto = (valor: unknown) => String(valor ?? "").trim() !== "";
  * metade ou mais das linhas com número na célula de preço, o número não vira
  * preço. Antes essas linhas seguiam sem preço e sem explicação.
  */
-export function lidoPeloLeitorAtual(linhas: readonly LinhaPlanilha[], leitor: LeitorAtual) {
+function lidoPeloLeitorAtual(linhas: readonly LinhaPlanilha[], leitor: LeitorAtual) {
   const lido = { nome: false, preco: false, precoClube: false, precoIlegivel: false };
   let comDigito = 0,
     ilegiveis = 0;
@@ -368,7 +368,7 @@ function confiante(
 }
 
 /** Perfil salvo cuja assinatura bate com uma das 25 primeiras linhas. */
-export function acharPerfil(
+function acharPerfil(
   leitura: LeituraParaIngestao,
   perfis: readonly PerfilLayout[],
 ): { mapeamento: MapeamentoColunas; assinatura: string } | null {

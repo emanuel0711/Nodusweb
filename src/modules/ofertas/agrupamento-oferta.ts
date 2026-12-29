@@ -41,7 +41,7 @@ export function nomesSeparadosDaOferta(nome: string, catalogo: Produto[]): strin
 }
 
 /** Termos como "sabores", "fragrâncias" e "sortidos" pedem que a linha continue agrupada. */
-export function indicaAgrupamento(nome: string): boolean {
+function indicaAgrupamento(nome: string): boolean {
   const tokens = new Set(normalizarTexto(nome).split(" "));
   return INDICIOS_AGRUPAMENTO.some((termo) => tokens.has(termo));
 }

@@ -19,6 +19,7 @@ import {
 import { lerRascunho, type Rascunho } from "@/modules/ofertas/use-ofertas";
 import { lerPerfisLayout } from "@/modules/planilhas/ingestao";
 import { criarEscopoOfertas } from "@/shared/armazenamento-ofertas";
+import { baixarPlanilha } from "@/shared/baixar-planilha";
 import { dataHoraParaClube } from "@/shared/data-hora";
 import {
   ESTADO_INICIAL,
@@ -62,22 +63,6 @@ import type {
 const NOME_ARQUIVO_CLUBE = "reativacao para o clube.xlsx";
 const NOME_RELATORIO = "relatorio da reativacao.xlsx";
 
-function baixar(conteudo: ArrayBuffer, nomeArquivo: string) {
-  const url = URL.createObjectURL(
-    new Blob([conteudo], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = nomeArquivo;
-  link.rel = "noopener noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
 /** Itens da sexta conforme a fonte escolhida. */
 function itensDaFonte(fonte: FonteSexta | null, rascunho: Rascunho | null): ItemOfertaSexta[] {
   if (!fonte) return [];
@@ -96,7 +81,7 @@ export function useReativacao(usuarioId: string) {
     () => criarEscopoOfertas(usuarioId, window.localStorage, window.sessionStorage),
     [usuarioId],
   );
-  const { carrosseis, carrosseisSomenteLocal, adicionarCarrossel } = useCarrosseis(escopo);
+  const { carrosseis } = useCarrosseis(escopo);
   // O rascunho de Ofertas (a planilha ativa) é lido depois da montagem, e não
   // no primeiro render: vindo pelo menu, a aba Ofertas só grava o rascunho
   // pendente ao desmontar, o que acontece depois do primeiro render desta tela.
@@ -365,7 +350,7 @@ export function useReativacao(usuarioId: string) {
       if (!seguir) return false;
     }
     const { gerarPlanilhaDoClube } = await import("@/modules/planilhas/planilha");
-    baixar(
+    baixarPlanilha(
       gerarPlanilhaDoClube(exportaveis.map(linhaParaExportar), {
         carrossel: estado.carrossel,
         ativarEm: dataHoraParaClube(estado.ativarEm),
@@ -378,7 +363,7 @@ export function useReativacao(usuarioId: string) {
   }
 
   function baixarRelatorio() {
-    baixar(gerarRelatorioReativacao(linhas), NOME_RELATORIO);
+    baixarPlanilha(gerarRelatorioReativacao(linhas), NOME_RELATORIO);
   }
 
   return {
@@ -417,8 +402,6 @@ export function useReativacao(usuarioId: string) {
     inativarEm: estado.inativarEm,
     setInativarEm: (inativarEm: string) => alterar({ inativarEm }),
     carrosseis,
-    carrosseisSomenteLocal,
-    adicionarCarrossel,
     bloqueioExportacao,
     exportar,
     baixarRelatorio,

@@ -28,7 +28,7 @@ export const DECISOES_VAZIAS: DecisoesReativacao = {
 };
 
 /** Mesmo critério da exportação de Ofertas: códigos marcados ou o código único. */
-export function itemTemCodigo(item: Pick<ItemOfertaSexta, "codigos" | "codigo">): boolean {
+function itemTemCodigo(item: Pick<ItemOfertaSexta, "codigos" | "codigo">): boolean {
   return normalizarCodigos(item.codigos.length ? item.codigos : [item.codigo]).length > 0;
 }
 
@@ -44,13 +44,13 @@ function chaveDosCodigos(item: Pick<ItemOfertaSexta, "codigos" | "codigo">): str
  * planilha enviada direto nesta aba ninguém passou pela revisão de Ofertas,
  * então o código precisa ser confirmado aqui antes de ir para o Clube.
  */
-export function codigoComDuvida(item: ItemOfertaSexta, decisoes: DecisoesReativacao): boolean {
+function codigoComDuvida(item: ItemOfertaSexta, decisoes: DecisoesReativacao): boolean {
   if (!itemTemCodigo(item)) return false;
   if (!motivosPendencia(item, NOTA_MINIMA).com_duvida) return false;
   return decisoes.codigosConfirmados[item.id] !== chaveDosCodigos(item);
 }
 
-export const MOTIVO_SEM_CODIGO =
+const MOTIVO_SEM_CODIGO =
   "Sem código de produto: o catálogo não tem um item compatível. Corrija o cadastro ou trate o item na aba Ofertas.";
 export const MOTIVO_CODIGO_COM_DUVIDA =
   "Código com dúvida: confira o produto do catálogo e confirme o código.";

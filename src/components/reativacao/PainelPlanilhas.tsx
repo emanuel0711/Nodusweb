@@ -53,7 +53,7 @@ function Cartao({
   return (
     <article
       data-testid={testId}
-      className={`flex w-72 shrink-0 snap-start flex-col rounded-2xl border bg-card p-4 ${
+      className={`flex w-72 shrink-0 snap-start flex-col rounded-2xl border bg-card p-4 shadow-card ${
         destaque ? "border-primary/40" : ""
       }`}
     >
@@ -234,7 +234,7 @@ function CartaoCampanha({
 
 function AdicionarCampanhas({ tela }: { tela: TelaReativacao }) {
   return (
-    <article className="flex w-56 shrink-0 snap-start flex-col items-start justify-center gap-2 rounded-2xl border border-dashed p-4">
+    <article className="flex w-56 shrink-0 snap-start flex-col items-start justify-center gap-2 rounded-2xl border border-dashed p-4 shadow-card">
       <Rotulo>Campanhas do Clube</Rotulo>
       <p className="text-xs text-muted-foreground">
         CLUBE FRIOS, BEBIDAS, CARNE... Mesmo nome substitui o anterior.

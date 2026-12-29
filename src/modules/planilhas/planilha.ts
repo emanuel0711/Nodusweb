@@ -1,14 +1,10 @@
 /** Leitura e geração das planilhas usadas pelo sistema. */
 import * as XLSX from "xlsx";
+import { baixarPlanilha } from "@/shared/baixar-planilha";
 import { normalizarTexto } from "@/shared/texto";
 
 import type { LinhaPlanilha } from "./campos";
-export {
-  valorDaColuna,
-  valorDoCampo,
-  categoriaPeloNomeDoArquivo,
-  type LinhaPlanilha,
-} from "./campos";
+export { valorDoCampo, categoriaPeloNomeDoArquivo } from "./campos";
 
 function decodificarCsv(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -179,7 +175,7 @@ export interface OpcoesExportacaoClube {
 }
 
 /** Gera uma URL quadrada com contain para o app não cortar o produto. */
-export function imagemQuadrada(url: string): string {
+function imagemQuadrada(url: string): string {
   const valor = String(url ?? "").trim();
   return valor
     ? `https://wsrv.nl/?url=${encodeURIComponent(valor)}&w=500&h=500&fit=contain&bg=white&output=webp`
@@ -190,7 +186,7 @@ export function imagemQuadrada(url: string): string {
  * Coluna P ("Sobrescrever lojas") vai sempre como "Sim", em todas as linhas,
  * por decisão do emanuel (2026-12-08; grafia "Sim" em 2026-12-11). Antes era "Não".
  */
-export const SOBRESCREVER_LOJAS_CLUBE = "Sim";
+const SOBRESCREVER_LOJAS_CLUBE = "Sim";
 
 export const COLUNAS_DO_CLUBE = [
   "Nome",
@@ -271,19 +267,6 @@ export function exportarModeloDoClube(
   opcoes: OpcoesExportacaoClube,
   nomeArquivo = "modelo para o clube.xlsx",
 ): string {
-  const conteudo = gerarPlanilhaDoClube(ofertas, opcoes);
-  const url = URL.createObjectURL(
-    new Blob([conteudo], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = nomeArquivo;
-  link.rel = "noopener noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  baixarPlanilha(gerarPlanilhaDoClube(ofertas, opcoes), nomeArquivo);
   return nomeArquivo;
 }

@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { AvisoErro } from "@/components/AvisoErro";
 import { ImagensPendentes } from "@/components/ImagensPendentes";
+import { Info } from "@/components/Info";
+import { Paginacao } from "@/components/Paginacao";
 import { ProgressoDoLote, RelatorioImportacao } from "@/components/RelatorioImportacao";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +45,7 @@ import {
   type ConflitoCatalogo,
 } from "@/modules/catalogo/use-catalogo";
 import { useImagensPendentes } from "@/modules/imagens/use-imagens-pendentes";
+import { formatarPreco } from "@/modules/ofertas/precos";
 import { LoadingState } from "@/components/LoadingState";
 import { confirmar } from "@/components/confirmar";
 
@@ -169,7 +172,12 @@ function PaginaCatalogo() {
         <>
           <BarraCatalogo {...catalogo} />
           <TabelaCatalogo {...catalogo} onVisualizar={setProdutoVisualizado} />
-          <Paginacao {...catalogo} />
+          <Paginacao
+            total={catalogo.total}
+            pagina={catalogo.pagina + 1}
+            paginas={catalogo.paginas}
+            irPara={(pagina) => catalogo.setPagina(pagina - 1)}
+          />
         </>
       ) : conflitos.isError ? (
         <div className="surface mt-4 p-4">
@@ -667,32 +675,9 @@ function TabelaCatalogo({
 /** Colunas da tabela de produtos (usado nas linhas de aviso). */
 const COLUNAS_TABELA = 10;
 
-function Paginacao({ total, pagina, paginas, setPagina }: ReturnType<typeof useCatalogo>) {
-  return (
-    <div className="catalog-pagination mt-4 flex items-center justify-between text-sm">
-      <span>{total} produto(s)</span>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" disabled={pagina === 0} onClick={() => setPagina((p) => p - 1)}>
-          Anterior
-        </Button>
-        <span>
-          Página {pagina + 1} de {paginas}
-        </span>
-        <Button
-          variant="outline"
-          disabled={pagina + 1 >= paginas}
-          onClick={() => setPagina((p) => p + 1)}
-        >
-          Próxima
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function formatarMoeda(valor: number | null) {
   if (valor == null || valor === 0) return <span className="catalog-empty-value">—</span>;
-  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return formatarPreco(valor);
 }
 
 function DialogProduto({
@@ -832,14 +817,5 @@ function DialogVisualizacao({
         ) : null}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <span className="text-muted-foreground">{label}</span>
-      <p className="font-medium">{value}</p>
-    </div>
   );
 }

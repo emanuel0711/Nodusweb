@@ -39,7 +39,7 @@ const TETO_SEM_IDENTIDADE = 49;
 const DIMENSOES_QUE_LIMITAM: readonly DimensaoIdentidadeImagem[] = ["marca", "medida"];
 
 /** Rótulos gravados em score_details; a revisão lê os mesmos para os avisos. */
-export const ROTULO_CONFLITO_IDENTIDADE = "Identidade · conflito em";
+const ROTULO_CONFLITO_IDENTIDADE = "Identidade · conflito em";
 export const ROTULO_PROTECAO_MARCA_OU_MEDIDA = "Proteção · marca ou peso/volume diferente";
 export const ROTULO_PROTECAO_MARCA_AUSENTE = "Proteção · marca do produto ausente";
 
