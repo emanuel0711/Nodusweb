@@ -13,6 +13,7 @@ import { useCarrosseis } from "@/modules/ofertas/use-carrosseis";
 import { NOTA_MINIMA } from "@/modules/ofertas/pendencias";
 import {
   conferirCusto as conferirCustoDaOferta,
+  nomeExibido,
   renomearOferta,
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
@@ -286,13 +287,18 @@ export function useReativacao(usuarioId: string) {
   }
 
   function renomearItem(alvo: Oferta, digitado: string): boolean {
-    const renomeado = renomearOferta(alvo, digitado);
+    // Esta aba não refaz o match: aqui o nome editado só muda o que é exportado.
+    const renomear = (item: Oferta) => {
+      const renomeada = renomearOferta(item, digitado);
+      return renomeada && { ...renomeada, nomeDosCodigos: nomeExibido(renomeada) };
+    };
+    const renomeado = renomear(alvo);
     if (!renomeado || !alvo.id) {
       toast.error("O nome da oferta não pode ficar vazio.");
       return false;
     }
     trocarItemDaSexta(alvo.id, (item) => {
-      const salvo = renomearOferta(item, digitado);
+      const salvo = renomear(item);
       return salvo ? { ...salvo, id: item.id } : item;
     });
     setItemEmRevisao((aberto) =>

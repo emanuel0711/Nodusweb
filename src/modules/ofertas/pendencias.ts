@@ -20,12 +20,18 @@
  *   estranho). Não bloqueia a exportação; o botão só aparece quando há algum
  *   item (ou está em uso).
  *
+ * - `match_desatualizado`: o nome mudou depois dos códigos. Não bloqueia a
+ *   exportação; o botão só aparece quando há algum item (ou está em uso). Sai ao
+ *   reprocessar o match, ao marcar ou confirmar códigos e ao manter os atuais;
+ *   uma confirmação anterior à troca do nome não o libera.
+ *
  * "Revisado manualmente" libera os avisos (imagem, código, dúvida, Clube sem
  * desconto e leitura), mas não os bloqueios
  * de exportação: só a correção da planilha ou a conferência do custo liberam.
  */
 import { situacaoPrecoClube } from "./precos";
 import { custoAcimaDoClube, semPrecoClube, type Oferta } from "./processar-ofertas";
+import { matchDesatualizado } from "./reprocessar-match";
 import { precisaVerificarLeitura, type ItemLeitura } from "./verificar-leitura";
 
 /**
@@ -42,7 +48,8 @@ export type MotivoPendencia =
   | "sem_preco_clube"
   | "custo_acima"
   | "clube_sem_desconto"
-  | "verificar_leitura";
+  | "verificar_leitura"
+  | "match_desatualizado";
 
 export type FiltroPendencia = "todas" | MotivoPendencia;
 
@@ -61,7 +68,8 @@ type ItemPendencia = Pick<
   | "motivoRevisao"
   | "nota"
 > &
-  Partial<ItemLeitura>;
+  Partial<ItemLeitura> &
+  Pick<Oferta, "nomeDosCodigos">;
 
 export type MotivosPendencia = Record<MotivoPendencia, boolean>;
 
@@ -77,6 +85,8 @@ export function motivosPendencia(item: ItemPendencia, notaMinima: number): Motiv
     clube_sem_desconto: livre && situacaoPrecoClube(item) !== null,
     verificar_leitura:
       livre && item.nome !== undefined && precisaVerificarLeitura(item as ItemLeitura),
+    match_desatualizado:
+      item.nome !== undefined && matchDesatualizado({ ...item, nome: item.nome }),
   };
 }
 
@@ -108,6 +118,7 @@ const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
   { valor: "custo_acima", rotulo: "Custo acima do Clube" },
   { valor: "clube_sem_desconto", rotulo: "Clube sem desconto" },
   { valor: "verificar_leitura", rotulo: "Verificar leitura" },
+  { valor: "match_desatualizado", rotulo: "Match desatualizado" },
 ];
 
 /** Filtros que só aparecem quando têm item (ou estão em uso). */
@@ -115,12 +126,12 @@ const SO_COM_ITENS: ReadonlySet<FiltroPendencia> = new Set([
   "custo_acima",
   "clube_sem_desconto",
   "verificar_leitura",
+  "match_desatualizado",
 ]);
 
 /**
  * Botões do filtro com as contagens. Todos aparecem sempre, mesmo zerados,
- * exceto "Custo acima do Clube", "Clube sem desconto" e "Verificar leitura", que só aparecem quando
- * há item nessa situação (ou quando são o filtro em uso).
+ * exceto os de `SO_COM_ITENS`, que só aparecem quando há item nessa situação (ou quando são o filtro em uso).
  */
 export function opcoesFiltro(
   ofertas: readonly ItemPendencia[],
@@ -136,6 +147,7 @@ export function opcoesFiltro(
     custo_acima: 0,
     clube_sem_desconto: 0,
     verificar_leitura: 0,
+    match_desatualizado: 0,
   };
   for (const item of ofertas) {
     const motivos = motivosPendencia(item, notaMinima);

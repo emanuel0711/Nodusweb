@@ -4,6 +4,7 @@ import { tokenDoUsuario, type EscopoOfertas } from "@/shared/armazenamento-ofert
 import { carregarEmPaginas } from "@/shared/paginacao";
 import { gravarLocal } from "./memoria-local";
 import type { Oferta } from "./processar-ofertas";
+import { matchDesatualizado } from "./reprocessar-match";
 
 /**
  * Rascunho de ofertas e memórias de revisão na conta (Supabase), para o
@@ -35,7 +36,14 @@ const CAMPOS_DO_ARQUIVO = ["nomeArquivo", "carrossel", "ativarEm", "inativarEm"]
 type RascunhoComparavel = Partial<Record<(typeof CAMPOS_DO_ARQUIVO)[number], string>> & {
   ofertas: Pick<
     Oferta,
-    "linhaOrigem" | "nomeManual" | "modoAgrupamento" | "fardoManual" | "codigosEditados"
+    | "nome"
+    | "linhaOrigem"
+    | "nomeManual"
+    | "nomeCruzado"
+    | "nomeDosCodigos"
+    | "modoAgrupamento"
+    | "fardoManual"
+    | "codigosEditados"
   >[];
 };
 
@@ -113,6 +121,9 @@ export function temMudancaDaPessoa(inicial: string | null, atual: string | null)
         anterior.linhaOrigem !== undefined &&
         textoCanonico(oferta.linhaOrigem) !== textoCanonico(anterior.linhaOrigem)) ||
       (oferta.nomeManual ?? "") !== (anterior.nomeManual ?? "") ||
+      // Reprocessou o match ou decidiu manter os códigos: só a pessoa faz isso.
+      (oferta.nomeCruzado ?? "") !== (anterior.nomeCruzado ?? "") ||
+      matchDesatualizado(oferta) !== matchDesatualizado(anterior) ||
       (oferta.modoAgrupamento ?? "auto") !== (anterior.modoAgrupamento ?? "auto") ||
       textoCanonico(oferta.fardoManual ?? null) !== textoCanonico(anterior.fardoManual ?? null) ||
       // O recálculo pode tirar esta marca, mas só a pessoa a coloca.
