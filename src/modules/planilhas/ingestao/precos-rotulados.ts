@@ -16,9 +16,10 @@ export interface PrecosRotulados {
   precoClube: number;
 }
 
-type Tipo = "clube" | "por" | "promocao" | "normal";
+export type TipoRotuloPreco = "clube" | "por" | "promocao" | "normal";
 
-const ROTULOS: Record<string, Tipo> = {
+/** Palavras que dizem qual é o preço ao lado; também usadas por `interpretar-texto.ts`. */
+export const ROTULOS_DE_PRECO: Readonly<Record<string, TipoRotuloPreco>> = {
   clube: "clube",
   club: "clube",
   por: "por",
@@ -64,9 +65,9 @@ export function lerPrecosRotulados(valor: unknown): PrecosRotulados | null {
   // Todo valor com cara de preço precisa ter um rótulo.
   if ((texto.match(VALOR) ?? []).length !== pares.length) return null;
 
-  const porTipo = new Map<Tipo, number>();
+  const porTipo = new Map<TipoRotuloPreco, number>();
   for (const par of pares) {
-    const tipo = ROTULOS[par[1]!]!;
+    const tipo = ROTULOS_DE_PRECO[par[1]!]!;
     if (porTipo.has(tipo)) return null;
     porTipo.set(tipo, paraNumero(par[2]!));
   }
