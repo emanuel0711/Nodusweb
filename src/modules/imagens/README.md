@@ -14,7 +14,7 @@ O módulo de imagens mantém quatro responsabilidades separadas:
 
 ## Estratégia
 
-Produtos industrializados com GTIN público consultam a Cosmos. Quando faltam candidatos compatíveis, o pipeline tenta o site oficial do fabricante (marcas conhecidas) e o catálogo VTEX do Zaffari pela descrição.
+Produtos industrializados com GTIN público consultam a Cosmos. Quando faltam candidatos compatíveis, o pipeline tenta o site oficial do fabricante (marcas conhecidas) e o catálogo VTEX do Zaffari pela descrição. Um EAN exato que já pode ser aprovado, e que ninguém rejeitou, encerra a busca na Cosmos.
 
 Produtos variáveis, como hortifrúti e itens vendidos por peso, ignoram códigos internos e usam a descrição normalizada.
 
@@ -28,7 +28,13 @@ Google Imagens, UPC Item DB, EAN Pictures, Carrefour e Open Food Facts não faze
 
 ## Requisições externas
 
-Cada site recebe no máximo duas requisições simultâneas por instância do servidor. Respostas 429 ou 503 são repetidas até três vezes, com espera crescente (ou o `Retry-After`, limitado a quatro segundos). Se o site continuar recusando e nenhum candidato puder ser aprovado, a busca volta com `falhaTransitoria`, não entra no cache e a fila devolve o produto para `pending` com cooldown, em vez de marcá-lo como sem resultado. A fila do navegador pesquisa quatro produtos por vez.
+Cada site recebe no máximo duas requisições simultâneas por instância do servidor.
+
+- **429 e 503 (limite):** uma repetição curta no servidor, só se o `Retry-After` for de até quatro segundos. Se continuar, a etapa para de pedir ao site e devolve o prazo em `limite`.
+- **Lote:** `ritmo-varejista.ts` pausa a etapa do Zaffari para todos os produtos (pelo menos 5, 10 e 20 segundos, ou o `Retry-After` quando for maior), repete o produto uma vez e depois libera um por vez até três sucessos seguidos. No quarto limite seguido, ou com prazo acima de 60 segundos, o varejista fica esgotado no lote.
+- **Falha temporária:** rede, tempo esgotado, 403, 408, 429, 5xx e resposta fora do formato. Não entra no cache e, sem candidato para aprovar ou revisar, o produto volta para `pending` com cooldown em vez de "sem resultado". 404, destino bloqueado e arquivo grande demais não são temporários.
+
+A fila do navegador pesquisa quatro produtos por vez.
 
 ## Segurança dos arquivos
 
@@ -37,6 +43,12 @@ Toda imagem baixada passa por `formato-imagem.ts` antes do sharp: só arquivos q
 ## Aprovação
 
 O score é dividido em correspondência do produto, qualidade da imagem e confiabilidade da fonte. A aprovação automática exige score mínimo, identidade compatível (ou EAN exato), menor lado de pelo menos 300 px e endereço nunca rejeitado antes para o mesmo produto. Os demais candidatos (a partir de 160 px) permanecem para revisão manual.
+
+### Quarentena
+
+Candidato sem EAN exato que parece ser de outro produto não vai para revisão. Os motivos são: marca diferente, peso/volume mais de 5% diferente, sabor, variante ou tipo de produto diferente (sem nada em comum), menos da metade das palavras do produto no achado e marca conhecida do produto ausente. A nota não é critério: imagens certas já ficaram com 49. Diferença de peso de até 5%, conflito de multipack e grama contra mililitro continuam na revisão. Sem o léxico de marcas, a marca diferente só gera aviso.
+
+O candidato continua `pending`, com a marca "Quarentena" e os motivos em `score_details`. Se nenhum outro sobra, o produto fica `not_found`. A janela "Descartadas automaticamente" lista esses candidatos e devolve à revisão os que estiverem certos; o restaurado continua salvo e em revisão mesmo depois de "Pesquisar novamente".
 
 ## Escala
 

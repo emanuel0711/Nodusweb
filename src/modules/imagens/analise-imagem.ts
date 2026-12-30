@@ -1,5 +1,5 @@
 import { abrirImagemSegura, ACCEPT_IMAGEM } from "./formato-imagem";
-import { requisitarExterno } from "./requisicao-externa";
+import { requisitarExterno, type LimiteSite } from "./requisicao-externa";
 import type { MedidorBuscaImagem } from "./observabilidade-imagens";
 
 /** Menor lado aceito para um candidato aparecer (revisão manual). */
@@ -12,8 +12,8 @@ export type AnaliseImagem = {
 };
 
 export type ResultadoAnaliseImagem =
-  | { analise: AnaliseImagem; motivo: null; transitoria: false }
-  | { analise: null; motivo: string; transitoria: boolean };
+  | { analise: AnaliseImagem; motivo: null; transitoria: false; limite: null }
+  | { analise: null; motivo: string; transitoria: boolean; limite: LimiteSite | null };
 
 export type OpcoesAnaliseImagem = {
   timeoutMs: number;
@@ -24,8 +24,12 @@ export type OpcoesAnaliseImagem = {
   esperaBaseMs?: number;
 };
 
-function rejeitar(motivo: string, transitoria = false): ResultadoAnaliseImagem {
-  return { analise: null, motivo, transitoria };
+function rejeitar(
+  motivo: string,
+  transitoria = false,
+  limite: LimiteSite | null = null,
+): ResultadoAnaliseImagem {
+  return { analise: null, motivo, transitoria, limite };
 }
 
 /**
@@ -66,7 +70,7 @@ export async function analisarImagem(
   url: string,
   opcoes: OpcoesAnaliseImagem,
 ): Promise<ResultadoAnaliseImagem> {
-  const { resposta, transitoria } = await requisitarExterno(url, {
+  const { resposta, transitoria, limite } = await requisitarExterno(url, {
     timeoutMs: opcoes.timeoutMs,
     maxBytes: opcoes.maxBytes,
     init: {
@@ -81,8 +85,8 @@ export async function analisarImagem(
     ...(opcoes.esperaBaseMs != null ? { esperaBaseMs: opcoes.esperaBaseMs } : {}),
   });
 
-  if (!resposta) return rejeitar("rede_ou_timeout");
-  if (!resposta.ok) return rejeitar(`http_${resposta.status}`, transitoria);
+  if (!resposta) return rejeitar("rede_ou_timeout", transitoria);
+  if (!resposta.ok) return rejeitar(`http_${resposta.status}`, transitoria, limite);
 
   const tamanho = Number(resposta.headers.get("content-length") ?? 0);
   if (tamanho > opcoes.maxBytes) return rejeitar("arquivo_muito_grande");
@@ -117,6 +121,7 @@ export async function analisarImagem(
       },
       motivo: null,
       transitoria: false,
+      limite: null,
     };
   } catch {
     return rejeitar("sharp_ou_formato_invalido");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ImageIcon, Loader2, RefreshCw, RotateCcw, Square, X } from "lucide-react";
+import { Archive, Check, ImageIcon, Loader2, RefreshCw, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,7 +12,7 @@ import type { useImagensPendentes } from "@/modules/imagens/use-imagens-pendente
 import { AvisoErro } from "@/components/AvisoErro";
 import { LoadingState } from "@/components/LoadingState";
 import { descreverSelecao } from "@/modules/imagens/selecao-imagens";
-import { avisosIdentidade } from "@/modules/imagens/score-imagem";
+import { avisosIdentidade, motivosQuarentena } from "@/modules/imagens/score-imagem";
 
 interface ImagensPendentesProps {
   /** A fila fica na página: o lote continua e pode ser parado ao sair da tela. */
@@ -84,7 +84,7 @@ export function ImagensPendentes({
               <span className="font-medium text-foreground" data-testid="selecao-imagens">
                 {selecaoLabel}
               </span>
-              . O Nódus encontra imagens e envia apenas os casos duvidosos para revisão.
+              . Só as dúvidas vão para revisão.
             </p>
           </div>
 
@@ -101,6 +101,20 @@ export function ImagensPendentes({
             >
               <ImageIcon className="size-4" />
               Revisar imagens ({fila.aguardandoAprovacao})
+            </Button>
+
+            <Button
+              variant="outline"
+              disabled={fila.rodando || !fila.totalDescartadas || fila.erro}
+              onClick={() => fila.abrirDescartadas(true)}
+              title={
+                fila.totalDescartadas
+                  ? "Ver os produtos com imagens descartadas por marca, peso ou sabor diferente"
+                  : "Nenhuma imagem descartada nesta seleção"
+              }
+            >
+              <Archive className="size-4" />
+              Descartadas ({fila.totalDescartadas})
             </Button>
 
             <Button
@@ -184,6 +198,11 @@ export function ImagensPendentes({
               </>
             ) : null}
             .
+            {fila.aguardandoSite ? (
+              <span className="block text-muted-foreground" role="status">
+                O Zaffari limitou os acessos. Aguardando para continuar...
+              </span>
+            ) : null}
           </div>
         ) : null}
 
@@ -336,6 +355,93 @@ export function ImagensPendentes({
           )}
         </DialogContent>
       </Dialog>
+
+      <DescartadasAutomaticamente fila={fila} />
     </>
+  );
+}
+
+/** Imagens que a quarentena tirou da revisão, com o motivo e a volta. */
+function DescartadasAutomaticamente({ fila }: Pick<ImagensPendentesProps, "fila">) {
+  return (
+    <Dialog open={fila.descartadasAbertas} onOpenChange={fila.abrirDescartadas}>
+      <DialogContent className="max-h-[88vh] max-w-5xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Descartadas automaticamente</DialogTitle>
+          <DialogDescription>
+            Imagens que parecem ser de outro produto. Se alguma estiver certa, devolva para a
+            revisão.
+          </DialogDescription>
+        </DialogHeader>
+
+        {fila.erro ? (
+          <AvisoErro
+            mensagem="Não foi possível carregar os dados das imagens."
+            tentarNovamente={fila.tentarDadosNovamente}
+          />
+        ) : fila.carregandoDescartadas ? (
+          <LoadingState
+            className="min-h-32"
+            title="Carregando imagens descartadas"
+            description="Buscando os produtos desta seleção."
+          />
+        ) : fila.gruposDescartados.length ? (
+          <div className="space-y-4">
+            {fila.totalDescartadas > fila.limiteDescartadas ? (
+              <p className="text-sm text-muted-foreground">
+                Mostrando os primeiros {fila.limiteDescartadas} de{" "}
+                {fila.totalDescartadas.toLocaleString("pt-BR")} produtos. Filtre o catálogo para ver
+                os demais.
+              </p>
+            ) : null}
+            {fila.gruposDescartados.map(({ produto, candidatos }) => (
+              <article key={produto.id} className="rounded-xl border p-4 shadow-card">
+                <h3 className="font-medium">{produto.description}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {produto.ean ? `EAN ${produto.ean}` : "Sem EAN público informado"}
+                </p>
+                <ul className="mt-4 space-y-3">
+                  {candidatos.map((candidato) => (
+                    <li key={candidato.id} className="flex flex-wrap items-center gap-4">
+                      <div className="flex size-20 shrink-0 items-center justify-center rounded-md border bg-white p-1">
+                        <img
+                          src={candidato.url}
+                          alt={candidato.title ?? produto.description}
+                          loading="lazy"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 text-sm">
+                        <div className="font-medium">{formatarOrigem(candidato.source)}</div>
+                        {candidato.title ? (
+                          <div className="break-words text-muted-foreground">
+                            Encontrada como:{" "}
+                            <span className="text-foreground">{candidato.title}</span>
+                          </div>
+                        ) : null}
+                        <div className="text-destructive">
+                          {motivosQuarentena(candidato.score_details).join(" · ")}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void fila.restaurar(candidato)}
+                      >
+                        <RotateCcw className="size-4" /> Restaurar para revisão
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+            Nenhuma imagem descartada nesta seleção.
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

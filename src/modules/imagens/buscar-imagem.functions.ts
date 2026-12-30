@@ -5,10 +5,11 @@ import {
 } from "./busca-imagens.functions";
 import { buscarCandidatosFabricante } from "./busca-fabricantes.functions";
 import { buscarCandidatosWeb } from "./busca-web-imagens.functions";
-import { recalcularScoreImagem } from "./score-imagem";
+import { emQuarentena, recalcularScoreImagem } from "./score-imagem";
 import { aprovavelAutomaticamente } from "./aprovacao-automatica";
 import { consultasImagem, expandirDescricaoImagem } from "./consulta-imagem";
 import type { OpcoesIdentidadeImagem } from "./identidade-imagem";
+import type { RitmoVarejista } from "./ritmo-varejista";
 import {
   criarIdObservabilidadeImagem,
   criarMedidorBuscaImagem,
@@ -21,9 +22,12 @@ import {
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX_ITENS = 300;
 const MIN_CANDIDATOS_ANTES_FALLBACK = 2;
+const PONTUACAO_MINIMA_APROVACAO = 50;
 
 type ArgumentosBuscaImagem = {
   signal?: AbortSignal;
+  /** Ritmo do lote para o varejista; sem ele a etapa roda direto. */
+  ritmo?: RitmoVarejista;
   data: {
     ean?: string;
     descricao: string;
@@ -32,6 +36,8 @@ type ArgumentosBuscaImagem = {
     marca?: string[];
     /** Léxico de marcas do catálogo; sem ele vale a comparação antiga. */
     marcasConhecidas?: ReadonlySet<string>;
+    /** Endereços já rejeitados para o produto: não encerram a busca. */
+    urlsRejeitadas?: readonly string[];
   };
 };
 
@@ -39,11 +45,11 @@ type ResultadoBuscaBase = Awaited<ReturnType<typeof buscarCandidatosImagemBase>>
 type ResultadoBusca = Omit<ResultadoBuscaBase, "observabilidade"> & {
   candidatos: CandidatoImagemServidor[];
   /**
-   * Algum site respondeu 429/503 mesmo após novas tentativas. Sem candidato
-   * aprovável, a fila trata o produto como falha temporária (volta a pending).
+   * Algum site não respondeu (rede, tempo, 403, 429, 5xx). Sem candidato para
+   * aprovar ou revisar, a fila trata o produto como falha temporária.
    */
   falhaTransitoria: boolean;
-  /** Etapas em que o 429/503 persistiu (cosmos, fabricante, zaffari). */
+  /** Etapas com falha temporária (cosmos, fabricante, zaffari). */
   etapasTransitorias: string[];
   observabilidade: {
     pipeline: ResumoObservabilidadeImagem;
@@ -66,7 +72,7 @@ function registrarResultadoEtapa(
 ): void {
   medidor.registrarCandidatos(etapa, candidatos.length);
   for (const candidato of candidatos)
-    medidor.registrarValido(etapa, aprovavelAutomaticamente(candidato, 50));
+    medidor.registrarValido(etapa, aprovavelAutomaticamente(candidato, PONTUACAO_MINIMA_APROVACAO));
 }
 
 function avaliarCandidatos(
@@ -122,8 +128,10 @@ function resultadoReutilizado(
 }
 
 function chaveBusca(argumentos: ArgumentosBuscaImagem): string {
-  const { ean = "", descricao, categoria = "" } = argumentos.data;
-  return `${ean}|${descricao.trim().toLowerCase()}|${categoria ?? ""}`;
+  const { ean = "", descricao, categoria = "", urlsRejeitadas = [] } = argumentos.data;
+  // Rejeitar a imagem que encerrou a busca exige consultar as outras fontes.
+  const rejeitadas = [...urlsRejeitadas].sort().join(" ");
+  return `${ean}|${descricao.trim().toLowerCase()}|${categoria ?? ""}|${rejeitadas}`;
 }
 
 function lerCache(chave: string): ResultadoBusca | null {
@@ -198,11 +206,19 @@ async function executarBusca(
   let candidatos = avaliar(resultado.candidatos);
   registrarResultadoEtapa(medidor, "base", candidatos);
   let estagiosFallback = 0;
+  // EAN exato que já pode ser aprovado: outras fontes não mudariam a decisão.
+  const rejeitadas = new Set(argumentos.data.urlsRejeitadas);
+  const resolvidoPorEan = candidatos.some(
+    (candidato) =>
+      candidato.eanExato &&
+      !rejeitadas.has(candidato.url) &&
+      aprovavelAutomaticamente(candidato, PONTUACAO_MINIMA_APROVACAO),
+  );
 
   // Quando a descrição contém uma marca conhecida, o site oficial do fabricante
   // é a primeira alternativa depois das fontes por GTIN. A busca só aceita
   // imagens cercadas por texto compatível com o nome do produto.
-  if (quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
+  if (!resolvidoPorEan && quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
     estagiosFallback += 1;
     const fabricante = await buscarCandidatosFabricante({
       ...(argumentos.signal ? { signal: argumentos.signal } : {}),
@@ -224,31 +240,50 @@ async function executarBusca(
 
   // Se o fabricante não tiver imagem utilizável, tenta catálogos estruturados
   // de grandes supermercados. Não voltamos a usar busca aberta de imagens.
-  if (quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
+  if (!resolvidoPorEan && quantidadeCompativeis(candidatos) < MIN_CANDIDATOS_ANTES_FALLBACK) {
     estagiosFallback += 1;
-    const varejistas = await buscarCandidatosWeb({
-      ...(argumentos.signal ? { signal: argumentos.signal } : {}),
-      data: {
-        descricao: argumentos.data.descricao,
-        consultas: consultasImagem(argumentos.data.descricao, argumentos.data.marca),
-        categoria: argumentos.data.categoria ?? null,
-        observabilidadeId: buscaId,
-      },
-    });
-
-    resultadosEtapas.push(varejistas);
-    falhaTransitoria ||= varejistas.falhaTransitoria;
-    if (varejistas.falhaTransitoria) etapasTransitorias.push("zaffari");
+    const buscarVarejistas = () =>
+      buscarCandidatosWeb({
+        ...(argumentos.signal ? { signal: argumentos.signal } : {}),
+        data: {
+          descricao: argumentos.data.descricao,
+          consultas: consultasImagem(argumentos.data.descricao, argumentos.data.marca),
+          categoria: argumentos.data.categoria ?? null,
+          observabilidadeId: buscaId,
+        },
+      });
+    const varejistas = argumentos.ritmo
+      ? await argumentos.ritmo.executar(buscarVarejistas, argumentos.signal)
+      : await buscarVarejistas();
     argumentos.signal?.throwIfAborted();
-    candidatos = mesclarCandidatos(candidatos, varejistas.candidatos);
-    candidatos = avaliar(candidatos);
-    registrarResultadoEtapa(medidor, "varejistas", varejistas.candidatos);
+
+    // Etapa pulada (varejista esgotado no lote) não é "sem resultado".
+    if (!varejistas || varejistas.falhaTransitoria) {
+      falhaTransitoria = true;
+      etapasTransitorias.push("zaffari");
+    }
+    if (varejistas) {
+      resultadosEtapas.push(varejistas);
+      candidatos = avaliar(mesclarCandidatos(candidatos, varejistas.candidatos));
+      registrarResultadoEtapa(medidor, "varejistas", varejistas.candidatos);
+    }
   }
 
+  // Descartados e já rejeitados vão para o fim: não podem tirar do corte um
+  // candidato que ainda serve para revisão.
+  const util = (candidato: CandidatoImagemServidor) =>
+    Number(!rejeitadas.has(candidato.url) && !emQuarentena(candidato.scoreDetails));
   const candidatosFinais = avaliar(candidatos)
-    .sort((a, b) => prioridadeIdentidade(b) - prioridadeIdentidade(a) || b.score - a.score)
+    .sort(
+      (a, b) =>
+        util(b) - util(a) || prioridadeIdentidade(b) - prioridadeIdentidade(a) || b.score - a.score,
+    )
     .slice(0, 5);
-  if (candidatosFinais.some((candidato) => aprovavelAutomaticamente(candidato, 50)))
+  if (
+    candidatosFinais.some((candidato) =>
+      aprovavelAutomaticamente(candidato, PONTUACAO_MINIMA_APROVACAO),
+    )
+  )
     medidor.registrarAprovavel();
   const pipeline = medidor.finalizar({
     tipoProduto,
@@ -273,8 +308,8 @@ async function executarBusca(
  * Ponto único usado pela interface para pesquisar imagens.
  *
  * Ordem de descoberta: Cosmos por GTIN, site oficial do fabricante quando a
- * marca é reconhecida e, por último, o catálogo VTEX do Zaffari. Resultado
- * com falha temporária (429/503) não entra no cache.
+ * marca é reconhecida e, por último, o catálogo VTEX do Zaffari. Um EAN exato
+ * aprovável encerra a busca. Resultado com falha temporária não entra no cache.
  */
 export async function buscarCandidatosImagem(
   argumentos: ArgumentosBuscaImagem,
