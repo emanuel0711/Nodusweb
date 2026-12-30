@@ -24,6 +24,7 @@ const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "preco de",
     "de",
     "preco",
+    "precos",
     "valor",
     "preco regular",
     "preco tabela",
@@ -42,7 +43,15 @@ const SINONIMOS: Record<CampoOferta, readonly string[]> = {
   ],
   precoClube: [
     "clube",
+    "clubes",
     "preco clube",
+    "preco clubes",
+    "precos clube",
+    "precos clubes",
+    "preco para clube",
+    "preco para clubes",
+    "precos para clube",
+    "precos para clubes",
     "preco do clube",
     "preco promocional",
     "valor promocional",
@@ -68,6 +77,8 @@ const SINONIMOS: Record<CampoOferta, readonly string[]> = {
     "limite por cpf",
     "limite por cliente",
     "limite cpf",
+    "limite clube",
+    "limite clubes",
     "qtd max",
     "quantidade maxima",
     "max por cliente",
@@ -119,12 +130,17 @@ export function cabecalhoExpandido(cabecalho: unknown): string {
     .join(" ");
 }
 
+/** Colunas de gestão: "PREÇO DE CUSTO" não é preço de oferta, nem "LIMITE CLUBES". */
+const NAO_E_PRECO = /\b(?:custo|custos|markup|mkp|margem|lucro|limite)\b/;
+
 /** Nota de um cabeçalho para um campo: 1 = sinônimo exato, 0,7 = contém o sinônimo. */
 export function notaDoCabecalho(cabecalho: unknown, campo: CampoOferta): number {
   // Célula com valor de preço ("... NORMAL 3,49 SÓCIO 2,99") é dado, não cabeçalho.
   if (/\d,\d{2}(?!\d)/.test(String(cabecalho ?? ""))) return 0;
   const normalizado = cabecalhoExpandido(cabecalho);
   if (!normalizado) return 0;
+  if ((campo === "precoNormal" || campo === "precoClube") && NAO_E_PRECO.test(normalizado))
+    return 0;
   const lista = normalizado.split(" ");
   // Cabeçalho é curto; frase longa é descrição de produto com uma palavra igual.
   if (lista.length > 6) return 0;

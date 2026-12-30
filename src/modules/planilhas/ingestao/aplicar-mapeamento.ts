@@ -1,6 +1,7 @@
 import type { LinhaPlanilha } from "../campos";
 import { lerPrecosRotulados } from "./precos-rotulados";
 import {
+  avisarLimiteRepetido,
   CAMPOS_OBRIGATORIOS,
   type CampoOferta,
   type LeituraParaIngestao,
@@ -114,7 +115,7 @@ export function contarTextosSemPreco(
  * é separada em nome, preço normal e preço Clube antes.
  */
 export function aplicarMapeamento(
-  leitura: Pick<LeituraParaIngestao, "matriz">,
+  leitura: Pick<LeituraParaIngestao, "matriz" | "limitesRepetidos">,
   mapeamento: MapeamentoColunas,
   limite = Number.POSITIVE_INFINITY,
 ): LinhaPlanilha[] {
@@ -130,6 +131,8 @@ export function aplicarMapeamento(
       if (indice !== undefined) registro[chave] = linha[indice] ?? "";
       else if (campo in doTexto) registro[chave] = doTexto[campo];
     }
+    if (mapeamento.colunas.limite !== undefined && leitura.limitesRepetidos?.has(linha))
+      avisarLimiteRepetido(registro);
     linhas.push(registro);
   }
   return linhas;

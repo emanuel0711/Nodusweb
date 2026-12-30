@@ -5,6 +5,7 @@ export {
   erroDoMapeamento,
   CHAVES_CANONICAS,
 } from "./aplicar-mapeamento";
+export { prepararMatriz } from "./preparar-matriz";
 export { lerPrecosRotulados } from "./precos-rotulados";
 export { ehCabecalhoDeSecao, separarCabecalhosDeSecao } from "./secoes";
 export {

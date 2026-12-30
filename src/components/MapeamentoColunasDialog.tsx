@@ -78,6 +78,15 @@ export default function MapeamentoColunasDialog({
   const { leitura } = pedido;
   const [mapeamento, setMapeamento] = useState<MapeamentoColunas>(pedido.sugestao);
   const [lembrar, setLembrar] = useState(true);
+  // "COLUNA 1 | COLUNA 2" criado na leitura é igual em toda planilha sem
+  // cabeçalho: um layout lembrado por ele valeria para arquivos diferentes.
+  const semCabecalho = mapeamento.indiceCabecalho === leitura.cabecalhoCriado;
+  const rotuloDaLinha = (linha: readonly unknown[], indice: number) => {
+    if (indice === leitura.cabecalhoCriado) return "A planilha não tem linha de cabeçalho";
+    const criadaAntes = leitura.cabecalhoCriado !== undefined && indice > leitura.cabecalhoCriado;
+    const celulas = linha.map((c) => String(c ?? "").trim()).filter(Boolean);
+    return `Linha ${criadaAntes ? indice : indice + 1}: ${resumir(celulas.join(" | "), 60)}`;
+  };
   const cabecalho = leitura.matriz[mapeamento.indiceCabecalho] ?? [];
   const exemplos = useMemo(() => {
     const dados = leitura.matriz
@@ -143,13 +152,7 @@ export default function MapeamentoColunasDialog({
               <SelectContent>
                 {leitura.matriz.slice(0, LINHAS_DO_CABECALHO).map((linha, indice) => (
                   <SelectItem key={indice} value={String(indice)}>
-                    {`Linha ${indice + 1}: ${resumir(
-                      linha
-                        .map((c) => String(c ?? "").trim())
-                        .filter(Boolean)
-                        .join(" | "),
-                      60,
-                    )}`}
+                    {rotuloDaLinha(linha, indice)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -174,7 +177,7 @@ export default function MapeamentoColunasDialog({
                   <SelectItem value={NENHUMA}>Nenhuma coluna</SelectItem>
                   {exemplos.map((exemplo, coluna) => (
                     <SelectItem key={coluna} value={String(coluna)}>
-                      {`${letraDaColuna(coluna)}: ${resumir(cabecalho[coluna]) || "(sem nome)"}${
+                      {`${letraDaColuna(coluna + (leitura.primeiraColuna ?? 0))}: ${resumir(cabecalho[coluna]) || "(sem nome)"}${
                         exemplo ? ` (ex.: ${exemplo})` : ""
                       }`}
                     </SelectItem>
@@ -224,20 +227,25 @@ export default function MapeamentoColunasDialog({
           </div>
         )}
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={lembrar}
-            onChange={(evento) => setLembrar(evento.target.checked)}
-          />
-          Lembrar este layout neste navegador
-        </label>
+        {!semCabecalho && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={lembrar}
+              onChange={(evento) => setLembrar(evento.target.checked)}
+            />
+            Lembrar este layout neste navegador
+          </label>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => responder(null)}>
             Cancelar
           </Button>
-          <Button disabled={Boolean(erro)} onClick={() => responder({ mapeamento, lembrar })}>
+          <Button
+            disabled={Boolean(erro)}
+            onClick={() => responder({ mapeamento, lembrar: lembrar && !semCabecalho })}
+          >
             Processar planilha
           </Button>
         </DialogFooter>
