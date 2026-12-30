@@ -23,6 +23,10 @@ const LINHAS_DO_CABECALHO = 25;
 const NOTA_MINIMA = 0.5;
 /** Nota mínima dos campos obrigatórios para aplicar sem perguntar. */
 const NOTA_AUTOMATICA = 0.8;
+/** Nota máxima do nome achado só pelo conteúdo, sem cabeçalho conhecido. */
+const NOTA_NOME_SEM_CABECALHO = 0.6;
+/** Nota do cabeçalho que contém um sinônimo sem ser igual a ele. */
+const NOTA_CABECALHO_PARECIDO = 0.7;
 /** Distância mínima para o 2º candidato; abaixo disso, pergunta. */
 const FOLGA = 0.15;
 /** Fração das linhas em que uma coluna de preço é menor que a outra (De/Por). */
@@ -82,6 +86,8 @@ export function assinaturaDoCabecalho(cabecalho: readonly unknown[]): string {
 
 /** Linha com mais cabeçalhos conhecidos entre as 25 primeiras. */
 export function escolherLinhaDoCabecalho(leitura: LeituraParaIngestao): number {
+  // Tabela sem cabeçalho: um produto com "LIMITE 5KG" não pode ganhar da linha criada.
+  if (leitura.cabecalhoCriado !== undefined) return leitura.cabecalhoCriado;
   let melhor = { indice: leitura.indiceCabecalho, nota: 0 };
   const fim = Math.min(leitura.matriz.length, LINHAS_DO_CABECALHO);
   for (let indice = 0; indice < fim; indice++) {
@@ -169,9 +175,9 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
   };
 }
 
-/** Cabeçalho de coluna calculada: "ECONOMIZE", "Economia R$", "Desconto", "% OFF". */
+/** Cabeçalho de coluna calculada ou de gestão: "ECONOMIZE", "Desconto", "% OFF", "CUSTO", "MARKUP". */
 const CABECALHO_DERIVADO =
-  /\b(economize|economia|economiza|desconto|descontos|off|diferenca|poupe)\b/;
+  /\b(economize|economia|economiza|desconto|descontos|off|diferenca|poupe|custo|custos|markup|mkp|margem|lucro)\b/;
 
 /**
  * C é a "economia" (A - B, menor que B: senão a coluna de economia seria a
@@ -236,7 +242,9 @@ function notaDoCampo(campo: CampoOferta, cabecalho: unknown, conteudo: ConteudoC
       if (conteudo.rotuladosComNome >= TEXTO_COM_PRECOS) return 0;
       // Cabeçalho parecido ("Descrição do item") + conteúdo de texto já dá confiança.
       if (nota) return conteudo.texto >= 0.5 ? Math.min(1, nota + 0.15 * conteudo.texto) : 0;
-      return conteudo.tamanhoMedio >= 8 && conteudo.texto >= 0.8 ? 0.6 * conteudo.texto : 0;
+      return conteudo.tamanhoMedio >= 8 && conteudo.texto >= 0.8
+        ? NOTA_NOME_SEM_CABECALHO * conteudo.texto
+        : 0;
     case "precoNormal":
     case "precoClube":
       return conteudo.preco >= 0.8 && !conteudo.derivada ? nota : 0;
@@ -301,6 +309,45 @@ function resolverDePor(
   clube[maior.coluna] = 0;
 }
 
+/**
+ * Cabeçalho que não nomeia a coluna: vazio, ou o título do encarte no lugar
+ * dele ("SUGESTÃO ENCARTE VIRADA 02-03/01"). Uma palavra desconhecida
+ * ("HORTIFRUTI", "SETOR") pode nomear outra coisa: aí o diálogo pergunta.
+ */
+function ehTituloOuVazio(cabecalho: unknown): boolean {
+  const normalizado = normalizarCabecalhoIngestao(cabecalho);
+  return (
+    !normalizado ||
+    /\d|\b(?:encarte|sugestao|ofertas?)\b/.test(normalizado) ||
+    normalizado.split(" ").length >= 3
+  );
+}
+
+/**
+ * Coluna do nome sem cabeçalho: é a única coluna de texto comprido à esquerda da
+ * primeira coluna de preço reconhecida pelo cabeçalho. Com duas colunas assim,
+ * quem escolhe é o usuário.
+ */
+function inferirNome(
+  cabecalho: readonly unknown[],
+  notas: Map<CampoOferta, number[]>,
+  conteudos: readonly ConteudoColuna[],
+): void {
+  const nome = notas.get("nome")!;
+  if (nome.some((nota) => nota > NOTA_NOME_SEM_CABECALHO)) return;
+  const primeiroPreco = conteudos.findIndex(
+    (_, coluna) =>
+      Math.max(notas.get("precoNormal")![coluna]!, notas.get("precoClube")![coluna]!) >=
+      NOTA_CABECALHO_PARECIDO,
+  );
+  const candidatas = nome.flatMap((nota, coluna) =>
+    nota >= NOTA_MINIMA && coluna < primeiroPreco ? [coluna] : [],
+  );
+  const [escolhida] = candidatas;
+  if (escolhida !== undefined && candidatas.length === 1 && ehTituloOuVazio(cabecalho[escolhida]))
+    nome[escolhida] = NOTA_AUTOMATICA;
+}
+
 /** Notas de todas as colunas para todos os campos, e a melhor atribuição. */
 export function sugerirMapeamento(
   leitura: LeituraParaIngestao,
@@ -323,6 +370,8 @@ export function sugerirMapeamento(
       conteudos.map((conteudo, coluna) => notaDoCampo(campo, cabecalho[coluna], conteudo)),
     ]),
   );
+  // Antes de `resolverDePor`: só o cabeçalho do preço serve de referência aqui.
+  inferirNome(cabecalho, notas, conteudos);
   resolverDePor(notas, conteudos);
 
   const pares = CAMPOS_OFERTA.flatMap((campo, prioridade) =>

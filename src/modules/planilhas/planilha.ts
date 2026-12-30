@@ -4,6 +4,8 @@ import { baixarPlanilha } from "@/shared/baixar-planilha";
 import { normalizarTexto } from "@/shared/texto";
 
 import type { LinhaPlanilha } from "./campos";
+import { prepararMatriz, temTabelaDeOfertas, type Mescla } from "./ingestao/preparar-matriz";
+import { avisarLimiteRepetido, type LeituraParaIngestao } from "./ingestao/tipos";
 export { valorDoCampo, categoriaPeloNomeDoArquivo } from "./campos";
 
 function decodificarCsv(buffer: ArrayBuffer): string {
@@ -30,7 +32,7 @@ function descobrirSeparador(texto: string): string {
 
 const temTexto = (valor: unknown) => String(valor ?? "").trim() !== "";
 
-function acharLinhaDoCabecalho(matriz: unknown[][]): number {
+function acharLinhaDoCabecalho(matriz: readonly (readonly unknown[])[]): number {
   for (let i = 0; i < Math.min(matriz.length, 25); i++) {
     const nomes = (matriz[i] ?? []).map((c) => normalizarTexto(String(c ?? "")));
     if (nomes.some((n) => /^(produto|nome|nome do produto|descricao|mercadoria)$/.test(n)))
@@ -54,32 +56,89 @@ export const LIMITE_LINHAS_PLANILHA = 50_000;
 const LIMITE_COLUNAS_PLANILHA = 256;
 /** O cabeçalho é procurado nas 25 primeiras linhas. */
 const LINHAS_ANTES_DOS_DADOS = 25;
+/** Uma linha além do limite, só para saber que ele foi passado. */
+const LINHAS_LIDAS = LIMITE_LINHAS_PLANILHA + LINHAS_ANTES_DOS_DADOS + 2;
 
-/**
- * Leitura completa: a matriz da primeira aba, a linha escolhida como
- * cabeçalho e as linhas já montadas. `linhas` é exatamente o que
- * `lerPlanilha` devolve; a ingestão usa a matriz só quando precisa mapear
- * colunas de um layout que as regras atuais não reconhecem.
- */
-export interface LeituraPlanilha {
-  matriz: unknown[][];
-  indiceCabecalho: number;
-  linhas: LinhaPlanilha[];
+export type LeituraPlanilha = LeituraParaIngestao;
+
+interface OpcoesLeitura {
+  preservarColunaA?: boolean;
 }
 
-/** Lê CSV/XLSX e ignora a coluna A do CSV, conforme a regra do projeto. */
+/** Lê CSV/XLSX e ignora a coluna A do CSV, conforme a regra do projeto. Usado pelo catálogo. */
 export async function lerPlanilha(
   arquivo: File,
-  opcoes: { preservarColunaA?: boolean } = {},
+  opcoes: OpcoesLeitura = {},
 ): Promise<LinhaPlanilha[]> {
-  return (await lerMatrizPlanilha(arquivo, opcoes)).linhas;
+  const { abas, ehCsv } = await abrirArquivo(arquivo);
+  const matriz = abas[0] ? matrizDaAba(abas[0], arquivo) : [];
+  const cabecalho = acharLinhaDoCabecalho(matriz);
+  return montarLinhas(matriz, cabecalho, ehCsv && !opcoes.preservarColunaA, arquivo);
 }
 
-/** Como `lerPlanilha`, mas devolve também a matriz e a linha do cabeçalho. */
+/**
+ * Leitura das planilhas de oferta: a matriz já arrumada (`preparar-matriz.ts`),
+ * a linha do cabeçalho e as linhas montadas. Numa planilha comum, `linhas` é
+ * igual ao que `lerPlanilha` devolve. Com várias abas, vale a primeira que tem
+ * uma tabela de ofertas.
+ */
 export async function lerMatrizPlanilha(
   arquivo: File,
-  opcoes: { preservarColunaA?: boolean } = {},
+  opcoes: OpcoesLeitura = {},
 ): Promise<LeituraPlanilha> {
+  const { abas, ehCsv } = await abrirArquivo(arquivo, true);
+  let escolhida: ReturnType<typeof prepararAba> | undefined;
+  for (const aba of abas) {
+    const preparada = prepararAba(aba, arquivo);
+    escolhida ??= preparada;
+    if (abas.length === 1) break;
+    if (!temTabelaDeOfertas(preparada)) continue;
+    escolhida = preparada;
+    break;
+  }
+  if (!escolhida) return { matriz: [], indiceCabecalho: 0, linhas: [] };
+  const { matriz, cabecalhoCriado, limitesRepetidos, primeiraColuna } = escolhida;
+  const indiceCabecalho = cabecalhoCriado ?? acharLinhaDoCabecalho(matriz);
+  return {
+    matriz,
+    indiceCabecalho,
+    linhas: montarLinhas(
+      matriz,
+      indiceCabecalho,
+      ehCsv && !opcoes.preservarColunaA,
+      arquivo,
+      limitesRepetidos,
+    ),
+    primeiraColuna,
+    ...(cabecalhoCriado === undefined ? {} : { cabecalhoCriado }),
+    ...(limitesRepetidos ? { limitesRepetidos } : {}),
+  };
+}
+
+/** Matriz arrumada de uma aba e a posição da primeira coluna dela na planilha. */
+function prepararAba(aba: XLSX.WorkSheet, arquivo: File) {
+  const inicio = aba["!ref"] ? XLSX.utils.decode_range(aba["!ref"]).s : { r: 0, c: 0 };
+  const mesclas: Mescla[] = (aba["!merges"] ?? []).map(({ s, e }) => ({
+    s: { r: s.r - inicio.r, c: s.c - inicio.c },
+    e: { r: e.r - inicio.r, c: e.c - inicio.c },
+  }));
+  return {
+    ...prepararMatriz(matrizDaAba(aba, arquivo, mesclas.length > 0), mesclas),
+    primeiraColuna: inicio.c,
+  };
+}
+
+function erroDeLinhas(arquivo: File): Error {
+  return new Error(
+    `O arquivo ${arquivo.name} passa de ${LIMITE_LINHAS_PLANILHA.toLocaleString("pt-BR")} linhas. Divida a planilha antes de importar.`,
+  );
+}
+
+/** Abre o arquivo. Só a primeira aba, a não ser que `todasAsAbas` peça as outras visíveis. */
+async function abrirArquivo(
+  arquivo: File,
+  todasAsAbas = false,
+): Promise<{ abas: XLSX.WorkSheet[]; ehCsv: boolean }> {
   if (arquivo.size > LIMITE_BYTES_PLANILHA)
     throw new Error(
       `O arquivo ${arquivo.name} tem ${(arquivo.size / 1024 / 1024).toFixed(1)} MB. O limite é ${LIMITE_BYTES_PLANILHA / 1024 / 1024} MB.`,
@@ -87,41 +146,50 @@ export async function lerMatrizPlanilha(
   const buffer = await arquivo.arrayBuffer();
   const ehCsv = /\.csv$/i.test(arquivo.name);
   const textoCsv = ehCsv ? decodificarCsv(buffer) : "";
-  // Lê uma linha além do limite só para saber que ele foi passado.
-  const sheetRows = LIMITE_LINHAS_PLANILHA + LINHAS_ANTES_DOS_DADOS + 2;
-  const workbook = ehCsv
+  let workbook = ehCsv
     ? XLSX.read(textoCsv, {
         type: "string",
         raw: true,
         FS: descobrirSeparador(textoCsv),
-        sheetRows,
+        sheetRows: LINHAS_LIDAS,
       })
-    : // Só a primeira aba é usada: montar as outras gastaria memória à toa (vale para .xlsx; o
-      // leitor de .xls ignora a opção).
-      XLSX.read(buffer, { type: "array", sheetRows, sheets: 0 });
-  const nomeAba = workbook.SheetNames[0];
-  const aba = nomeAba ? workbook.Sheets[nomeAba] : undefined;
-  if (!aba) return { matriz: [], indiceCabecalho: 0, linhas: [] };
-  const erroLinhas = new Error(
-    `O arquivo ${arquivo.name} passa de ${LIMITE_LINHAS_PLANILHA.toLocaleString("pt-BR")} linhas. Divida a planilha antes de importar.`,
-  );
+    : // Só a primeira aba: montar as outras à toa gastaria memória (vale para .xlsx; o leitor de
+      // .xls ignora a opção).
+      XLSX.read(buffer, { type: "array", sheetRows: LINHAS_LIDAS, sheets: 0 });
+  if (todasAsAbas && workbook.SheetNames.length > 1)
+    workbook = XLSX.read(buffer, { type: "array", sheetRows: LINHAS_LIDAS });
+  const abas = workbook.SheetNames.slice(0, todasAsAbas ? undefined : 1)
+    .filter((_, indice) => indice === 0 || !workbook.Workbook?.Sheets?.[indice]?.Hidden)
+    .flatMap((nome) => workbook.Sheets[nome] ?? []);
+  return { abas, ehCsv };
+}
+
+function matrizDaAba(aba: XLSX.WorkSheet, arquivo: File, comLinhasVazias = false): unknown[][] {
   // "!fullref" só existe quando a leitura parou em sheetRows.
   const completo = aba["!fullref"] ? XLSX.utils.decode_range(aba["!fullref"]) : null;
-  if (completo && completo.e.r - completo.s.r + 1 > sheetRows) throw erroLinhas;
+  if (completo && completo.e.r - completo.s.r + 1 > LINHAS_LIDAS) throw erroDeLinhas(arquivo);
   const intervalo = aba["!ref"] ? XLSX.utils.decode_range(aba["!ref"]) : null;
   if (intervalo)
     intervalo.e.c = Math.min(intervalo.e.c, intervalo.s.c + LIMITE_COLUNAS_PLANILHA - 1);
 
-  const matriz = XLSX.utils.sheet_to_json<unknown[]>(aba, {
+  return XLSX.utils.sheet_to_json<unknown[]>(aba, {
     header: 1,
     defval: "",
     raw: true,
-    blankrows: false,
+    blankrows: comLinhasVazias,
     ...(intervalo ? { range: intervalo } : {}),
   });
-  if (!matriz.length) return { matriz, indiceCabecalho: 0, linhas: [] };
-  const cabecalho = acharLinhaDoCabecalho(matriz);
-  if (matriz.length - cabecalho - 1 > LIMITE_LINHAS_PLANILHA) throw erroLinhas;
+}
+
+/** Uma linha por produto, com o nome da coluna como chave. */
+function montarLinhas(
+  matriz: readonly (readonly unknown[])[],
+  cabecalho: number,
+  semColunaA: boolean,
+  arquivo: File,
+  limitesRepetidos?: LeituraParaIngestao["limitesRepetidos"],
+): LinhaPlanilha[] {
+  if (matriz.length - cabecalho - 1 > LIMITE_LINHAS_PLANILHA) throw erroDeLinhas(arquivo);
   const usados = new Set<string>();
   const colunas = (matriz[cabecalho] ?? []).map((celula, indice) => {
     let nome = String(celula ?? "").trim() || `Coluna ${indice + 1}`;
@@ -132,8 +200,8 @@ export async function lerMatrizPlanilha(
 
   const indicesAtivos = colunas
     .map((_, indice) => indice)
-    .filter((indice) => !(ehCsv && !opcoes.preservarColunaA && indice === 0));
-  const linhas = matriz
+    .filter((indice) => !(semColunaA && indice === 0));
+  return matriz
     .slice(cabecalho + 1)
     .filter((linha) => linha.some(temTexto))
     .map((linha) => {
@@ -153,9 +221,9 @@ export async function lerMatrizPlanilha(
         value: indicesAtivos.map((indice) => linha[indice] ?? ""),
         enumerable: false,
       });
+      if (limitesRepetidos?.has(linha)) avisarLimiteRepetido(registro);
       return registro;
     });
-  return { matriz, indiceCabecalho: cabecalho, linhas };
 }
 
 export interface OfertaParaExportar {

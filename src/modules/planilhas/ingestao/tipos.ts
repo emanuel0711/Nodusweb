@@ -40,6 +40,28 @@ export interface LeituraParaIngestao {
   matriz: readonly (readonly unknown[])[];
   indiceCabecalho: number;
   linhas: LinhaPlanilha[];
+  /** Posição, na planilha, da primeira coluna da matriz (3 quando os dados começam na D). */
+  primeiraColuna?: number;
+  /** Linha de cabeçalho criada na leitura, quando a tabela não tinha uma. */
+  cabecalhoCriado?: number;
+  /** Linhas da matriz que dividem uma célula mesclada de limite. */
+  limitesRepetidos?: ReadonlySet<readonly unknown[]>;
+}
+
+/**
+ * Marca, na linha entregue ao motor, que o limite foi copiado de uma célula
+ * mesclada: "Verificar leitura" pede para conferir se ele vale por item. Chave e
+ * valor não têm número nem palavra de limite de propósito, porque o motor
+ * procura limite em qualquer coluna.
+ */
+const CHAVE_AVISO = "AVISO LEITURA";
+const AVISO_MESCLADA = "mesclada";
+
+export function avisarLimiteRepetido(linha: LinhaPlanilha): void {
+  linha[CHAVE_AVISO] = AVISO_MESCLADA;
+}
+export function temLimiteRepetido(linha: LinhaPlanilha | undefined): boolean {
+  return linha?.[CHAVE_AVISO] === AVISO_MESCLADA;
 }
 
 export interface CandidatoColuna {
