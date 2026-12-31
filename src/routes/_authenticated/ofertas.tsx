@@ -5,6 +5,7 @@ import {
   Check,
   Download,
   ImageIcon,
+  Keyboard,
   Loader2,
   Pencil,
   Plus,
@@ -49,6 +50,7 @@ import {
   TAMANHO_MAXIMO_NOME,
   type Oferta,
 } from "@/modules/ofertas/processar-ofertas";
+import { contarDigitadas } from "@/modules/ofertas/ofertas-digitadas";
 import {
   correspondeFiltro,
   opcoesFiltro,
@@ -58,7 +60,7 @@ import {
 import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-leitura";
 import { LoadingState } from "@/components/LoadingState";
 import { AVISOS_PRECO_CLUBE, formatarPreco, situacaoPrecoClube } from "@/modules/ofertas/precos";
-import { resumirProdutosEncontrados } from "@/modules/ofertas/variantes-vinculadas";
+import { resumirProdutoDaOferta } from "@/modules/ofertas/variantes-vinculadas";
 import { SeloMatchDesatualizado } from "@/components/ofertas/AvisoMatchDesatualizado";
 import { DialogRevisaoOferta } from "@/components/ofertas/DialogRevisaoOferta";
 
@@ -75,6 +77,9 @@ export const Route = createFileRoute("/_authenticated/ofertas")({
 /** Só baixado quando uma planilha tem layout não reconhecido. */
 const MapeamentoColunasDialog = lazy(() => import("@/components/MapeamentoColunasDialog"));
 
+/** Só baixado ao clicar em "Digitar ofertas". */
+const DialogOfertasTexto = lazy(() => import("@/components/ofertas/DialogOfertasTexto"));
+
 function PaginaOfertas() {
   const { user } = Route.useRouteContext();
   return <OfertasDoUsuario key={user.id} usuarioId={user.id} />;
@@ -84,13 +89,16 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
   const oferta = useOfertas(usuarioId);
   const [confirmarRecuperacao, setConfirmarRecuperacao] = useState(false);
   const [filtroPendencia, setFiltroPendencia] = useState<FiltroPendencia>("todas");
+  const [digitando, setDigitando] = useState(false);
+  // Fica aqui para o texto não se perder quando o diálogo fecha sem querer.
+  const [textoDigitado, setTextoDigitado] = useState("");
   return (
     <AppShell
       ajustarAJanela
       title="Automação de ofertas"
       subtitle="Envie a planilha da semana, confira o cruzamento com o catálogo e baixe o arquivo aceito pelo Clube."
     >
-      <BarraAcao {...oferta} />
+      <BarraAcao {...oferta} digitarOfertas={() => setDigitando(true)} />
       {oferta.temEntradaLegada && !oferta.processando && (
         <Button className="mt-4" variant="outline" onClick={() => setConfirmarRecuperacao(true)}>
           Recuperar entrada da versão anterior
@@ -155,6 +163,17 @@ function OfertasDoUsuario({ usuarioId }: { usuarioId: string }) {
       ) : null}
       <DialogExportacao {...oferta} />
       <DialogRevisaoOferta {...oferta} />
+      {digitando ? (
+        <Suspense fallback={null}>
+          <DialogOfertasTexto
+            texto={textoDigitado}
+            setTexto={setTextoDigitado}
+            ofertas={oferta.ofertas}
+            adicionar={oferta.adicionarDigitadas}
+            fechar={() => setDigitando(false)}
+          />
+        </Suspense>
+      ) : null}
       {oferta.pedidoMapeamento ? (
         <Suspense fallback={null}>
           <MapeamentoColunasDialog
@@ -314,7 +333,10 @@ function BarraAcao({
   limparOfertas,
   setModalAberto,
   processar,
-}: ReturnType<typeof useOfertas>) {
+  digitarOfertas,
+}: ReturnType<typeof useOfertas> & { digitarOfertas: () => void }) {
+  const digitadas = contarDigitadas(ofertas);
+  const excluir = digitadas && !nomeArquivo ? "Excluir ofertas" : "Excluir planilha";
   return (
     <>
       <div className="offers-action-bar surface flex flex-wrap items-center gap-3 p-5">
@@ -340,21 +362,32 @@ function BarraAcao({
           )}{" "}
           Enviar planilha da semana
         </Button>
+        {/* No celular a barra é uma grade: ocupa a linha abaixo do envio. */}
+        <Button
+          variant="outline"
+          className="col-span-full"
+          disabled={processando}
+          onClick={digitarOfertas}
+        >
+          <Keyboard className="size-4" /> Digitar ofertas
+        </Button>
         <Button
           variant="outline"
           disabled={!ofertas.length}
           className="offers-action-delete ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
           onClick={async () => {
             const confirmou = await confirmar({
-              titulo: "Excluir a planilha carregada?",
-              descricao: "Todas as ofertas desta planilha saem da tela e do rascunho salvo.",
-              confirmar: "Excluir planilha",
+              titulo: nomeArquivo ? "Excluir a planilha carregada?" : "Excluir todas as ofertas?",
+              descricao: digitadas
+                ? "Todas as ofertas, inclusive as digitadas, saem da tela e do rascunho salvo."
+                : "Todas as ofertas desta planilha saem da tela e do rascunho salvo.",
+              confirmar: excluir,
               destrutiva: true,
             });
             if (confirmou) limparOfertas();
           }}
         >
-          <Trash2 className="size-4" /> Excluir planilha
+          <Trash2 className="size-4" /> {excluir}
         </Button>
         <Button
           variant="outline"
@@ -367,8 +400,15 @@ function BarraAcao({
       </div>
       {ofertas.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-          <span className="rounded-full bg-secondary px-3 py-1 font-medium">{nomeArquivo}</span>
+          {nomeArquivo ? (
+            <span className="rounded-full bg-secondary px-3 py-1 font-medium">{nomeArquivo}</span>
+          ) : null}
           <span className="rounded-full bg-secondary px-3 py-1">{ofertas.length} itens</span>
+          {digitadas ? (
+            <span className="rounded-full bg-secondary px-3 py-1">
+              {digitadas === 1 ? "1 digitada" : `${digitadas} digitadas`}
+            </span>
+          ) : null}
           {precisamRevisao ? (
             <span className="flex items-center gap-2 rounded-full bg-warn px-3 py-1 font-medium text-warn-foreground">
               <AlertTriangle className="size-3.5" /> {precisamRevisao} precisam de revisão
@@ -841,7 +881,8 @@ function CodigoInput({
 function EmptyState() {
   return (
     <div className="surface mt-4 p-10 text-center text-sm text-muted-foreground">
-      Envie a planilha da semana para começar. O sistema fará o cruzamento com o catálogo salvo.
+      Envie a planilha da semana ou digite as ofertas para começar. O sistema fará o cruzamento com
+      o catálogo salvo.
     </div>
   );
 }
@@ -1116,11 +1157,4 @@ function FormNovoCarrossel({
       </div>
     </div>
   );
-}
-
-function resumirProdutoDaOferta(oferta: ReturnType<typeof useOfertas>["ofertas"][number]): string {
-  const nomes = oferta.codigos
-    .map((codigo) => oferta.nomesPorCodigo?.[codigo])
-    .filter((nome): nome is string => Boolean(nome));
-  return nomes.length ? resumirProdutosEncontrados(nomes) : oferta.encontrado || "Não encontrado";
 }

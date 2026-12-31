@@ -59,6 +59,16 @@ export function resumirProdutosEncontrados(nomes: string[]): string {
   return [...new Set(variedades)].join(" / ");
 }
 
+/** O que a oferta encontrou no catálogo, em uma linha. */
+export function resumirProdutoDaOferta(
+  oferta: Pick<Oferta, "codigos" | "nomesPorCodigo" | "encontrado">,
+): string {
+  const nomes = oferta.codigos
+    .map((codigo) => oferta.nomesPorCodigo?.[codigo])
+    .filter((nome): nome is string => Boolean(nome));
+  return nomes.length ? resumirProdutosEncontrados(nomes) : oferta.encontrado || "Não encontrado";
+}
+
 /**
  * Produtos vinculados à oferta, um por descrição, na ordem dos códigos.
  * Códigos sem descrição conhecida no catálogo ficam de fora.

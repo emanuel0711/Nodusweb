@@ -121,6 +121,13 @@ const OPCOES: ReadonlyArray<Omit<OpcaoFiltro, "total">> = [
   { valor: "match_desatualizado", rotulo: "Match desatualizado" },
 ];
 
+/** Nomes das pendências da oferta, iguais aos dos botões de filtro. */
+export function rotulosPendencia(motivos: MotivosPendencia): string[] {
+  return OPCOES.filter(({ valor }) => valor !== "todas" && motivos[valor]).map(
+    ({ rotulo }) => rotulo,
+  );
+}
+
 /** Filtros que só aparecem quando têm item (ou estão em uso). */
 const SO_COM_ITENS: ReadonlySet<FiltroPendencia> = new Set([
   "custo_acima",

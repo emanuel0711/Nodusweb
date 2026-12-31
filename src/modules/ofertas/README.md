@@ -15,6 +15,18 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 
 “Sabores” só expande uma família compatível e exige gramatura. Ambiguidades não escolhem o primeiro candidato. Produtos equivalentes retornam todos os códigos únicos. As variantes tradicional/zero e branco/parboilizado permanecem distintas.
 
+## Ofertas digitadas
+
+**Digitar ofertas** lê texto livre, uma oferta por linha (ou separadas por `;`), com `ingestao/interpretar-texto.ts`, e mostra a prévia de `previa-texto.ts`: mesmo cruzamento e mesmos avisos da planilha. Só regras fixas, sem IA.
+
+- Nada entra na lista antes de **Adicionar**. É aí que entram as memórias de códigos, imagem, custo e revisão; a prévia mostra o cruzamento sem elas.
+- As digitadas vão para o fim da lista atual. Uma igual a outra já existente só recebe aviso.
+- Linha não lida ou sem preço normal não entra (a exportação gravaria "Preço 0") e continua no campo para correção.
+- Um preço só é o normal, e a falta do Clube bloqueia a exportação. Dois preços sem rótulo: o menor é o Clube, com aviso para conferir.
+- `origemId` começa com `texto-` (`ofertas-digitadas.ts`), nunca `linha-N`: **Manter agrupado** numa digitada não mexe nas da planilha.
+- Enviar uma planilha substitui a lista inteira, por isso pergunta antes quando há digitadas.
+- Não contam em `offer_runs`, que registra arquivos.
+
 ## Nome editado e match
 
 Editar o nome muda só o `nomeManual`. Enquanto os códigos forem de outro nome, a oferta mostra **Match desatualizado** (linha, modal e filtro, sem bloquear a exportação). O aviso sai de três formas:
