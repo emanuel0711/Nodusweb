@@ -17,6 +17,8 @@ import {
   garantirIds,
   processarLinhasOfertas,
 } from "../src/modules/ofertas/processar-ofertas.ts";
+import { contarDigitadas } from "../src/modules/ofertas/ofertas-digitadas.ts";
+import { rotulosPendencia } from "../src/modules/ofertas/pendencias.ts";
 import { aplicarRegras } from "../src/modules/ofertas/regras-oferta.ts";
 
 const EXEMPLO = "arroz blue ville 5kg parbo 18,99 clube 17,99 lim 6 cpf";
@@ -281,6 +283,12 @@ test("prévia: bloqueia sem preço normal; sem Clube entra e fica pendente", asy
   assert.equal(semNormal!.bloqueio, BLOQUEIO_SEM_PRECO_NORMAL);
   assert.equal(semClube!.bloqueio, null);
   assert.equal(semClube!.ofertas[0]!.pendencias.sem_preco_clube, true);
+  assert.deepEqual(rotulosPendencia(semClube!.ofertas[0]!.pendencias), [
+    "Sem imagem",
+    "Sem código",
+    "Com dúvida",
+    "Sem preço clube",
+  ]);
   assert.match(naoLida!.bloqueio!, /Promoção por quantidade/);
   assert.deepEqual(naoLida!.ofertas, []);
   assert.equal(invertido!.ofertas[0]!.clubeSemDesconto, "maior");
@@ -317,7 +325,12 @@ test("prévia: origem própria; Manter agrupado na digitada não apaga a da plan
   const origens = [planilha, primeira, segunda].map((lote) => new Set(lote.map((o) => o.origemId)));
   assert.equal(new Set(origens.flatMap((origem) => [...origem])).size, 3);
   const juntas = [...planilha, ...primeira];
+  // Só as digitadas fazem o envio de uma planilha perguntar antes.
+  assert.equal(contarDigitadas(planilha), 0);
+  assert.equal(contarDigitadas(juntas), primeira.length);
   const { ofertas } = alterarAgrupamentoOfertas(juntas, primeira[0]!, "grouped", catalogo);
   assert.equal(ofertas[0], planilha[0]);
   assert.equal(ofertas.length, 2);
+  // Agrupar de novo não tira a marca de digitada.
+  assert.equal(contarDigitadas(ofertas), 1);
 });

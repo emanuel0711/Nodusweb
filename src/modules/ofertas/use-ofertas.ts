@@ -52,6 +52,7 @@ import {
 
 import type { ModoAgrupamento } from "./agrupamento-oferta";
 import type { FardoManual } from "./fardos";
+import { contarDigitadas } from "./ofertas-digitadas";
 import { NOTA_MINIMA, precisaRevisao } from "./pendencias";
 import {
   precisaVerificarLeitura,
@@ -202,6 +203,17 @@ function manterMemoriasLocais(escopo: EscopoOfertas, ofertas: readonly Oferta[])
   if (Object.keys(depois.custos).length !== Object.keys(antes.custos).length)
     gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(depois.custos));
   gravarLocal(escopo.local, MEMORY_USAGE_KEY, JSON.stringify(depois.uso));
+}
+
+/** Marca o uso das memórias pelas ofertas que acabaram de entrar na tela. */
+function registrarUsoDasMemorias(escopo: EscopoOfertas, ofertas: readonly Oferta[]) {
+  manterMemoriasLocais(escopo, ofertas);
+  void manterMemoriasDaConta(
+    escopo,
+    chavesEmUso(ofertas),
+    DIAS_RETENCAO_MEMORIA,
+    LIMITE_CHAVES_MEMORIA,
+  ).catch(() => undefined);
 }
 
 /**
@@ -577,6 +589,16 @@ export function separarCodigos(valor: unknown, ean = false): string[] {
       .filter(Boolean)
       .join(";"),
   ]);
+}
+
+/** Escolhas lembradas (códigos, imagem, custo e revisão) nas ofertas recém-cruzadas. */
+function aplicarMemorias(escopo: EscopoOfertas, ofertas: Oferta[], catalogo: Produto[]): Oferta[] {
+  return garantirIds(
+    aplicarMemoriaRevisoes(
+      escopo,
+      aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, ofertas, catalogo)),
+    ),
+  );
 }
 
 const CAMPOS_AGRUPAMENTO = [
@@ -997,12 +1019,7 @@ export function useOfertas(usuarioId: string) {
       if (!atual) return atuais;
       const resultado = reagruparOfertas(atuais, atual, modo, catalogo);
       if (!resultado.novas.length) return resultado.ofertas;
-      const preparadas = garantirIds(
-        aplicarMemoriaRevisoes(
-          escopo,
-          aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, resultado.novas, catalogo)),
-        ),
-      );
+      const preparadas = aplicarMemorias(escopo, resultado.novas, catalogo);
       const trocar = new Map(resultado.novas.map((nova, i) => [nova, preparadas[i]!]));
       return resultado.ofertas.map((oferta) => trocar.get(oferta) ?? oferta);
     });
@@ -1266,11 +1283,64 @@ export function useOfertas(usuarioId: string) {
     };
   }
 
+  /** A planilha substitui a lista inteira: as digitadas não existem em nenhum arquivo. */
+  async function confirmarTrocaDasDigitadas(): Promise<boolean> {
+    const digitadas = contarDigitadas(ofertasAtuais.current);
+    if (!digitadas) return true;
+    return confirmar({
+      titulo: "Substituir as ofertas digitadas?",
+      descricao:
+        digitadas === 1
+          ? "A planilha substitui a lista toda, e a oferta digitada nesta tela será perdida."
+          : `A planilha substitui a lista toda, e as ${digitadas} ofertas digitadas nesta tela serão perdidas.`,
+      confirmar: "Substituir pela planilha",
+      destrutiva: true,
+    });
+  }
+
+  /**
+   * Põe no fim da lista as ofertas digitadas que a pessoa confirmou na prévia.
+   * Não entra no histórico (`offer_runs`), que registra arquivos. Devolve
+   * `false`, sem mudar nada, quando não foi possível adicionar.
+   */
+  async function adicionarDigitadas(digitadas: Oferta[]): Promise<boolean> {
+    if (processamentoEmCurso.current) {
+      toast.error("Espere a planilha terminar de processar para adicionar as ofertas.");
+      return false;
+    }
+    processamentoEmCurso.current = true;
+    try {
+      const { signal } = await iniciar();
+      const [catalogo] = await Promise.all([
+        carregarTodosProdutos(),
+        sincronizarMemoriaDoServidor(escopo),
+      ]);
+      signal.throwIfAborted();
+      if (!montado.current) return false;
+      const novas = aplicarMemorias(escopo, digitadas, catalogo);
+      setOfertas((atuais) => [...atuais, ...novas]);
+      registrarUsoDasMemorias(escopo, [...ofertasAtuais.current, ...novas]);
+      toast.success(
+        novas.length === 1 ? "1 oferta adicionada." : `${novas.length} ofertas adicionadas.`,
+      );
+      return true;
+    } catch (erro) {
+      if (montado.current)
+        toast.error(
+          erro instanceof Error ? erro.message : "Não foi possível adicionar as ofertas.",
+        );
+      return false;
+    } finally {
+      processamentoEmCurso.current = false;
+    }
+  }
+
   async function processar(arquivo: File, opcoes: { revisarMapeamento?: MapeamentoColunas } = {}) {
     if (processamentoEmCurso.current) return;
     processamentoEmCurso.current = true;
-    setProcessando(true);
     try {
+      if (!(await confirmarTrocaDasDigitadas()) || !montado.current) return;
+      setProcessando(true);
       const { cliente, signal, usuarioId } = await iniciar();
       const [leitura, catalogo] = await Promise.all([
         import("@/modules/planilhas/planilha").then(({ lerMatrizPlanilha }) => {
@@ -1294,22 +1364,11 @@ export function useOfertas(usuarioId: string) {
       if (!montado.current) return;
       if (!cruzadas.length)
         throw new Error("Não encontrei uma coluna com o nome do produto na planilha.");
-      const finais = garantirIds(
-        aplicarMemoriaRevisoes(
-          escopo,
-          aplicarMemoriaImagens(escopo, aplicarMemoria(escopo, cruzadas, catalogo)),
-        ),
-      );
+      const finais = aplicarMemorias(escopo, cruzadas, catalogo);
 
       setOfertas(finais);
       setNomeArquivo(arquivo.name);
-      manterMemoriasLocais(escopo, finais);
-      void manterMemoriasDaConta(
-        escopo,
-        chavesEmUso(finais),
-        DIAS_RETENCAO_MEMORIA,
-        LIMITE_CHAVES_MEMORIA,
-      ).catch(() => undefined);
+      registrarUsoDasMemorias(escopo, finais);
       const correspondidas = finais.filter(
         (item) => item.nota >= notaMinima && item.codigos.length > 0,
       ).length;
@@ -1411,7 +1470,7 @@ export function useOfertas(usuarioId: string) {
     setOfertas([]);
     setNomeArquivo("");
     setResumoLeitura(null);
-    toast.success("Planilha removida");
+    toast.success(nomeArquivo ? "Planilha removida" : "Ofertas removidas");
   }
 
   async function exportar() {
@@ -1519,6 +1578,7 @@ export function useOfertas(usuarioId: string) {
     limparOfertas,
     setModalAberto: alterarModalAberto,
     processar,
+    adicionarDigitadas,
     pedidoMapeamento,
     responderMapeamento,
     modalAberto,

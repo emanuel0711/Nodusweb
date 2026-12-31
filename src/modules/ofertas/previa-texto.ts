@@ -10,6 +10,7 @@ import {
   type OfertaInterpretada,
 } from "@/modules/planilhas/ingestao/interpretar-texto";
 import { chaveBaseOferta } from "./codigos-oferta";
+import { origemDigitada } from "./ofertas-digitadas";
 import { motivosPendencia, NOTA_MINIMA, type MotivosPendencia } from "./pendencias";
 import { situacaoPrecoClube, type SituacaoPrecoClube } from "./precos";
 import { garantirIds, processarLinhasOfertasEmLotes, type Oferta } from "./processar-ofertas";
@@ -60,7 +61,7 @@ export async function montarPreviaDoTexto(
       ? await processarLinhasOfertasEmLotes([interpretada.linha], catalogo, signal)
       : [];
     const ofertas = garantirIds(
-      cruzadas.map((oferta) => ({ ...oferta, origemId: `texto-${lote}-${indice}` })),
+      cruzadas.map((oferta) => ({ ...oferta, origemId: origemDigitada(lote, indice) })),
     ).map((oferta) => ({
       oferta,
       pendencias: motivosPendencia(oferta, NOTA_MINIMA),
