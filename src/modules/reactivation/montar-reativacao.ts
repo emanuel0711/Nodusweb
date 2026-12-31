@@ -8,6 +8,7 @@
 import { normalizarCodigos, type PalavraColada } from "@/modules/ofertas/codigos-oferta";
 import { NOTA_MINIMA, motivosPendencia } from "@/modules/ofertas/pendencias";
 import { conferirCusto, custoAcimaDoClube } from "@/modules/ofertas/processar-ofertas";
+import { nomeDoCruzamento } from "@/modules/ofertas/reprocessar-match";
 import { cruzarItemComCampanhas, descreverPalavrasColadas } from "./cruzar-campanhas";
 import { resolverPrecoReativacao } from "./resolver-preco";
 import {
@@ -154,7 +155,7 @@ export function montarLinhaReativacao(
   registros: readonly RegistroCampanha[],
   decisoes: DecisoesReativacao,
 ): LinhaReativacao {
-  const cruzamento = cruzarItemComCampanhas(item.nome, registros);
+  const cruzamento = cruzarItemComCampanhas(nomeDoCruzamento(item), registros);
   const base: BaseLinha = {
     item,
     repetidos: cruzamento.tipo === "encontrado" ? cruzamento.repetidos : [],

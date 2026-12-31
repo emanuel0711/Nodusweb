@@ -59,6 +59,7 @@ import { motivosLeitura, textoResumoLeitura } from "@/modules/ofertas/verificar-
 import { LoadingState } from "@/components/LoadingState";
 import { AVISOS_PRECO_CLUBE, formatarPreco, situacaoPrecoClube } from "@/modules/ofertas/precos";
 import { resumirProdutosEncontrados } from "@/modules/ofertas/variantes-vinculadas";
+import { SeloMatchDesatualizado } from "@/components/ofertas/AvisoMatchDesatualizado";
 import { DialogRevisaoOferta } from "@/components/ofertas/DialogRevisaoOferta";
 
 export const Route = createFileRoute("/_authenticated/ofertas")({
@@ -484,6 +485,7 @@ function TabelaOfertas({
   alterarAgrupamento,
   alterarFardo,
   renomear,
+  reprocessar,
   remover,
   setModalVisualizacao,
   setSelecaoExpandida,
@@ -602,6 +604,7 @@ function TabelaOfertas({
                   </TableCell>
                   <TableCell className="ofertas-col--nome break-words font-medium">
                     <NomeEditavel item={item} renomear={renomear} />
+                    <SeloMatchDesatualizado oferta={item} reprocessar={reprocessar} />
                     <AvisoLeitura item={item} />
                     <ControleAgrupamento item={item} alterarAgrupamento={alterarAgrupamento} />
                     <ControleFardo item={item} alterarFardo={alterarFardo} />

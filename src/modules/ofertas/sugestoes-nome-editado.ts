@@ -6,10 +6,12 @@
  * a achar o produto certo (ex.: planilha "TALHARIM", nome editado "ESPAGUETE"),
  * rodamos o mesmo cruzamento (`cruzarOferta`, sem regra nova) com o nome
  * editado e devolvemos o que ele acharia. Nada é marcado sozinho: o usuário
- * escolhe no modal, como em qualquer código compatível.
+ * escolhe no modal, como em qualquer código compatível, ou reprocessa o match
+ * (`reprocessar-match.ts`).
  */
 import type { Produto } from "@/modules/catalogo/catalogo";
 import { cruzarOferta, type Oferta } from "./processar-ofertas";
+import { linhaComNome } from "./reprocessar-match";
 
 export interface SugestaoDoNomeEditado {
   codigo: string;
@@ -19,25 +21,13 @@ export interface SugestaoDoNomeEditado {
   escolhidoPeloCruzamento: boolean;
 }
 
-/** Linha da planilha da oferta; ofertas antigas sem a linha usam os campos lidos. */
-function linhaDaOferta(oferta: Oferta) {
-  return (
-    oferta.linhaOrigem ?? {
-      PRODUTO: oferta.nome,
-      OFERTA: oferta.preco,
-      CLUBE: oferta.precoClube,
-      LIMITE: oferta.limiteBruto,
-    }
-  );
-}
-
 export function sugerirPeloNomeEditado(
   oferta: Oferta,
   catalogo: Produto[],
 ): SugestaoDoNomeEditado[] {
   if (!oferta.nomeManual) return [];
   const cruzada = cruzarOferta(
-    linhaDaOferta(oferta),
+    linhaComNome(oferta, oferta.nomeManual),
     catalogo,
     oferta.nomeManual,
     [],

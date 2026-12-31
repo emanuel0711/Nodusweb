@@ -6,6 +6,7 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 - `processar-ofertas.ts`: fluxo puro de cruzamento, separação de variantes e agrupamento, compartilhado com os testes.
 - `agrupamento-oferta.ts`: classifica cada linha como única, agrupada, separada ou em revisão e define o controle manual (Automático / Manter agrupado / Separar produtos).
 - `fardos.ts`: fardos de bebida. Separa o fardo fechado (cadastrado como 1 und) da unidade avulsa e sinaliza leituras incertas.
+- `reprocessar-match.ts`: refaz o cruzamento de uma oferta pelo nome editado, sem reenviar a planilha.
 - `regras-oferta.ts`: unidade de venda, limite e fardos.
 - `use-ofertas.ts`: estado de revisão, rascunho, carregamento do catálogo e exportação.
 - `carrosseis.ts` / `use-carrosseis.ts`: carrosséis do Clube. Os fixos ficam no código; os criados no modal ("+" ao lado de Carrossel) vão para a tabela `club_carousels` (migração `20261209200000_club_carousels.sql`). Sem a tabela, o novo fica no navegador e é enviado quando ela existir.
@@ -13,6 +14,16 @@ Regras determinísticas para transformar uma oferta em dados do Clube.
 - Datas do modal do Clube: `src/shared/data-hora.ts` e `src/components/CampoDataHora.tsx`. Valor interno `AAAA-MM-DDTHH:mm` (hora de parede); tela e planilha em `DD/MM/AAAA` e 24 h, convertidos só com texto, sem `new Date()`, para o fuso do computador não mover a hora.
 
 “Sabores” só expande uma família compatível e exige gramatura. Ambiguidades não escolhem o primeiro candidato. Produtos equivalentes retornam todos os códigos únicos. As variantes tradicional/zero e branco/parboilizado permanecem distintas.
+
+## Nome editado e match
+
+Editar o nome muda só o `nomeManual`. Enquanto os códigos forem de outro nome, a oferta mostra **Match desatualizado** (linha, modal e filtro, sem bloquear a exportação). O aviso sai de três formas:
+
+- **Reprocessar match**: cruza de novo pelo nome mostrado, com as mesmas regras da importação. Pergunta antes de trocar códigos escolhidos ou confirmados à mão, e o aviso final permite desfazer. Códigos confirmados que mudam voltam para revisão. Um nome que cita vários produtos é recusado, a não ser em **Manter agrupado**.
+- **Manter códigos**: o nome mudou só na apresentação.
+- Marcar, digitar ou confirmar códigos depois de editar o nome.
+
+`nome`, `nomeOriginal`, `linhaOrigem` e `origemId` nunca mudam. `nomeCruzado` guarda o nome usado no último reprocessamento e alimenta os recálculos e as memórias de códigos, imagem e revisão; `nomeDosCodigos` guarda para qual nome os códigos atuais valem. Mudar o agrupamento volta à linha original da planilha.
 
 ## Agrupamento e separação
 

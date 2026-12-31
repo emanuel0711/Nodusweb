@@ -65,7 +65,6 @@ import type { LeituraPlanilha } from "@/modules/planilhas/planilha";
 import type { MapeamentoColunas } from "@/modules/planilhas/ingestao";
 import {
   processarLinhasOfertasEmLotes,
-  alterarAgrupamentoOfertas,
   aplicarFardoManual,
   cruzarLinhaComAgrupamento,
   cruzarOferta,
@@ -89,6 +88,15 @@ import {
   MOTIVO_SEPARACAO_POR_VARIANTE,
   type Oferta,
 } from "./processar-ofertas";
+import {
+  chaveMemoriaOferta,
+  mesmaSelecao,
+  reagruparOfertas,
+  recalcularPeloNomeCruzado,
+  reprocessarMatch,
+  temSelecaoManual,
+} from "./reprocessar-match";
+import { confirmar } from "@/components/confirmar";
 
 const STORAGE_KEY = "nodus:rascunho-ofertas";
 const MEMORY_KEY = "nodus:memoria-eans";
@@ -147,7 +155,7 @@ function lerMemoriaCustos(escopo: EscopoOfertas): MemoriaCustos {
 function aplicarMemoriaRevisoes(escopo: EscopoOfertas, ofertas: Oferta[]): Oferta[] {
   const memoria = lerMemoriaRevisoes(escopo);
   return aplicarConferenciasDeCusto(lerMemoriaCustos(escopo), ofertas).map((oferta) =>
-    memoria.has(chaveBaseOferta(oferta.nome)) && !oferta.motivoRevisao
+    memoria.has(chaveMemoriaOferta(oferta)) && !oferta.motivoRevisao
       ? { ...oferta, revisadoManualmente: true }
       : oferta,
   );
@@ -167,6 +175,13 @@ function lerUsoMemoria(escopo: EscopoOfertas): UsoMemoria {
   }
 }
 
+/** Chaves das ofertas da tela: o custo usa o nome da planilha; as demais, o do cruzamento. */
+function chavesEmUso(ofertas: readonly Oferta[]): string[] {
+  return ofertas.flatMap((oferta) => [
+    ...new Set([chaveBaseOferta(oferta.nome), chaveMemoriaOferta(oferta)]),
+  ]);
+}
+
 /**
  * Registra o uso das memórias de imagem, revisão e custo pelas ofertas da
  * tela e remove o que não aparece há mais de 150 dias (ou passa do teto). A
@@ -179,11 +194,7 @@ function manterMemoriasLocais(escopo: EscopoOfertas, ofertas: readonly Oferta[])
     custos: lerMemoriaCustos(escopo),
     uso: lerUsoMemoria(escopo),
   };
-  const depois = podarMemorias(
-    antes,
-    ofertas.map((oferta) => chaveBaseOferta(oferta.nome)),
-    Date.now(),
-  );
+  const depois = podarMemorias(antes, chavesEmUso(ofertas), Date.now());
   if (Object.keys(depois.imagens).length !== Object.keys(antes.imagens).length)
     gravarLocal(escopo.local, MEMORY_IMAGES_KEY, JSON.stringify(depois.imagens));
   if (depois.revisoes.length !== antes.revisoes.length)
@@ -223,7 +234,7 @@ async function sincronizarMemoriasComConta(escopo: EscopoOfertas, ofertas: reado
   gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(memorias.custos));
   await manterMemoriasDaConta(
     escopo,
-    ofertas.map((oferta) => chaveBaseOferta(oferta.nome)),
+    chavesEmUso(ofertas),
     DIAS_RETENCAO_MEMORIA,
     LIMITE_CHAVES_MEMORIA,
   );
@@ -261,7 +272,7 @@ function lerMemoriaImagens(escopo: EscopoOfertas): MemoriaImagens {
 function aplicarMemoriaImagens(escopo: EscopoOfertas, ofertas: Oferta[]): Oferta[] {
   const memoria = lerMemoriaImagens(escopo);
   return ofertas.map((oferta) => {
-    const imagem = memoria[chaveBaseOferta(oferta.nome)];
+    const imagem = memoria[chaveMemoriaOferta(oferta)];
     return imagem
       ? {
           ...oferta,
@@ -330,7 +341,7 @@ function aplicarMemoria(escopo: EscopoOfertas, ofertas: Oferta[], catalogo: Prod
   };
 
   return ofertas.map((oferta) => {
-    const lembranca = memoria[chaveBaseOferta(oferta.nome)];
+    const lembranca = memoria[chaveMemoriaOferta(oferta)];
     if (!lembranca) return oferta;
     const { permitidos, produtosPorCodigo } = obterIndice(oferta.porQuilo);
     const codigos = lembranca.codigos.filter((codigo) => permitidos.has(codigo));
@@ -577,6 +588,10 @@ const CAMPOS_AGRUPAMENTO = [
 ] as const satisfies ReadonlyArray<keyof Oferta>;
 
 function atualizarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: Produto[]): Oferta {
+  return recalcularPeloNomeCruzado(oferta, (alvo) => cruzarComCatalogo(escopo, alvo, catalogo));
+}
+
+function cruzarComCatalogo(escopo: EscopoOfertas, oferta: Oferta, catalogo: Produto[]): Oferta {
   if (oferta.modoAgrupamento === "grouped" && oferta.origemId && oferta.nomeOriginal) {
     const [unida] = cruzarLinhaComAgrupamento(
       oferta.linhaOrigem ?? {
@@ -643,6 +658,7 @@ export function useOfertas(usuarioId: string) {
   const { iniciar } = useOperacoesConta();
   const { carrosseis, carrosseisSomenteLocal, adicionarCarrossel } = useCarrosseis(escopo);
   const processamentoEmCurso = useRef(false);
+  const reprocessamentoEmCurso = useRef(false);
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -842,7 +858,7 @@ export function useOfertas(usuarioId: string) {
   function lembrarCodigos(oferta: Oferta, codigos: string[]) {
     const memoria = lerMemoria(escopo);
     const candidatos = Object.keys(oferta.decisoesPorCodigo ?? oferta.nomesPorCodigo ?? {});
-    const chave = chaveBaseOferta(oferta.nome);
+    const chave = chaveMemoriaOferta(oferta);
     const atualizadoEm = memoria[chave]?.atualizadoEm ?? "";
     memoria[chave] = {
       codigos,
@@ -887,6 +903,16 @@ export function useOfertas(usuarioId: string) {
     );
   }
 
+  /** Guarda (ou apaga) a marcação "revisado" da oferta, no navegador e na conta. */
+  function lembrarRevisao(chave: string, revisada: boolean) {
+    const revisoes = lerMemoriaRevisoes(escopo);
+    if (revisada) revisoes.add(chave);
+    else revisoes.delete(chave);
+    gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
+    enfileirarMemoria(escopo, "revisao", chave, revisada ? true : null);
+    agendarEnvioMemorias();
+  }
+
   /**
    * Edita a oferta `alvo`, achada pelo id na lista do momento (não pela
    * posição): um recálculo em segundo plano ou uma mudança de agrupamento
@@ -911,7 +937,7 @@ export function useOfertas(usuarioId: string) {
       String(mudanca.imagem ?? "").trim() !== atual.imagem.trim()
     ) {
       const imagens = lerMemoriaImagens(escopo);
-      const chave = chaveBaseOferta(atual.nome);
+      const chave = chaveMemoriaOferta(atual);
       const imagem = String(mudanca.imagem ?? "").trim();
       if (imagem) imagens[chave] = imagem;
       else delete imagens[chave];
@@ -920,13 +946,7 @@ export function useOfertas(usuarioId: string) {
       agendarEnvioMemorias();
     }
     if (atual && Object.hasOwn(mudanca, "revisadoManualmente")) {
-      const revisoes = lerMemoriaRevisoes(escopo);
-      const chave = chaveBaseOferta(atual.nome);
-      if (mudanca.revisadoManualmente) revisoes.add(chave);
-      else revisoes.delete(chave);
-      gravarLocal(escopo.local, MEMORY_REVIEWS_KEY, JSON.stringify([...revisoes]));
-      enfileirarMemoria(escopo, "revisao", chave, mudanca.revisadoManualmente ? true : null);
-      agendarEnvioMemorias();
+      lembrarRevisao(chaveMemoriaOferta(atual), Boolean(mudanca.revisadoManualmente));
     }
     setOfertas((atuais) => {
       const linha = acharOferta(atuais, atual ?? alvo);
@@ -943,7 +963,10 @@ export function useOfertas(usuarioId: string) {
         const alterada = {
           ...oferta,
           ...mudanca,
-          ...(Object.hasOwn(mudanca, "codigos") ? { codigosEditados: true } : {}),
+          // Códigos escolhidos ou confirmados agora valem para o nome mostrado.
+          ...(Object.hasOwn(mudanca, "codigos")
+            ? { codigosEditados: true, nomeDosCodigos: nomeExibido(oferta) }
+            : {}),
         };
         return alterada;
       });
@@ -959,7 +982,7 @@ export function useOfertas(usuarioId: string) {
       return;
     }
     if (!montado.current) return;
-    const { erro, novas } = alterarAgrupamentoOfertas(ofertas, alvo, modo, catalogo);
+    const { erro, novas } = reagruparOfertas(ofertas, alvo, modo, catalogo);
     if (erro) {
       toast.error(erro);
       return;
@@ -972,7 +995,7 @@ export function useOfertas(usuarioId: string) {
     setOfertas((atuais) => {
       const atual = acharOferta(atuais, alvo);
       if (!atual) return atuais;
-      const resultado = alterarAgrupamentoOfertas(atuais, atual, modo, catalogo);
+      const resultado = reagruparOfertas(atuais, atual, modo, catalogo);
       if (!resultado.novas.length) return resultado.ofertas;
       const preparadas = garantirIds(
         aplicarMemoriaRevisoes(
@@ -1008,6 +1031,122 @@ export function useOfertas(usuarioId: string) {
   }
 
   /**
+   * "Reprocessar match": cruza a oferta de novo pelo nome mostrado, sem reenviar
+   * a planilha. Códigos escolhidos ou confirmados à mão só são trocados depois
+   * da confirmação, e a troca pode ser desfeita.
+   */
+  async function reprocessar(alvo: Oferta) {
+    if (reprocessamentoEmCurso.current) return;
+    reprocessamentoEmCurso.current = true;
+    try {
+      let catalogo: Produto[];
+      try {
+        catalogo = await carregarTodosProdutos();
+      } catch {
+        toast.error("Não foi possível carregar o catálogo para reprocessar o match.");
+        return;
+      }
+      const cruzarDeNovo = (oferta: Oferta) =>
+        reprocessarMatch(
+          oferta,
+          catalogo,
+          (nova) => aplicarMemoria(escopo, [nova], catalogo)[0] ?? nova,
+        );
+      const antes = acharOferta(ofertasAtuais.current, alvo);
+      if (!montado.current || !antes) return;
+      const previsto = cruzarDeNovo(antes);
+      if (previsto.erro !== undefined) {
+        toast.error(previsto.erro);
+        return;
+      }
+      if (previsto.codigosMudaram && temSelecaoManual(antes)) {
+        const confirmou = await confirmar({
+          titulo: "Trocar os códigos escolhidos à mão?",
+          descricao: `O match de "${nomeExibido(antes)}" encontrou códigos diferentes dos que você escolheu ou confirmou.`,
+          itens: [
+            `Atuais: ${antes.codigos.join("; ")}`,
+            `Novos: ${previsto.oferta.codigos.join("; ") || "nenhum código encontrado"}`,
+          ],
+          confirmar: "Trocar códigos",
+          destrutiva: true,
+        });
+        if (!confirmou || !montado.current) return;
+      }
+      // Durante a pergunta, um recálculo em segundo plano pode ter trocado o objeto.
+      const atual = acharOferta(ofertasAtuais.current, antes);
+      if (!atual) return;
+      const resultado = atual === antes ? previsto : cruzarDeNovo(atual);
+      if (
+        resultado.erro !== undefined ||
+        !mesmaSelecao(atual.codigos, antes.codigos) ||
+        !mesmaSelecao(resultado.oferta.codigos, previsto.oferta.codigos)
+      ) {
+        toast.error("A oferta mudou enquanto o match era refeito. Tente de novo.");
+        return;
+      }
+      concluirReprocessamento(atual, resultado.oferta, resultado.codigosMudaram);
+    } finally {
+      reprocessamentoEmCurso.current = false;
+    }
+  }
+
+  /** Troca `antes` por `depois` na lista e no modal e oferece "Desfazer". */
+  function concluirReprocessamento(antes: Oferta, depois: Oferta, codigosMudaram: boolean) {
+    const trocar = (de: Oferta, para: Oferta) => {
+      setOfertas((atuais) => {
+        const linha = acharOferta(atuais, de);
+        return linha ? atuais.map((oferta) => (oferta === linha ? para : oferta)) : atuais;
+      });
+      setModalVisualizacao((aberta) => (aberta && acharOferta([de], aberta) ? para : aberta));
+    };
+    // Só apaga a revisão lembrada se ela voltaria sozinha na oferta nova.
+    const chave = chaveMemoriaOferta(antes);
+    const perdeuRevisao =
+      Boolean(antes.revisadoManualmente) &&
+      !depois.revisadoManualmente &&
+      chave === chaveMemoriaOferta(depois);
+    if (perdeuRevisao) lembrarRevisao(chave, false);
+    trocar(antes, depois);
+
+    const desfazer = () => {
+      const atual = acharOferta(ofertasAtuais.current, depois);
+      if (
+        !atual ||
+        nomeExibido(atual) !== nomeExibido(depois) ||
+        !mesmaSelecao(atual.codigos, depois.codigos)
+      ) {
+        toast.info("A oferta mudou depois do reprocessamento e não foi desfeita.");
+        return;
+      }
+      if (perdeuRevisao) lembrarRevisao(chave, true);
+      trocar(atual, antes);
+    };
+    const opcoes = {
+      description: nomeExibido(depois),
+      duration: 8_000,
+      action: { label: "Desfazer", onClick: desfazer },
+    };
+    if (!depois.codigos.length)
+      toast.warning("Match reprocessado: nenhum código encontrado.", opcoes);
+    else
+      toast.success(
+        codigosMudaram
+          ? "Match reprocessado: códigos atualizados."
+          : "Match reprocessado: os códigos continuam os mesmos.",
+        opcoes,
+      );
+  }
+
+  /** Mantém os códigos atuais para o nome editado (ex.: o nome só foi abreviado). */
+  function manterCodigos(alvo: Oferta) {
+    const mudanca = { nomeDosCodigos: nomeExibido(alvo) };
+    alterar(alvo, mudanca);
+    setModalVisualizacao((aberta) =>
+      aberta && acharOferta([alvo], aberta) ? { ...aberta, ...mudanca } : aberta,
+    );
+  }
+
+  /**
    * Confirma que o custo acima do preço Clube foi conferido. Vale para os
    * códigos e o preço atuais; se mudarem, o aviso volta. Acha a oferta pelo
    * id (o modal guarda uma cópia, que não serve para achar por identidade).
@@ -1017,6 +1156,7 @@ export function useOfertas(usuarioId: string) {
     if (!atual) return;
     const custos = lembrarConferenciaDeCusto(lerMemoriaCustos(escopo), atual);
     gravarLocal(escopo.local, MEMORY_COSTS_KEY, JSON.stringify(custos));
+    // O custo é lembrado pelo nome da planilha (`lembrarConferenciaDeCusto`).
     const chave = chaveBaseOferta(atual.nome);
     enfileirarMemoria(escopo, "custo", chave, custos[chave] ?? null);
     agendarEnvioMemorias();
@@ -1034,11 +1174,13 @@ export function useOfertas(usuarioId: string) {
       return;
     }
     if (!montado.current) return;
-    const atualizada = aplicarFardoManual(alvo, escolha, catalogo);
+    const comFardo = (oferta: Oferta) =>
+      recalcularPeloNomeCruzado(oferta, (item) => aplicarFardoManual(item, escolha, catalogo));
+    const atualizada = comFardo(alvo);
     setOfertas((atuais) => {
       const atual = acharOferta(atuais, alvo);
       if (!atual) return atuais;
-      const nova = atual === alvo ? atualizada : aplicarFardoManual(atual, escolha, catalogo);
+      const nova = atual === alvo ? atualizada : comFardo(atual);
       return atuais.map((oferta) => (oferta === atual ? nova : oferta));
     });
     setModalVisualizacao((aberta) => (aberta === alvo ? atualizada : aberta));
@@ -1164,7 +1306,7 @@ export function useOfertas(usuarioId: string) {
       manterMemoriasLocais(escopo, finais);
       void manterMemoriasDaConta(
         escopo,
-        finais.map((oferta) => chaveBaseOferta(oferta.nome)),
+        chavesEmUso(finais),
         DIAS_RETENCAO_MEMORIA,
         LIMITE_CHAVES_MEMORIA,
       ).catch(() => undefined);
@@ -1369,6 +1511,8 @@ export function useOfertas(usuarioId: string) {
     alterar,
     alterarAgrupamento,
     renomear,
+    reprocessar,
+    manterCodigos,
     conferirCustoDaOferta,
     alterarFardo,
     remover,

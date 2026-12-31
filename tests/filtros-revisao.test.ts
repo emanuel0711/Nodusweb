@@ -55,6 +55,7 @@ test("item pronto não aparece em nenhum filtro de revisão", () => {
     custo_acima: false,
     clube_sem_desconto: false,
     verificar_leitura: false,
+    match_desatualizado: false,
   });
 });
 
@@ -132,6 +133,14 @@ test("contagens batem com o filtro da tabela; zerados aparecem, menos o custo", 
       .filter((o) => o.valor === "clube_sem_desconto")
       .map((o) => [o.rotulo, o.total]),
     [["Clube sem desconto", 1]],
+  );
+  // "Match desatualizado" também, e uma confirmação antiga não o libera.
+  const renomeada = oferta({ nomeManual: "ARROZ OUTRA 5KG", revisadoManualmente: true });
+  assert.deepEqual(
+    opcoesFiltro([pronta, renomeada], NOTA, "todas")
+      .filter((o) => o.valor === "match_desatualizado")
+      .map((o) => [o.rotulo, o.total]),
+    [["Match desatualizado", 1]],
   );
   // Em uso, o filtro de custo continua visível mesmo zerado, para dar para voltar.
   assert.equal(valores("custo_acima").at(-1)?.[0], "custo_acima");

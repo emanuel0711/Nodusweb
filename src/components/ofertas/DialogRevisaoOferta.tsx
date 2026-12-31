@@ -9,6 +9,7 @@
  */
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { Info } from "@/components/Info";
+import { AvisoMatchDesatualizado } from "@/components/ofertas/AvisoMatchDesatualizado";
 import { UsarNoCatalogo } from "@/components/UsarNoCatalogo";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,6 +58,9 @@ export interface PropsDialogRevisaoOferta {
   selecaoExpandida: boolean;
   setSelecaoExpandida: (expandida: boolean) => void;
   conferirCustoDaOferta: (alvo: Oferta) => void;
+  /** Ações do match desatualizado. Sem elas (Reativação), o aviso não aparece. */
+  reprocessar?: (alvo: Oferta) => void;
+  manterCodigos?: (alvo: Oferta) => void;
   /** Texto abaixo do título. */
   descricao?: string;
 }
@@ -71,6 +75,8 @@ export function DialogRevisaoOferta({
   selecaoExpandida,
   setSelecaoExpandida,
   conferirCustoDaOferta,
+  reprocessar,
+  manterCodigos,
   descricao = "Conferência completa do item importado.",
 }: PropsDialogRevisaoOferta) {
   // Acha a linha pelo objeto, pelo id estável ou pela linha da planilha: o
@@ -185,6 +191,7 @@ export function DialogRevisaoOferta({
       (imagensConhecidas.has(modalVisualizacao.imagem) ? "" : modalVisualizacao.imagem);
     const pedida = {
       codigos,
+      nomeDosCodigos: nomeExibido(modalVisualizacao),
       nomesPorCodigo,
       imagemPorCodigo,
       decisoesPorCodigo: aplicarEscolhaManual(modalVisualizacao.decisoesPorCodigo ?? {}, codigos),
@@ -207,12 +214,15 @@ export function DialogRevisaoOferta({
 
   function confirmarRevisao() {
     if (!modalVisualizacao || !ofertaDoModal) return;
+    const nomeDosCodigos = nomeExibido(modalVisualizacao);
     const confirmacao = selecaoExpandida
       ? {
+          nomeDosCodigos,
           codigoRevisadoManualmente: true,
           codigos: [...modalVisualizacao.codigos],
         }
       : {
+          nomeDosCodigos,
           revisadoManualmente: true,
           codigoRevisadoManualmente: true,
           imagemRevisadaManualmente: true,
@@ -283,6 +293,13 @@ export function DialogRevisaoOferta({
             )}
           </div>
         </DialogHeader>
+        {ofertaDoModal && reprocessar && manterCodigos ? (
+          <AvisoMatchDesatualizado
+            oferta={ofertaDoModal}
+            reprocessar={reprocessar}
+            manterCodigos={manterCodigos}
+          />
+        ) : null}
         {modalVisualizacao && selecaoExpandida ? (
           <div data-mov="surgir" className="rounded-md border p-3 text-sm">
             <p className="mb-3 font-medium">Itens compatíveis encontrados</p>
@@ -361,7 +378,7 @@ export function DialogRevisaoOferta({
                   <span>
                     <span className="font-medium">O nome editado corresponde a:</span>{" "}
                     {sugeridosAindaFora.map((s) => s.descricao || s.codigo).join(" / ")}. Os códigos
-                    da oferta só mudam se você marcar.
+                    da oferta só mudam se você marcar{reprocessar ? " ou reprocessar o match" : ""}.
                   </span>
                   <Button
                     type="button"
