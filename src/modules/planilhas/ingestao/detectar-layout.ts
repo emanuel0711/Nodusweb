@@ -1,8 +1,7 @@
 import { lerPreco } from "@/shared/texto";
 import { limparEan } from "@/shared/codigos";
-import type { LinhaPlanilha } from "../campos";
-import { erroDoMapeamento } from "./aplicar-mapeamento";
-import { lerPrecosRotulados } from "./precos-rotulados";
+import { valorDoCampo, type LinhaPlanilha } from "../campos";
+import { erroDoMapeamento, lerTextoDaCelula, separarLimiteDoNome } from "./aplicar-mapeamento";
 import { cabecalhoExpandido, normalizarCabecalhoIngestao, notaDoCabecalho } from "./sinonimos";
 import {
   CAMPOS_OFERTA,
@@ -32,7 +31,7 @@ const FOLGA = 0.15;
 /** Fração das linhas em que uma coluna de preço é menor que a outra (De/Por). */
 const DOMINIO_DE_POR = 0.8;
 /**
- * Fração das células que o leitor estrito precisa entender para a coluna ser
+ * Fração das células com preço Clube legível no texto para a coluna ser
  * de texto com preços. Metade basta: as outras entram só com o nome, sem
  * preço, e são contadas no aviso.
  */
@@ -107,7 +106,7 @@ interface ConteudoColuna {
   preco: number;
   ean: number;
   limite: number;
-  /** Células entendidas pelo leitor estrito de texto com preços, e as que têm nome. */
+  /** Células de texto de que sai o preço Clube, e as que também têm nome. */
   rotulados: number;
   rotuladosComNome: number;
   /** Todos os preços da coluna são inteiros (código curto, limite, quantidade). */
@@ -153,9 +152,11 @@ function analisarColuna(linhas: readonly (readonly unknown[])[], coluna: number)
     if (ehPreco) preco++;
     if (ehPreco && !Number.isInteger(numero)) soInteiros = false;
     precos.push(ehPreco ? numero : null);
-    const lido = lerPrecosRotulados(valor);
-    if (lido) rotulados++;
-    if (lido?.nome) rotuladosComNome++;
+    const lido = lerTextoDaCelula(valor);
+    if (lido && lido.precoClube !== null) {
+      rotulados++;
+      if (lido.nome) rotuladosComNome++;
+    }
     if (/\b(limite|cpf|cliente|und|unid|unidades?|kg|fardos?)\b/i.test(bruto)) limite++;
   }
   const fracao = (n: number) => (preenchidas ? n / preenchidas : 0);
@@ -433,12 +434,67 @@ function acharPerfil(
   return null;
 }
 
+/** Célula fora do mapeamento de que o motor de ofertas ainda tiraria limite ou exceção. */
+function trazLimiteOuExcecao(titulo: unknown, celula: unknown): boolean {
+  return (
+    temTexto(celula) &&
+    (temTexto(valorDoCampo({ [String(titulo ?? "")]: celula }, ["Limite por cliente", "LIMITE"])) ||
+      /\bexceto\b/i.test(String(celula)))
+  );
+}
+
+/**
+ * Mapeamento para uma planilha que o leitor atual já lê, mas com limite escrito
+ * no nome de algum produto ("ARROZ 5KG LIM 6 CPF"): o leitor atual perderia o
+ * limite e o produto. `null` quando nenhum nome tem limite ou quando trocar de
+ * leitor poderia mudar as outras linhas; aí a planilha segue como sempre, com o
+ * aviso "Nome com limite dentro".
+ */
+function mapeamentoPeloLimiteNoNome(
+  leitura: LeituraParaIngestao,
+  { mapeamento, candidatos }: ReturnType<typeof sugerirMapeamento>,
+  leuPrecoNormal: boolean,
+): MapeamentoColunas | null {
+  const { nome, limite } = mapeamento.colunas;
+  if (nome === undefined) return null;
+  const cabecalho = leitura.matriz[mapeamento.indiceCabecalho] ?? [];
+  const titulos = cabecalho.map(normalizarCabecalhoIngestao);
+  const dados = leitura.matriz.slice(mapeamento.indiceCabecalho + 1);
+  const temLimiteNoNome = dados.some(
+    (linha) =>
+      !(limite !== undefined && temTexto(linha[limite])) && separarLimiteDoNome(linha[nome]),
+  );
+  if (!temLimiteNoNome) return null;
+
+  const colunas = { ...mapeamento.colunas };
+  // Para o leitor atual, uma coluna "OFERTA" é o preço normal.
+  const oferta = titulos.indexOf("oferta");
+  if (oferta >= 0) colunas.precoNormal = oferta;
+  const mapeadas = new Set(Object.values(colunas));
+  const perderia = dados.some((linha) =>
+    linha.some(
+      (celula, coluna) => !mapeadas.has(coluna) && trazLimiteOuExcecao(cabecalho[coluna], celula),
+    ),
+  );
+  // No modelo de cartazes ("REFERENCIA") o leitor atual ignora a coluna EAN.
+  const eanIgnorado = colunas.ean !== undefined && titulos.includes("referencia");
+  const seguro =
+    !perderia &&
+    !eanIgnorado &&
+    !erroDoMapeamento(leitura, { ...mapeamento, colunas }) &&
+    confiante("nome", mapeamento, candidatos) &&
+    confiante("precoClube", mapeamento, candidatos) &&
+    (!leuPrecoNormal || oferta >= 0 || confiante("precoNormal", mapeamento, candidatos));
+  return seguro ? { ...mapeamento, colunas } : null;
+}
+
 /**
  * Decide como ler uma planilha de ofertas. Ordem: o que já funciona hoje
  * (sem tocar), layout salvo pelo usuário, layout novo com confiança alta e,
  * por último, o diálogo de mapeamento.
  *
- * Única mudança de comportamento possível: uma planilha em que o leitor atual
+ * Mudanças de comportamento possíveis: limite escrito no nome do produto (ver
+ * `mapeamentoPeloLimiteNoNome`), ou uma planilha em que o leitor atual
  * acha o nome mas perde uma coluna de preço reconhecível (ex.: "Preço normal
  * (R$)", que hoje vira preço vazio e sai 0 no arquivo do Clube) passa pelo
  * mapeamento em vez de seguir com o preço vazio.
@@ -457,7 +513,12 @@ export function detectarLayoutOfertas(
     (!lido.preco && sugerido.mapeamento.colunas.precoNormal !== undefined) ||
     (!lido.precoClube && sugerido.mapeamento.colunas.precoClube !== undefined) ||
     lido.precoIlegivel;
-  if (lido.nome && (lido.preco || lido.precoClube) && !precoPerdido) return { tipo: "padrao" };
+  if (lido.nome && (lido.preco || lido.precoClube) && !precoPerdido) {
+    const mapeamento = mapeamentoPeloLimiteNoNome(leitura, sugerido, lido.preco);
+    if (!mapeamento) return { tipo: "padrao" };
+    const assinatura = assinaturaDoCabecalho(leitura.matriz[mapeamento.indiceCabecalho] ?? []);
+    return { tipo: "automatico", mapeamento, assinatura };
+  }
   const perfil = acharPerfil(leitura, perfis);
   if (perfil) return { tipo: "perfil", ...perfil };
   const { mapeamento, candidatos } = sugerido;

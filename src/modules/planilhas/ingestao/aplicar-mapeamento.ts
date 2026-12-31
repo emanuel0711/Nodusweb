@@ -1,4 +1,5 @@
 import type { LinhaPlanilha } from "../campos";
+import { interpretarTextoDeOfertas, type LinhaDeTexto } from "./interpretar-texto";
 import { lerPrecosRotulados } from "./precos-rotulados";
 import {
   avisarLimiteRepetido,
@@ -26,6 +27,64 @@ export const CHAVES_CANONICAS: readonly (readonly [CampoOferta, string])[] = [
 
 const temTexto = (valor: unknown) => String(valor ?? "").trim() !== "";
 
+/** O que uma célula de texto com preços diz da oferta. */
+export interface TextoDaCelula {
+  /** Vazio quando a célula só tem preços. */
+  nome: string;
+  precoNormal: number | null;
+  /** `null` só quando há um preço sem rótulo: ele é o normal, como nas digitadas. */
+  precoClube: number | null;
+  /** Limite escrito na célula ("LIM 6 CPF"), ou vazio. */
+  limite: string;
+}
+
+/**
+ * O leitor de texto livre só lê ofertas completas. Nestes dois casos a célula
+ * traz só uma parte, e a outra entra com um valor fixo, que nunca sai daqui.
+ */
+const NOME_DE_APOIO = "PRODUTO SEM NOME";
+const PRECOS_DE_APOIO = "normal 2,00 clube 1,00";
+
+/**
+ * Linha lida pelo mesmo leitor das ofertas digitadas, ou `null` na dúvida: a
+ * planilha não tem prévia para mostrar o motivo de "conferir". Um preço só,
+ * sem outra dúvida, passa: a falta do Clube já aparece na tabela.
+ */
+function interpretarSemDuvida(texto: string): LinhaDeTexto | null {
+  // Quebra de linha dentro da célula não separa ofertas; dois produtos juntos
+  // têm preços demais e ficam na dúvida.
+  const [lida, ...outras] = interpretarTextoDeOfertas(texto.replace(/\s+/g, " "));
+  if (!lida?.linha || outras.length) return null;
+  const umPrecoSo = lida.linha.CLUBE === null && lida.linha.OFERTA !== null;
+  return lida.motivos.length === (umPrecoSo ? 1 : 0) ? lida.linha : null;
+}
+
+/**
+ * Nome, preços e limite escritos na mesma célula. O que o leitor estrito já
+ * entendia continua igual; o resto passa pelo leitor de texto livre.
+ */
+export function lerTextoDaCelula(celula: unknown): TextoDaCelula | null {
+  const rotulados = lerPrecosRotulados(celula);
+  if (rotulados) return { ...rotulados, limite: "" };
+  if (typeof celula !== "string") return null;
+  const completa = interpretarSemDuvida(celula);
+  const linha = completa ?? interpretarSemDuvida(`${NOME_DE_APOIO} ${celula}`);
+  if (!linha || (!completa && linha.PRODUTO !== NOME_DE_APOIO)) return null;
+  return {
+    nome: completa ? linha.PRODUTO : "",
+    precoNormal: linha.OFERTA,
+    precoClube: linha.CLUBE,
+    limite: linha.LIMITE,
+  };
+}
+
+/** Nome e limite de "ARROZ 5KG LIM 6 CPF", ou `null` sem um limite claro no nome. */
+export function separarLimiteDoNome(nome: unknown): { nome: string; limite: string } | null {
+  if (typeof nome !== "string") return null;
+  const linha = interpretarSemDuvida(`${nome} ${PRECOS_DE_APOIO}`);
+  return linha?.LIMITE ? { nome: linha.PRODUTO, limite: linha.LIMITE } : null;
+}
+
 /** A maioria das células de texto com preços entendidas não tem nome antes dos preços. */
 function textoSemNome(
   leitura: Pick<LeituraParaIngestao, "matriz">,
@@ -35,7 +94,7 @@ function textoSemNome(
   let lidas = 0,
     semNome = 0;
   for (const linha of leitura.matriz.slice(indiceCabecalho + 1)) {
-    const lido = lerPrecosRotulados(linha[coluna]);
+    const lido = lerTextoDaCelula(linha[coluna]);
     if (!lido) continue;
     lidas++;
     if (!lido.nome) semNome++;
@@ -76,7 +135,7 @@ export function erroDoMapeamento(
 
 /**
  * Valores que a coluna de texto com preços dá a uma linha. Uma coluna mapeada
- * à parte sempre vence. Célula que o leitor estrito não entende vira só nome
+ * à parte sempre vence. Célula que os leitores não entendem vira só nome
  * (sem preço): a linha fica sem preço Clube, como antes, e é contada em
  * `contarTextosSemPreco`.
  */
@@ -84,17 +143,19 @@ function valoresDoTexto(
   celula: unknown,
   colunas: MapeamentoColunas["colunas"],
 ): Partial<Record<CampoOferta, unknown>> {
-  const lido = lerPrecosRotulados(celula);
+  const lido = lerTextoDaCelula(celula);
   const valores: Partial<Record<CampoOferta, unknown>> = {};
   if (colunas.nome === undefined) valores.nome = lido ? lido.nome : (celula ?? "");
   if (!lido) return valores;
   if (colunas.precoNormal === undefined && lido.precoNormal !== null)
     valores.precoNormal = lido.precoNormal;
-  if (colunas.precoClube === undefined) valores.precoClube = lido.precoClube;
+  if (colunas.precoClube === undefined && lido.precoClube !== null)
+    valores.precoClube = lido.precoClube;
+  if (lido.limite) valores.limite = lido.limite;
   return valores;
 }
 
-/** Linhas de dados cuja célula de texto com preços não foi entendida. */
+/** Linhas de dados que ficam sem preço Clube porque o texto com preços não o traz. */
 export function contarTextosSemPreco(
   leitura: Pick<LeituraParaIngestao, "matriz">,
   mapeamento: MapeamentoColunas,
@@ -104,7 +165,10 @@ export function contarTextosSemPreco(
   return leitura.matriz
     .slice(mapeamento.indiceCabecalho + 1)
     .filter((linha) => linha.some(temTexto) && temTexto(linha[coluna]))
-    .filter((linha) => !lerPrecosRotulados(linha[coluna])).length;
+    .filter((linha) => {
+      const lido = lerTextoDaCelula(linha[coluna]);
+      return !lido || (lido.precoClube === null && mapeamento.colunas.precoClube === undefined);
+    }).length;
 }
 
 /**
@@ -112,7 +176,8 @@ export function contarTextosSemPreco(
  * entram: coluna não mapeada fica de fora, para não virar limite ou exceção
  * por acaso. O valor da célula vai sem conversão; preço, limite e códigos
  * continuam sendo lidos pelo motor de ofertas. A coluna de texto com preços
- * é separada em nome, preço normal e preço Clube antes.
+ * é separada em nome, preços e limite antes. Limite escrito no texto ou no nome
+ * só entra quando a coluna de limite não existe ou está vazia na linha.
  */
 export function aplicarMapeamento(
   leitura: Pick<LeituraParaIngestao, "matriz" | "limitesRepetidos">,
@@ -126,11 +191,17 @@ export function aplicarMapeamento(
     const registro: LinhaPlanilha = {};
     const texto = mapeamento.colunas.textoComPrecos;
     const doTexto = texto === undefined ? {} : valoresDoTexto(linha[texto], mapeamento.colunas);
-    for (const [campo, chave] of CHAVES_CANONICAS) {
+    const valores: Partial<Record<CampoOferta, unknown>> = { ...doTexto };
+    for (const [campo] of CHAVES_CANONICAS) {
       const indice = mapeamento.colunas[campo];
-      if (indice !== undefined) registro[chave] = linha[indice] ?? "";
-      else if (campo in doTexto) registro[chave] = doTexto[campo];
+      if (indice === undefined) continue;
+      const celula = linha[indice] ?? "";
+      if (campo !== "limite" || temTexto(celula) || !(campo in doTexto)) valores[campo] = celula;
     }
+    const doNome = temTexto(valores.limite) ? null : separarLimiteDoNome(valores.nome);
+    if (doNome) Object.assign(valores, doNome);
+    for (const [campo, chave] of CHAVES_CANONICAS)
+      if (campo in valores) registro[chave] = valores[campo];
     if (mapeamento.colunas.limite !== undefined && leitura.limitesRepetidos?.has(linha))
       avisarLimiteRepetido(registro);
     linhas.push(registro);
